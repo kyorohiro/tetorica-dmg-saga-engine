@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {inventory,evaluate} from '../viewer/maps.mjs';
 import {commands,drawTiles} from '../viewer/terrain.mjs';
-import {movementOptions} from '../viewer/movement.mjs';
+import {movementOptions, occupancy} from '../viewer/movement.mjs';
 
 test('Initial terrain mask, layer bit, occupancy and omitted candidates',()=>{
   const rom=new Uint8Array(262144), cells=new Uint8Array(4096);
@@ -48,4 +48,20 @@ test('Local stationary NPC directions at two synthetic progress states',{skip:!e
     }
     assert.deepEqual(totals,expected);
   }
+});
+
+test('Destination is reserved on first pixel, not when coordinates change',()=>{
+  const rom=new Uint8Array(262144), cells=new Uint8Array(4096);
+  const row={x:8,y:8,slot:1}, player={x:8,y:9};
+  const inspect=p=>movementOptions(rom,0,cells,[row],row,p);
+  const [move]=inspect();
+  assert.deepEqual(occupancy(row,move,0),{source:true,destination:null});
+  for (const step of [1,8,16,17]) {
+    assert.deepEqual(occupancy(row,move,step),{source:false,destination:'moving'});
+    assert.deepEqual(occupancy(row,inspect(player)[0],step),{source:true,destination:'player'});
+    assert.deepEqual(occupancy({...row,fixed:true},move,step),{source:true,destination:null});
+  }
+  assert.deepEqual(inspect(player).map(m=>m.status),['player','open','open','open']);
+  assert.deepEqual(occupancy(row,{status:'occupied'},1),{source:true,destination:'neighbor'});
+  assert.deepEqual(occupancy({...row,slot:undefined},move,1),{source:false,destination:null});
 });

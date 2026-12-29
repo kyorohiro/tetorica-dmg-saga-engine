@@ -34,13 +34,22 @@ test('Stop at repeated calls, unknown instructions and truncated operands',()=>{
 const file='w/roms/SaGa2.gb';
 test('Local normal entries, forced placement and zero progress',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file), values=new Uint8Array(32), counts={};
-  const checks=new Set();
+  const checks=new Set(), branches=[{},{}];
   let total=0, with07=0, withUnknown=0, withText=0, withReturn=0, finishedText=0, withBit=0, withPrefix=0;
   for (const {rows} of inventory(rom.subarray(7*16384,8*16384))) {
     for (const row of rows) {
       const entry=scriptEntry(rom,row.type,row.event);
       if (entry.kind!=='script') continue;
       const {steps,end}=dialogue(rom,entry,values);
+      if (end==='counter') {
+        const last=steps.at(-1);
+        for (const skip of [0,1]) {
+          const result=dialogue(rom,entry,values,[last.threshold-1+skip]);
+          assert.equal(result.steps[steps.length].pc,last.pc+2+4*skip);
+          const bucket=branches[skip];
+          bucket[result.end]=(bucket[result.end]??0)+1;
+        }
+      }
       if (steps.some(s=>s.bit!=null)) withBit++;
       if (steps.some(s=>s.op===0x20)) withPrefix++;
       if (steps.some(s=>s.writes)) with07++;
@@ -57,10 +66,11 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       }
     }
   }
-  assert.deepEqual([withBit,withPrefix],[106,65]);
+  assert.deepEqual(branches,[{finished:17,exception:4},{finished:6,exception:15}]);
+  assert.deepEqual([withBit,withPrefix],[106,67]);
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{unsupported:57,battle:54,choice:35,finished:250,exception:34});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[25,106,276,122,175]);
+  assert.deepEqual(counts,{unsupported:17,battle:54,choice:35,counter:21,finished:262,exception:41});
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[25,108,282,131,187]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -148,7 +158,7 @@ test('20 trims only trailing FF for one 21 field and keeps RAM inserts symbolic'
 
 test('No speculative operand consumption across banks or unknown 20 targets',()=>{
   const rom=new Uint8Array(0x40000);
-  for (const bytes of [[0x09],[0x18],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
+  for (const bytes of [[0x1a],[0x3f],[0x3f,1],[0x09],[0x18],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
     const pc=0x8000-bytes.length;
     rom.set(bytes,pc);
     assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
@@ -183,5 +193,25 @@ test('09 distinguishes the high bit from FF and requires an explicit normal retu
     assert.deepEqual([steps[0].encounter,steps[0].record,steps[0].variant],[id,record,variant]);
     assert.equal(dialogue(rom,start,[],[1]).end,'battle');
     assert.equal(dialogue(rom,start,[],[0]).steps[1].pc,start.pc+2);
+  }
+});
+
+test('1A reuses the same byte, including zero, and wraps the threshold at FF',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x1a,0xff,0,0,0,0,0x1a,0,0x10,0x3f,0x34,0x12,0x1a,254,0,0,0,0,0],start.pc);
+  for (const value of [undefined,-1,1.5,256]) {
+    const result=dialogue(rom,start,[],[value]);
+    assert.equal(result.end,'counter');
+    assert.equal(result.steps[1].pc,start.pc+6);
+  }
+  for (const value of [0,1,254,255]) {
+    const {steps,end}=dialogue(rom,start,[],[value]);
+    assert.equal(end,'finished');
+    assert.deepEqual(steps.filter(s=>s.op===0x1a).map(s=>s.skip),[4,value ? 4 : 0,value===255 ? 4 : 0]);
+    if (!value) {
+      assert.equal(steps[2].control,'refresh');
+      assert.equal(steps[3].amount,0x1234);
+      assert.equal(steps[4].pc,start.pc+12);
+    }
   }
 });

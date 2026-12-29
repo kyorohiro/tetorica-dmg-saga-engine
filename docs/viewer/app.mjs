@@ -255,12 +255,15 @@ function previewTalk(first,answers=[]) {
       const item=document.createElement('li');
       const label=hex(s.bank)+':'+hex(s.pc)+' · ';
       let action='命令 '+hex(s.op);
-      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行'})[s.control];
+      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行',refresh:'表示更新（1909 → 068F）'})[s.control];
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;
       if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' をセット（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
       if (s.table!=null) action+=' · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
+      if (s.amount!=null) action+=' · 01:5027 · 加算量 '+s.amount+'（上限あり・パーティー変更は未反映）';
+      if (s.threshold!=null) action+=' · C2D9'+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
+        ' が '+s.threshold+' 以上なら4バイト飛ばす'+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
       if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
       if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
         (s.record==null ? ' · 状態と乱数で選択' : ' · 表 0D:'+hex(s.record)+' · 参照 0D:'+hex(s.variant))+
@@ -278,11 +281,27 @@ function previewTalk(first,answers=[]) {
       list.append(item);
     }
     const last=steps.at(-1);
-    const reasons={choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+    const reasons={counter:'C2D9 の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:'128ステップの上限'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
     out.append('静的予測 · '+status+'。状態の変更はこの表示内のみ。');
+    if (end==='counter') {
+      const form=document.createElement('form');
+      const label=document.createElement('label');
+      label.textContent='命令 1A · C2D9 の仮の値（10進） ';
+      const input=document.createElement('input');
+      Object.assign(input,{type:'number',min:0,max:255,required:true,placeholder:'0〜255'});
+      label.append(input);
+      const button=document.createElement('button');
+      button.textContent='続行';
+      form.append(label,button,' '+last.threshold+' 未満なら次へ、以上なら4バイト飛ばす');
+      form.onsubmit=event=>{
+        event.preventDefault();
+        previewTalk(first,[...answers,input.valueAsNumber]);
+      };
+      out.append(form);
+    }
     if (end==='choice' || end==='battle') {
       const actions=document.createElement('div');
       actions.append(end==='choice' ? '命令 16 · 戻り値を仮定 ' : '命令 09 · '+(last.record==null ? '状態と乱数で選択 ' : '戦闘 $'+hex(last.encounter)+' '));

@@ -5,7 +5,7 @@ import {textRun} from './text.mjs';
 // One display block per 0B input wait or 0D window close. No persistent writes.
 const controls=new Map([[5,'advance'],[6,'newline'],[11,'wait'],[13,'close'],[49,'noop']]);
 export function dialogue(rom, entry, values, answers=[]) {
-  let decision=0;
+  let decision=0, c2d9;
   const state=values.slice(), steps=[], stack=[];
   let {bank,pc}=entry;
   let origin=entry;
@@ -79,6 +79,33 @@ export function dialogue(rom, entry, values, answers=[]) {
         if (step.run.length!==n) return {steps,end:'unsupported'};
         pc+=prefix+3;
       }
+      continue;
+    }
+    if (op===0x10) {
+      // 0CD3 calls 1909 (333C) and then 068F. Neither consumes a script byte.
+      step.control='refresh';
+      pc++;
+      continue;
+    }
+    if (op===0x3f) {
+      if (pc+3>0x8000 || offset+3>rom.length) return {steps,end:'boundary'};
+      // 0F78 reads C then B for 01:5027. Party RAM is outside this preview.
+      step.amount=rom[offset+1] | rom[offset+2]<<8;
+      pc+=3;
+      continue;
+    }
+    if (op===0x1a) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      // 0BE7 increments B before CP B. FF wraps and always takes the skip.
+      step.threshold=(rom[offset+1]+1)&255;
+      if (step.threshold && c2d9==null) {
+        const value=answers[decision++];
+        if (!Number.isInteger(value) || value<0 || value>255) return {steps,end:'counter'};
+        c2d9=value;
+      }
+      step.counter=c2d9;
+      step.skip=!step.threshold || c2d9>=step.threshold ? 4 : 0;
+      pc+=2+step.skip;
       continue;
     }
     if (op===0x16) {

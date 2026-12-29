@@ -195,6 +195,17 @@ async function checkLocalRom(page,errors) {
       assert.equal(await actions.count(),paths.length);
     }
   }
+  await page.fill('#filter','4C51');
+  await page.click('nav button');
+  await page.click('tbody tr:first-child button');
+  await page.selectOption('#player','2');
+  await page.click('#talk');
+  for (const [value,pc] of [['14','541C'],['15','5420']]) {
+    await page.fill('#talkResult form input',value);
+    await page.click('#talkResult form button');
+    assert.ok((await page.textContent('#talkResult ol')).includes('0B:'+pc));
+    await page.getByRole('button',{name:'前の分岐に戻る'}).click();
+  }
   await page.fill('#filter','4807');
   await page.click('nav button');
   await page.uncheck('#npc');

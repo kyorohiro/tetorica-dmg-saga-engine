@@ -8,10 +8,10 @@ function glyph(id) {
 }
 
 // Never scan through a control opcode or into another bank.
-export function textRun(rom,bank,pc) {
+export function textRun(rom,bank,pc,limit=64) {
   let text='',unknown=0;
   const start=pc, base=(bank-1)*0x4000;
-  while (pc<0x8000 && base+pc<rom.length && pc-start<64) {
+  while (pc<0x8000 && base+pc<rom.length && pc-start<limit) {
     const code=rom[base+pc];
     if (code<0x4e) break;
     const id=code<0x80 ? rom[0x3faa0+code-0x4e] : code;

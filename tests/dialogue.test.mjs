@@ -25,7 +25,7 @@ test('Stop at repeated calls, unknown instructions and truncated operands',()=>{
   rom.set([0,0x41],10*16384);
   rom.set([0x19,1,0],10*16384+256);
   assert.equal(dialogue(rom,entry,values).end,'revisit');
-  rom[start.pc]=0x4b;
+  rom[start.pc]=0x09;
   assert.equal(dialogue(rom,start,values).end,'unsupported');
   rom[0x7fff]=0x15;
   assert.equal(dialogue(rom,{bank:1,pc:0x7fff},values).end,'boundary');
@@ -35,12 +35,14 @@ const file='w/roms/SaGa2.gb';
 test('Local normal entries, forced placement and zero progress',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file), values=new Uint8Array(32), counts={};
   const checks=new Set();
-  let total=0, with07=0, withUnknown=0, withText=0, withReturn=0, finishedText=0;
+  let total=0, with07=0, withUnknown=0, withText=0, withReturn=0, finishedText=0, withBit=0, withPrefix=0;
   for (const {rows} of inventory(rom.subarray(7*16384,8*16384))) {
     for (const row of rows) {
       const entry=scriptEntry(rom,row.type,row.event);
       if (entry.kind!=='script') continue;
       const {steps,end}=dialogue(rom,entry,values);
+      if (steps.some(s=>s.bit!=null)) withBit++;
+      if (steps.some(s=>s.op===0x20)) withPrefix++;
       if (steps.some(s=>s.writes)) with07++;
       if (steps.some(s=>s.run?.unknown)) withUnknown++;
       if (steps.some(s=>s.run)) {
@@ -55,9 +57,10 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       }
     }
   }
+  assert.deepEqual([withBit,withPrefix],[80,65]);
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{unsupported:257,finished:150,exception:23});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[23,71,209,50,75]);
+  assert.deepEqual(counts,{unsupported:175,finished:221,exception:34});
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[25,106,276,122,146]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -107,10 +110,51 @@ test('Nested calls restore bank and PC and allow a second call to the same text'
 
 test('Line advances, waits, window close and unsupported control delimit the preview',()=>{
   const rom=new Uint8Array(0x8000);
-  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x4b,0x85],start.pc);
+  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x09,0x85],start.pc);
   const {steps,end}=dialogue(rom,start,[]);
   assert.deepEqual(dialogueBlocks(steps),['0\n1\n\n2','3','4']);
   assert.equal(end,'unsupported');
   rom.fill(0x31,start.pc);
   assert.equal(dialogue(rom,start,[]).end,'limit');
+});
+
+test('4B reads a little-endian pointer, indents, and restores the caller after 00',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom.set([0x4b,0xff,0x81,0],start.pc);
+  rom.set([0x34,0x56],0x3c270+2*255);
+  rom.set([0x36,2,0x80,0],0x3d634);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'finished');
+  assert.equal(steps[0].bit,255);
+  assert.deepEqual(steps[3].resume,{bank:1,pc:start.pc+2});
+  assert.deepEqual(dialogueBlocks(steps),['　　01']);
+  rom[0x3c270+2*255+1]=0x80;
+  assert.equal(dialogue(rom,start,[]).end,'invalid');
+});
+
+test('20 trims only trailing FF for one 21 field and keeps RAM inserts symbolic',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom.set([0x20,0x21,255,2,0x21,255,2,0x20,0x1f,6,0x1f,0,0x80,0],start.pc);
+  rom.set([0x81,255,0x82,255,255,255,255,255],0x3eec0+16);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'finished');
+  assert.deepEqual(steps.map(s=>s.pc-start.pc),[0,4,7,10,12,13]);
+  assert.equal(steps[0].run.text,'1　2');
+  assert.equal(steps[1].run.text,'1　2'+'　'.repeat(5));
+  assert.equal(steps[2].source,'$C220');
+  assert.equal(steps[3].source,'パーティー順 1');
+  assert.match(dialogueBlocks(steps)[0],/〔名前 .*〕0$/);
+});
+
+test('No speculative operand consumption across banks or unknown 20 targets',()=>{
+  const rom=new Uint8Array(0x40000);
+  for (const bytes of [[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
+    const pc=0x8000-bytes.length;
+    rom.set(bytes,pc);
+    assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
+  }
+  for (const bytes of [[0x20,0x19],[0x20,0x1f,10],[0x21,0x11]]) {
+    rom.set(bytes,start.pc);
+    assert.equal(dialogue(rom,start,[]).end,'unsupported');
+  }
 });

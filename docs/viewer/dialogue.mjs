@@ -1,4 +1,5 @@
 import {scriptEntry} from './movement.mjs';
+import {hex} from './maps.mjs';
 import {textRun} from './text.mjs';
 
 // One display block per 0B input wait or 0D window close. No persistent writes.
@@ -7,6 +8,15 @@ export function dialogue(rom, entry, values) {
   const state=values.slice(), steps=[], stack=[];
   let {bank,pc}=entry;
   let origin=entry;
+  function enter(next) {
+    const matches=e=>e.bank===next.bank && e.pc===next.pc;
+    if (matches(origin) || stack.some(frame=>matches(frame.origin))) return false;
+    stack.push({bank,pc,origin});
+    origin=next;
+    bank=next.bank;
+    pc=next.pc;
+    return true;
+  }
   for (let i=0;i<128;i++) {
     const offset=(bank-1)*0x4000+pc;
     if (pc<0x4000 || pc>=0x8000 || offset>=rom.length) return {steps,end:'boundary'};
@@ -30,6 +40,59 @@ export function dialogue(rom, entry, values) {
       pc++;
       continue;
     }
+    // 0DF7 advances the print cursor, without writing glyphs.
+    if (op===0x36) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      step.advance=rom[offset+1];
+      pc+=2;
+      continue;
+    }
+    // 0FE5 dispatches the next command with C77B set. Only follow known forms.
+    if (op===0x20 || op===0x1f || op===0x21) {
+      const prefix=op===0x20 ? 1 : 0;
+      const fits=n=>pc+n<=0x8000 && offset+n<=rom.length;
+      if (!fits(prefix+1)) return {steps,end:'boundary'};
+      const cmd=rom[offset+prefix];
+      step.command=cmd;
+      if (cmd!==0x1f && cmd!==0x21) return {steps,end:'unsupported'};
+      if (!fits(prefix+2)) return {steps,end:'boundary'};
+      const arg=rom[offset+prefix+1];
+      step.arg=arg;
+      if (cmd===0x1f) {
+        // 100B selects a RAM field. No party or save data is loaded.
+        if (arg>=10) return {steps,end:'unsupported'};
+        step.source=arg<5 ? 'パーティー順 '+(arg+1) : '$'+hex(0xc200+(arg-5)*32);
+        step.placeholder='〔名前 '+step.source+'〕';
+        pc+=prefix+2;
+      } else {
+        if (arg<0x14) return {steps,end:'unsupported'};
+        if (!fits(prefix+3)) return {steps,end:'boundary'};
+        const id=rom[offset+prefix+2];
+        const address=0x6ec0+id*8, start=0x38000+address;
+        if (start+8>rom.length) return {steps,end:'boundary'};
+        step.source='0F:'+hex(address);
+        // 15B1 leaves internal FF spaces intact, trimming only trailing padding.
+        let n=8;
+        if (prefix) while (n && rom[start+n-1]===0xff) n--;
+        step.run=textRun(rom,15,address,n);
+        if (step.run.length!==n) return {steps,end:'unsupported'};
+        pc+=prefix+3;
+      }
+      continue;
+    }
+    if (op===0x4b) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      const arg=rom[offset+1];
+      const table=0x4270+arg*2, at=0x38000+table;
+      if (at+2>rom.length) return {steps,end:'boundary'};
+      const target=rom[at] | rom[at+1]<<8;
+      Object.assign(step,{bit:arg,table,target});
+      if (target<0x4000 || target>=0x8000) return {steps,end:'invalid'};
+      pc+=2;
+      const next={bank:15,pc:target};
+      if (!enter(next)) return {steps,end:'revisit'};
+      continue;
+    }
     if (![0x12,0x13,0x14,0x15,0x19].includes(op)) return {steps,end:'unsupported'};
     const size=op<0x14 ? 2 : 3;
     if (pc+size>0x8000 || offset+size>rom.length) return {steps,end:'boundary'};
@@ -45,12 +108,7 @@ export function dialogue(rom, entry, values) {
       }
       const next=scriptEntry(rom,a,b);
       if (next.kind!=='script') return {steps,end:next.kind};
-      const matches=e=>e.bank===next.bank && e.pc===next.pc;
-      if (matches(origin) || stack.some(frame=>matches(frame.origin))) return {steps,end:'revisit'};
-      stack.push({bank,pc,origin});
-      origin=next;
-      bank=next.bank;
-      pc=next.pc;
+      if (!enter(next)) return {steps,end:'revisit'};
       continue;
     }
     const id=a&31, value=state[id];
@@ -71,6 +129,8 @@ export function dialogueBlocks(steps) {
   const blocks=[];
   let text='';
   for (const step of steps) {
+    if (step.advance) text+='　'.repeat(step.advance);
+    if (step.placeholder) text+=step.placeholder;
     if (step.run) text+=step.run.text;
     if (step.control==='advance') text+='\n';
     if (step.control==='newline') text+='\n\n';

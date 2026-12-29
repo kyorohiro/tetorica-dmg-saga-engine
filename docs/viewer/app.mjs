@@ -258,7 +258,12 @@ function previewTalk(first) {
       if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行'})[s.control];
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
-      if (s.run) action='文字出力（'+s.run.length+'バイト）「'+s.run.text+'」'+
+      if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;
+      if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' をセット · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
+      if (s.command!=null && s.op===0x20) action+=' · 末尾の空白を除く → 命令 '+hex(s.command);
+      if (s.arg!=null) action+=' · $'+hex(s.arg);
+      if (s.source) action+=' · '+s.source;
+      if (s.run) action=(s.command!=null ? action+' · ' : '')+'文字出力（'+s.run.length+'バイト）「'+s.run.text+'」'+
         (s.run.unknown ? ' · 未確定 '+s.run.unknown+'字' : '');
       if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
         (s.op===0x15 ? '（'+s.min+'〜'+s.max+'）'+(s.pass?'範囲内 → 続行':'範囲外 → 4バイト飛ばす') : ' → '+s.after);

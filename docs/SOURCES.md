@@ -24,7 +24,7 @@
 | Bananattack [fflsaga2](https://github.com/Bananattack/fflsaga2/tree/34d43d78982c7b83709554c0016c02c491011edf) | READMEが英語版を明記。[memory-map.md](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/memory-map.md) はカートリッジ構成を記録。ROM欄にTODOあり | 固定版のツリーとREADMEに明示ライセンスを確認できず |
 | daid [FFL2-Disassembly](https://github.com/daid/FFL2-Disassembly/tree/a5c17a90d87d102a9a45d287042c9a36ffd06f97) | バンク別ASM、メモリ定義、音楽関連プラグイン。下記の識別情報で米国版と照合。注釈率・再ビルドは未確認 | 固定版のツリーにREADME・LICENSEを確認できず。画像も含まれる |
 | Taeveril [FFL2-Randomizer](https://github.com/Taeveril/FFL2-Randomizer/tree/525289c219dbd6d55d357531447a72282b84c99a) | READMEに3.4.0の記載。宝箱、秘宝、店、ワールド構成、成長調整。改変点と原作を区別する。対象ROMの版は未確認 | 固定版のツリーとREADMEに明示ライセンスを確認できず |
-| tehtmi [Saga2Edit 登録先](https://www.romhacking.net/utilities/1546/) | [Taeverilの謝辞](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/README.md)で作者とURLを確認。[Yohnstoppableの利用報告](https://ff5central.com/saga/yohnstoppables-chiptune-roadmap/)にも登場。上記2件の逆アセンブルとの関係は不明 | 登録先を直接閲覧できず。版、対応地域、配布物、ソース、許諾すべて未確認 |
+| tehtmi [Saga2Edit 登録先](https://www.romhacking.net/utilities/1546/) | [Taeverilの謝辞](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/README.md)で作者とURLを確認。[Yohnstoppableの利用報告](https://ff5central.com/saga/yohnstoppables-chiptune-roadmap/)にも登場。上記2件の逆アセンブルとの関係は不明 | 作者の[告知](https://gamefaqs.gamespot.com/boards/585710-final-fantasy-legend-ii/78947151)でv0.2、v0.3を確認。登録先の配布版、対応地域、ソース、許諾は未確認 |
 | Amuseum [Final Fantasy Legend 2 Amuseum](https://www.geocities.ws/kattdood/ffl2/ffl2.htm) | 英語の資料集。独自企画neoFFL2の画面も掲載。Taeverilから参照あり | 再利用条件は未確認 |
 | GameCenter GX [攻略・解析](https://gcgx.games/saga2/)・[成長](https://gcgx.games/saga2/lvup) | 日本語の挙動資料。GBとコレクションの版差に注意 | 再利用条件は未確認 |
 
@@ -37,3 +37,18 @@
 ## 開発者インタビュー
 
 [河津秋敏氏のインタビュー（電撃オンライン）](https://dengekionline.com/elem/000/000/988/988659/)では2のゲームシステムが初代を土台にしたと説明されている。
+
+
+## 8項目比較で追加確認した資料
+
+2026-12-30。[比較表](COMPARISON.md)の根拠。記事や掲示板については転載許諾を確認していない。外部の解析ツールは実行していない。
+
+| 作者・サイト | 資料 | 確認範囲 |
+|---|---|---|
+| GameCenter GX（初代GB版） | [battle](https://gcgx.games/saga-gb/battle)、[chara](https://gcgx.games/saga-gb/chara)、[meat](https://gcgx.games/saga-gb/meat)、[weapon](https://gcgx.games/saga-gb/weapon) | 戦闘ページは検索結果の抜粋で確認。他は本文を確認。 |
+| GameCenter GX（2） | [weapon](https://gcgx.games/saga2/weapon)、[meat](https://gcgx.games/saga2/meat)、[info.html](https://gcgx.games/saga2/info.html) | 戦闘後の成長、装備、変身、セーブ操作。 |
+| RRPG | [初代](https://rrpg.jp/saga/basic.html)・[2](https://rrpg.jp/saga_2/basic.html) | 日本語の攻略記事。種族別の差とセーブ枠の記述。 |
+| eclipseyy | [randomize_ffl.py](https://github.com/eclipseyy/FFLRandomizer/blob/036e6736cc8a4d1b2702f4b8a573215376ed831f/randomize_ffl.py#L2579-L2586) | 初代のマップに関係する関数名を確認。利用条件は初代の表を参照。 |
+| Taeveril | [FFL2R_manager_maps.py](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_maps.py)、[FFL2R_manager_scripts.py](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_scripts.py)、[FFL2_variables.txt](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt)、[FFL2R_manager_scripts.py](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_scripts.py#L5-L83) | 地図・スクリプトの管理項目と変数メモ。利用条件は2の表を参照。 |
+| tehtmi / Alex Jackson | [作者の更新告知](https://gamefaqs.gamespot.com/boards/585710-final-fantasy-legend-ii/78947151) | tehtmiによる戦闘スクリプトの先行解析者への言及。Alex Jackson本人の原典は未照合。 |
+| Tetorica | [初代の記録](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/SPEC.md#L382-L389)・[2の記録](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/SPEC.md#L290-L310) | Square GB Sound Driver Synthの既存観測。リンク先の対象GBSに限定。 |

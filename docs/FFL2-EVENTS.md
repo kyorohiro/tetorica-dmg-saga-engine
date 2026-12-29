@@ -42,6 +42,26 @@ Bananattack の逆アセンブル資料を静的に調べると、**CPU がス�
 
 このため、命令を解釈した結果としてキャラクター作成側に制御を渡す経路があると読める。どの場面でこの命令が使われるか、画面内の操作まで同じスクリプトが担当するかは未確認。引数や文字の一部に同じ値が出現しても命令とは判定できない。
 
+## マップを歩いた場合とイベントで移動した場合
+
+2026-12-30。英語版の静的解析では、**種類 05・06・0E の移動は、タイルからでも命令 19 からでも同じ移動先選択と画面更新に合流する**。入口での2バイトの順序は逆。以下の数値は16進。
+
+| 入口 | 読み取り順 | 移動処理まで |
+|---|---|---|
+| マップのタイル | 番号、種類 | [タイル判定](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L7258-L7269) → [マップ内の項目を選択](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L7509-L7525) → [マップループで種類を判定](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L4819-L4841) → [移動してループに戻る](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L4908-L4914) |
+| スクリプト | 19、種類、番号 | [種類と番号を読み出す](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10234-L10262) → [種類を判定](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10328-L10351) → [移動して表示更新へ進む](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10389-L10392) |
+
+### 入口と行き先は別のデータ
+
+1. **各マップの入口**　[マップ読み込み](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L5258-L5273)では件数の直後を記録し、その先を件数の2倍だけ進める。タイル側はビット6が立つ経路で下位5ビットを使って2バイトの項目を選ぶ。[保留中の処理を上書きしない判定](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L7564-L7579)があり、毎回その場で移動するわけではない。Taeveril の[マップ編集処理](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_maps.py#L46-L54)も件数と2バイトの組を分けている。全項目が出入口とは限らない。
+2. **共通の行き先**　両経路とも種類と番号を同じ場所にセットし、[共通処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L4921-L4953)から[移動先の選択](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L5102-L5143)へ進む。そこで読む4バイトは[マップ参照と位置情報](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L5172-L5215)。Taeveril の[表の区分](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_maps.py#L6-L13)と[4バイト単位の出入口管理](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_maps.py#L119-L135)でも2つの表の開始位置が一致する。通常の出入口を通るために 19 を実行する必要はない。
+
+### 保存済みの位置を読む例外
+
+種類 06、番号 FF は両経路で同じ例外に到達し得る。タイル側で空きを表すのは[両方が FF の場合](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L7564-L7579)。番号だけが FF でも空きとは限らない。表の末尾まで項目を列挙する編集ツールと、実行時にどの項目を使うかは区別する。
+
+[置換定義の375行目](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_world.py#L375)に現れる 06 FF は 15 の変数番号と範囲。19 の引数ではない。[前回の11件](FFL2-OPCODES.md)にもこの例外の使用例はなかった。原作のどのタイルやイベントが利用するかは未確認。実行時に照合する際は入口の種類、番号、参照した移動先、移動前後の位置を別々に記録する。
+
 ## 事例　Mask の離脱
 
 Taeveril の[変数メモの変数2](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt#L48-L59)では、仲間の進行状態を複数の値で表している。以下の数字は同資料の表記。メモリ番地や命令番号を意味しない。

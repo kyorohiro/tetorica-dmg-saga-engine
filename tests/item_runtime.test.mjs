@@ -12,12 +12,14 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 };
-async function machine(bankNumber=1){
+async function machine(bankNumber=1,stops=[]){
+  const reached=[];
   const {createCpu}=await import(cpu);
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
   const call=createCpu(a=>{
+    if(ram[0x2100]===bankNumber && stops.includes(a)){reached.push(a);return 0xc9;}
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
     if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
     if(ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
@@ -32,7 +34,7 @@ async function machine(bankNumber=1){
     ram[a]=v;
   },0xfffe,0,0);
   ram[0xff88]=ram[0x2100]=bankNumber;
-  return {rom,ram,call};
+  return {rom,ram,call,reached};
 }
 
 test('Local SM83: item counters during swaps and recovery',local,async()=>{
@@ -213,5 +215,53 @@ test('Local SM83: queued actions consume equipment before battle writeback',loca
     run({count,repeat:true});
     assert.equal(ram[0xd014],left);
     assert.equal(ram[0xd017],count);
+  }
+});
+
+test('Local SM83: battle menu scans eight slots and rejects depleted selections',local,async()=>{
+  const {rom,ram,call,reached}=await machine(1,[0x6b81,0x6b93,0x6b9f,0x6bed]);
+  ram[0xff8b]=1;
+  for(let id=0;id<255;id++){
+    const usable=Boolean(rom[0x32f80+8*id]&1);
+    for(const count of [0,1,254]){
+      for(let slot=0;slot<8;slot++){
+        const m=slot%5, base=0xd000+m*256;
+        ram[0xc709]=m;
+        ram.fill(255,base+18,base+42);
+        ram.set([id,0,count],base+18+3*slot);
+        reached.length=0;
+        call(0x6b53);
+        assert.equal(reached.pop(),usable && count ? 0x6b93 : 0x6b81);
+        ram[0xff8c]=slot;
+        ram[0xff9f]=0;
+        ram.fill(255,base+0x43,base+0x47);
+        call(0x6bac);
+        assert.equal(reached.pop(),usable && count ? 0x6bed : 0x6b9f);
+        assert.equal(ram[0xff9f],usable && count ? 0 : 0x13);
+        assert.equal(ram[base+0x46],count ? slot : 255);
+        assert.equal(ram[base+0x43],count ? id : 255);
+      }
+    }
+  }
+});
+
+test('Local SM83: battle status seeds action IDs before menu selection',local,async()=>{
+  const {ram,call}=await machine(13);
+  const menu=await machine(1);
+  menu.ram[0xff8b]=1;
+  ram[0xd501]=1;
+  ram.set([0,0,255],0xd803);
+  for(let flags=0;flags<256;flags++){
+    ram[0xd001]=1;
+    ram[0xd014]=1;
+    ram.set([flags,0,0,7,0,0,0],0xd040);
+    menu.ram[0xd040]=flags;
+    menu.call(0x6cea);
+    assert.equal(menu.call.save().registers[7],flags&0x9b);
+    call(0x4579);
+    const pair=flags&1?[15,1]:flags&2?[14,1]:[255,0];
+    assert.deepEqual([...ram.slice(0xd043,0xd045)],pair,flags.toString(16));
+    call(0x417b);
+    assert.equal(ram[0xd014],1);
   }
 });

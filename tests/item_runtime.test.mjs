@@ -27,7 +27,7 @@ async function machine(bankNumber=1,stops=[]){
     if(a<0x4000) return rom[a];
     if(a>=0x8000) return ram[a];
     const bank=ram[0x2100];
-    assert.ok(bank===bankNumber || bank===12);
+    assert.ok(bank===bankNumber || bank===12 || bank===15);
     return rom[(bank-1)*0x4000+a];
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
@@ -304,5 +304,47 @@ test('Local SM83: status actions resolve to paralysis and sleep battle messages'
     assert.equal(message(rom[script+4],5),active);
     assert.deepEqual([...rom.slice(script+0x12,script+0x19)],[0,6,12,6,0xc5,mask,31]);
     assert.equal(message(rom[script+0x20],0),recovered);
+  }
+});
+
+test('Local SM83: battle script dispatch and recovery across all random table positions',local,async()=>{
+  const {rom,ram,call,reached}=await machine(12,[0x20]); // omit message display
+  const battle=await machine(13);
+  const random=rom.subarray(0x3c000,0x3c100);
+  assert.equal(new Set(random).size,256);
+  for(const [flag,after,id,threshold,active,clear,hits] of [
+    [2,0,0x10e,15,0x18,0x4f,48],
+    [1,0,0x10f,30,0x1a,0x50,93],
+    [3,2,0x10f,30,0x1a,0x50,93] // synthetic overlap: sleep clears independently
+  ]){
+    let recovered=0;
+    for(let seed=0;seed<256;seed++){
+      const member=seed%5, status=0xd040+member*256;
+      ram[0xd50a]=255; // return after the action
+      ram[0xc0a6]=seed;
+      battle.ram[0xd001+member*256]=1;
+      battle.ram[status]=flag;
+      battle.call(0x4579);
+      ram.set(battle.ram.subarray(status,status+8),status);
+      ram[0xff8b]=1;
+      ram.set([0,0,member],0xd802); // queue index, action, party position
+      ram.fill(255,0xcf06,0xcf15);
+      ram[0xcf24]=255; // dispatch must fetch the threshold
+      const state=call.save();
+      state.registers.set([0x52,0x32],2);
+      call.restore(state);
+      call(0x4000);
+      assert.equal(ram[0xcf13]+256*ram[0xcf14],id);
+      const index=(seed+1)&255;
+      assert.equal(ram[0xc0a6],index);
+      assert.equal(ram[0xcf24],threshold);
+      const hit=random[index]%101<=threshold;
+      assert.equal(ram[status],hit?after:flag);
+      assert.equal(ram[0xd90c],hit?clear:active);
+      assert.equal(reached.length,hit?2:1);
+      reached.length=0;
+      if(ram[status]===after) recovered++;
+    }
+    assert.equal(recovered,hits);
   }
 });

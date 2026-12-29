@@ -62,3 +62,10 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 .portrait{display:flex;align-items:center;gap:10px}
 #preview{width:72px;image-rendering:pixelated;background:#0d1619}
 #graphic{font-size:12px}
+#walk{margin-bottom:10px}
+#walk summary{color:#98e9ca;cursor:pointer;padding:5px 0}
+#walkCanvas{width:156px;image-rendering:pixelated}
+#walk label{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#walk input{width:120px;padding:0}
+#walk output{width:4em;text-align:right}
+#walk output,#walkState{font-variant-numeric:tabular-nums}

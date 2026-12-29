@@ -27,3 +27,17 @@ export function drawSprite(ctx, rom, parts, x, y) {
     }
   }
 }
+
+// One accepted move, sampled after each position update. The DMA counter
+// advances on RST $10, independently of the NPC position routine.
+export function walkState(row, direction, step, counter) {
+  const [vx,vy] = [[0,1],[0,-1],[-1,0],[1,0]][direction];
+  const arrived = step === 17;
+  return {
+    x: (row.x + (arrived ? vx : 0)) & 63,
+    y: (row.y + (arrived ? vy : 0)) & 63,
+    dx: arrived ? 0 : vx*step,
+    dy: arrived ? 0 : vy*step,
+    frame: (counter >> 4) & 1
+  };
+}

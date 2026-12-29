@@ -52,6 +52,17 @@ try {
   await page.click('nav button');
   await page.click('tbody tr:nth-child(4) button');
   assert.match(await page.textContent('#detail'),/候補 4/);
+  await page.click('#walk summary');
+  await page.fill('#phase','16');
+  assert.match(await page.textContent('#walkState'), /C100/);
+  await page.selectOption('#direction','下');
+  await page.fill('#walkStep','16');
+  assert.match(await page.textContent('#walkState'), /補正 \(0, 16\)/);
+  await page.click('#walkPlay');
+  await page.waitForFunction(()=>document.querySelector('#walkStep').value==='17');
+  assert.match(await page.textContent('#walkState'), /補正 \(0, 0\)/);
+  await page.click('#walkReset');
+  assert.equal(await page.inputValue('#walkStep'),'0');
   await page.click('#drawing');
   await page.click('#start');
   assert.equal(await page.locator('#prev').isDisabled(),true);

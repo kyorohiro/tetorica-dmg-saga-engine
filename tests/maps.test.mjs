@@ -13,7 +13,7 @@ test('Shared map, optional bytes, masked coordinates and event, bit condition', 
   bank.set([0,0,0,192,0,0,1,0,0,255,128,7,65,130,9,242,255],4096);
   const [map] = inventory(bank);
   assert.equal(map.refs.length,511);
-  assert.deepEqual(map.rows,[{number:1, pc:0x500a, imageSlot:7, image:63, direction:1, pose:2, x:1, y:2, type:2, event:9, condition:{bit:7}}]);
+  assert.deepEqual(map.rows,[{number:1, pc:0x500a, fixed:true, imageSlot:7, image:63, direction:1, pose:2, x:1, y:2, type:2, event:9, condition:{bit:7}}]);
   assert.equal(evaluate(map.rows,[],[])[0].slot,1);
   assert.equal(evaluate(map.rows,[],{7:true})[0].reason,'条件外');
 });
@@ -27,7 +27,7 @@ test('Conditional row affects the last available slot', () => {
 });
 
 import {existsSync, readFileSync} from 'node:fs';
-import {spriteParts, drawSprite} from '../viewer/sprites.mjs';
+import {spriteParts, drawSprite, walkState} from '../viewer/sprites.mjs';
 
 test('Map slot 1 resolves a bank 04 image and flips its nontransparent pixel', () => {
   const bank = new Uint8Array(16384);
@@ -50,14 +50,27 @@ test('Local map image references and four-tile frames', {skip:!existsSync(file)}
   const rom = readFileSync(file);
   const rows = inventory(rom.subarray(7*16384,8*16384)).flatMap(m=>m.rows);
   assert.equal(rows.length,642);
+  assert.equal(rows.filter(r=>r.fixed).length,519);
   assert.deepEqual(rows.filter(r=>r.image==null).map(r=>r.pc),[0x48ce]);
   assert.equal(rows.filter(r=>r.imageSlot===7 && r.image===63).length,218);
   for (const row of rows) {
-    const parts = spriteParts(rom,row);
-    assert.equal(parts.length,row.imageSlot ? 4 : 0);
+    const parts = spriteParts(rom,row,0).concat(spriteParts(rom,row,1));
+    assert.equal(parts.length,row.imageSlot ? 8 : 0);
     for (const part of parts) {
       assert.ok(part.tile<16 && part.offset>=0xc000 && part.offset+16<=0x14000);
       assert.ok(part.dx>=0 && part.dx<=9 && part.dy>=0 && part.dy<=9);
     }
+  }
+});
+
+test('One-cell moves finish after signed offsets reach 16, independently of OAM phase',()=>{
+  const row = {x:10,y:20};
+  for (const [dir,[vx,vy]] of [[0,1],[0,-1],[-1,0],[1,0]].entries()) {
+    for (let i=0;i<=16;i++) {
+      const state = walkState(row,dir,i,15);
+      assert.deepEqual(state,{...row,dx:vx*i,dy:vy*i,frame:0});
+    }
+    assert.deepEqual(walkState(row,dir,17,16),{x:10+vx,y:20+vy,dx:0,dy:0,frame:1});
+    assert.equal(walkState(row,dir,3,32).frame,0);
   }
 });

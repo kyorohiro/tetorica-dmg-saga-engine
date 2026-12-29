@@ -38,7 +38,7 @@ export function inventory(bank) {
             : {id: selector & 31, min: arg >> 4, max: arg & 15};
           const imageSlot = (read(p+5)>>4)&7;
           const image = imageSlot === 7 ? 0x3f : images[imageSlot-1];
-          rows.push({imageSlot, image, direction:read(p+2)>>6, pose:read(p+3)>>6,
+          rows.push({fixed:Boolean(read(p+5)&128), imageSlot, image, direction:read(p+2)>>6, pose:read(p+3)>>6,
             number: rows.length+1, pc:p, condition,
             x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
         }

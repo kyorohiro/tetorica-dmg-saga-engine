@@ -190,19 +190,35 @@ test('Local SM83: normal actors use +0C as a one-time flag index outside the rac
   const race=maps.filter(m=>[0x59e8,...raceMaps].includes(m.address));
   assert.equal(race.length,5);
   assert.ok(race.every(m=>m.rows.every(r=>r.type===0 || r.type===1)));
-  const counts=[0,0];
+  const counts=[0,0,0];
   for(const row of rows){
     const bit=row.condition.bit;
     assert.equal(bit!=null,row.type===9 || row.type===10);
     if(bit==null) continue;
-    counts[row.type-9]++;
+    const item=row.type===9 && row.event!==255;
+    counts[item?0:row.type===9?1:2]++;
     const ram=new Uint8Array(65536);
     // Supply the RAM bit-operation stub. 051D patches its CB opcode.
     ram.set([0xcb,0,0xc9],0xc0e9);
     // Isolate one six-byte placement record followed by the list terminator.
     ram.set(rom.subarray(0x18000+row.pc,0x18000+row.pc+6),0xd000);
     ram[0xd006]=255;
-    const call=createCpu(a=>a<0x4000?rom[a]:ram[a],(a,v)=>{
+    const messages=[];
+    const call=createCpu(a=>{
+      if(a===0x367b) return 0xc9; // graphics
+      if(a===0x1b66){
+        const [, ,d,e]=call.save().registers;
+        messages.push((d<<8)|e);
+        return 0xc9; // record dialogue requests without running the UI
+      }
+      if(a<0x4000) return rom[a];
+      if(a<0x8000){
+        assert.equal(ram[0x2100],12);
+        return rom[0x2c000+a];
+      }
+      return ram[a];
+    },(a,v)=>{
+      if(a===0x2100){ram[a]=v;return;}
       assert.ok(a>=0xc000);
       ram[a]=v;
     },0xfffe,0,0);
@@ -216,16 +232,48 @@ test('Local SM83: normal actors use +0C as a one-time flag index outside the rac
     assert.equal(ram[0xc600]&128,0);
     assert.equal(ram[0xc60c],bit);
     assert.equal(ram[0xc60a],row.type);
-    const state=call.save();
-    state.registers.set([0xc6,0x0c],4);
-    call.restore(state);
-    call(0x3137); // flag setter only, not the reward or inventory checks
+    function interact(){
+      messages.length=0;
+      const state=call.save();
+      state.registers.set([row.type,row.event,0,0,0xc6,10]);
+      call.restore(state);
+      call(0x3104);
+    }
+    // Start full. Ordinary items should remain available for another attempt.
+    ram.fill(0x42,0xc2b9,0xc2d9);
+    const rewards=ram.slice(0xc2b9,0xc2f6);
+    interact();
+    if(item){
+      assert.deepEqual(messages,[0x104,0x105]);
+      assert.deepEqual(ram.slice(0xc2b9,0xc2f6),rewards);
+      assert.ok(ram.slice(0xc306,0xc326).every(v=>!v));
+      place();
+      assert.equal(ram[0xc600]&128,0);
+      // Last of 16 slots is now available.
+      ram[0xc2d7]=255;
+      interact();
+      assert.deepEqual(messages,[0x107]);
+      rewards[30]=row.event;
+      rewards[31]=rom[0x33e80+row.event];
+    }else if(row.type===10){
+      assert.deepEqual(messages,[0x102]);
+      rewards[32]=1;
+      rewards[33+2*row.event]=1;
+      rewards[34+2*row.event]=rom[0x33f80+row.event];
+    }else{
+      assert.deepEqual(messages,[0x103]);
+    }
+    assert.deepEqual(ram.slice(0xc2b9,0xc2f6),rewards);
+    // Interact again before refreshing the map. No second reward.
+    interact();
+    assert.deepEqual(messages,[0x103]);
+    assert.deepEqual(ram.slice(0xc2b9,0xc2f6),rewards);
     const flags=new Uint8Array(32);
     flags[bit>>3]=1<<(bit&7);
     assert.deepEqual([...ram.slice(0xc306,0xc326)],[...flags]);
     place();
     assert.equal(ram[0xc600],128);
   }
-  assert.deepEqual(counts,[105,22]);
+  assert.deepEqual(counts,[93,12,22]);
   assert.equal(new Set(rows.flatMap(r=>r.condition.bit==null?[]:[r.condition.bit])).size,127);
 });

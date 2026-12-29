@@ -7,7 +7,10 @@ function itemDetails(rom,id) {
   const uses=rom[0x2c000+usesAddress];
   const exempt=rom[0x2c000+flagsAddress]&128;
   const count=uses===0xfe?'初期値 $FE（回数表示なし）':'初期使用回数 '+uses+'回';
-  return count+' · '+(exempt?'装備交換時の半減対象外':'半減時は端数切り捨て')+
+  const worn=uses>>1, left=worn>>1;
+  const swap=exempt?'メカ装備時の半減対象外':
+    'メカに装備 '+worn+'回 → すぐ外すと'+(left?left+'回':'消失');
+  return count+' · '+swap+
     '（初期値 0C:'+hex(usesAddress)+' / 判定 0C:'+hex(flagsAddress)+' bit 7）';
 }
 

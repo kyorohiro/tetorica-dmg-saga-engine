@@ -347,7 +347,7 @@ async function checkLocalRom(page,errors) {
   assert.ok(await page.isVisible('#gridOverlay'));
   assert.ok(!await gray());
   for(const [address,label,rule] of [
-    ['4AA2','アイテム',/初期使用回数 40回.*16枠/],['4F06','秘宝',/満杯でも/],['4AB5','空の宝箱',/中身なし/]
+    ['4AA2','アイテム',/初期使用回数 40回.*装備 20回 → すぐ外すと10回.*16枠/],['4F06','秘宝',/満杯でも/],['4AB5','空の宝箱',/中身なし/]
   ]){
     await page.fill('#filter',address);
     await page.click('nav button');

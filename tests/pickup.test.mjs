@@ -34,3 +34,14 @@ test('Local pickup names decode for all populated boxes and flags hide acquisiti
   assert.deepEqual([finite,special,exempt],[76,17,20]);
   assert.deepEqual([named,empty],[115,12]);
 });
+
+test('Mech preview distinguishes a zero-use equipped item from an empty bag slot',()=>{
+  const rom=new Uint8Array(0x40000);
+  const row={type:9,event:0,condition:{bit:0}};
+  for(const [uses,expected] of [[1,'0回 → すぐ外すと消失'],[3,'1回 → すぐ外すと消失'],[50,'25回 → すぐ外すと12回']]){
+    rom[0x33e80]=uses;
+    assert.ok(pickup(rom,row,[0]).detail.includes(expected));
+  }
+  rom[0x32f82]=128;
+  assert.ok(!pickup(rom,row,[0]).detail.includes('すぐ外すと'));
+});

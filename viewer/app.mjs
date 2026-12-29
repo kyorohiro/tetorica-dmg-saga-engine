@@ -4,7 +4,7 @@ import {openRom, evaluate, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
-import {movementOptions, occupancy} from './movement.mjs';
+import {movementOptions, occupancy, interaction} from './movement.mjs';
 import {commands, drawTiles, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain;
 const trace = traceView(values, terrainView);
@@ -166,6 +166,8 @@ function render() {
         option.disabled = m.status==='outside' || m.status==='occupied';
         picker.add(option);
       });
+      const first = rows.find(n=>n.slot && n.x===r.x && n.y===r.y);
+      $('#talk').onclick = () => previewTalk(first);
       selectWalker(r);
       const parts = spriteParts(rom,r);
       preview.clearRect(0,0,24,24);
@@ -197,6 +199,7 @@ function selectWalker(row, facing = row?.direction) {
   $('#walk').hidden = !row;
   if (!row) return;
   const player = initialMoves[$('#player').value];
+  $('#talk').disabled = !player || !row.slot;
   moves = player ? getMoves(player) : initialMoves;
   direction.selectedIndex = facing;
   step.value = phase.value = 0;
@@ -213,7 +216,28 @@ function selectWalker(row, facing = row?.direction) {
   }));
   drawWalk();
 }
+function previewTalk(first) {
+  const side = $('#player').selectedIndex-1;
+  const result = interaction(rom, first, initialMoves[side], side, values[31]);
+  const out = $('#talkResult');
+  selectWalker(walker,first===walker ? result.direction : walker.direction);
+  const reasons = {
+    alternate:'状態1Fが非ゼロ · 00:3162 へ分岐', unavailable:'対象外',
+    unknown:'判定に必要な値が未確定', blocked:'地形マスク不一致で終了',
+    up:'上向きに設定 · 00:3104 の特殊処理', special:'向きを保持 · 00:30FB の特殊処理',
+    exception:'番号70の特殊処理', invalid:'表の参照先が範囲外'
+  };
+  const id = hex(first.type)+':'+hex(first.event);
+  const address = pc => hex(result.bank)+':'+hex(pc);
+  const detail = result.kind==='script'
+    ? (first.pose===3?'姿勢3で向きを保持':'Pの方を向く')+' · 表 '+address(result.table)+' → 入口 '+address(result.pc)
+    : reasons[result.kind];
+  out.textContent = first!==walker ? '同じマスの候補 '+first.number+' が優先されます。そちらを選択してください。'
+    : '候補 '+first.number+' ('+id+') · '+directions[first.direction]+' → '+directions[result.direction]+' · '+detail;
+  out.hidden = false;
+}
 function drawWalk() {
+  $('#talkResult').hidden = true;
   if (!walker) return;
   const facing = direction.selectedIndex;
   const {x,y,dx,dy,frame} = walkState(walker,facing,step.valueAsNumber,phase.valueAsNumber);

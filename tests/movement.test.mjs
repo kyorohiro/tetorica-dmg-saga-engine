@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {inventory,evaluate} from '../viewer/maps.mjs';
 import {commands,drawTiles} from '../viewer/terrain.mjs';
-import {movementOptions, occupancy} from '../viewer/movement.mjs';
+import {movementOptions, occupancy, interaction} from '../viewer/movement.mjs';
 
 test('Initial terrain mask, layer bit, occupancy and omitted candidates',()=>{
   const rom=new Uint8Array(262144), cells=new Uint8Array(4096);
@@ -64,4 +64,36 @@ test('Destination is reserved on first pixel, not when coordinates change',()=>{
   assert.deepEqual(inspect(player).map(m=>m.status),['player','open','open','open']);
   assert.deepEqual(occupancy(row,{status:'occupied'},1),{source:true,destination:'neighbor'});
   assert.deepEqual(occupancy({...row,slot:undefined},move,1),{source:false,destination:null});
+});
+
+test('A-button gate, special routes and posture are independent of walking',()=>{
+  const rom=new Uint8Array(262144);
+  rom.set([0x34,0x52],10*16384+2*258);
+  const row={slot:1,type:2,event:2,direction:0,pose:2,fixed:true};
+  const talk=(props={},target=1,mask=2,state=0)=>interaction(rom,{...row,...props},{target,mask},3,state);
+  assert.deepEqual(talk(),{kind:'script',direction:3,bank:10,table:0x4204,pc:0x5234});
+  assert.equal(talk({pose:3,fixed:false}).direction,0);
+  assert.equal(talk({},2).kind,'blocked');
+  assert.equal(talk({},4).kind,'unknown');
+  assert.equal(talk({},0xc0,null).kind,'script');
+  assert.equal(talk({},4,0).kind,'script');
+  assert.equal(talk({},1,2,1).kind,'alternate');
+  assert.equal(talk({slot:null}).kind,'unavailable');
+  assert.equal(talk({type:0,event:0x70}).kind,'exception');
+  assert.equal(talk({type:1}).kind,'invalid');
+  assert.deepEqual(talk({type:4}),{kind:'special',direction:0});
+  for (const type of [9,10]) assert.deepEqual(talk({type}),{kind:'up',direction:1});
+});
+
+test('Local candidate routes with placement and terrain gates forced open',{skip:!existsSync(path)},()=>{
+  const rom=readFileSync(path);
+  const counts={};
+  for (const {rows} of inventory(rom.subarray(7*16384,8*16384))) {
+    for (const r of rows) {
+      const result=interaction(rom,{...r,slot:1},{mask:0,target:0},r.direction^1);
+      const key=result.kind==='script' ? result.bank+'-'+(result.direction===r.direction?'keep':'turn') : result.kind;
+      counts[key]=(counts[key]??0)+1;
+    }
+  }
+  assert.deepEqual(counts,{'11-keep':68,'11-turn':115,'10-keep':64,'10-turn':183,special:85,up:127});
 });

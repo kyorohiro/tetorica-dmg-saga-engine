@@ -1,9 +1,11 @@
+const terrainMask = attr => attr & 0x84 ? null : ((attr&3) ? (attr&3)^3 : 0);
+
 // Japanese Rev 0, 00:1BB9 and 00:32D8. Only the initial, stationary state.
 export function movementOptions(rom, set, cells, rows, row, player) {
   const attribute = (x,y) => rom[0x1f000 + set*32 + (cells[y*64+x]&31)];
   const origin = attribute(row.x,row.y);
   // When initialization skips +0B, its previous value is not known.
-  const mask = origin & 0x84 ? null : ((origin&3) ? (origin&3)^3 : 0);
+  const mask = terrainMask(origin);
   return [[0,1],[0,-1],[-1,0],[1,0]].map(([dx,dy])=>{
     const x=row.x+dx, y=row.y+dy;
     const result={x,y,origin,mask};
@@ -31,4 +33,28 @@ export function occupancy(row, move, step) {
     destination: moving ? 'moving' : move.status==='player' ? 'player' :
       move.status==='occupied' ? 'neighbor' : null
   };
+}
+
+// A from an adjacent tile, stationary slots, C43D and FF8B clear.
+// The side of P relative to the NPC already equals the reverse of P's facing.
+export function interaction(rom, row, move, side, state1F = 0) {
+  const unchanged = kind => ({kind,direction:row.direction});
+  if (state1F) return unchanged('alternate');
+  if (!row.slot || !move || move.target == null || move.occupant) return unchanged('unavailable');
+  const player = move.target >= 0xc0 ? 0 : terrainMask(move.target);
+  if (move.mask !== 0 && player !== 0) {
+    if (move.mask == null || player == null) return unchanged('unknown');
+    if (!(move.mask & player)) return unchanged('blocked');
+  }
+  if (row.type===9 || row.type===10) return {kind:'up',direction:1};
+  if (row.type===4) return unchanged('special');
+  if (row.type>3) return unchanged('unknown');
+  const direction = row.pose===3 ? row.direction : side;
+  if (!row.type && row.event===0x70) return {kind:'exception',direction};
+  const bank = row.type ? 10 : 11;
+  const index = Math.max(0,row.type-1)*256 + row.event;
+  const offset = bank*0x4000 + index*2;
+  const pc = rom[offset] + 256*rom[offset+1];
+  if (!(pc>=0x4000 && pc<0x8000)) return {kind:'invalid',direction};
+  return {kind:'script',direction,bank,table:0x4000+index*2,pc};
 }

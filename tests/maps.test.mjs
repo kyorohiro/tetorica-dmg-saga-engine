@@ -118,3 +118,27 @@ test('Local tile links to all six dialogue returns',{skip:!existsSync('w/roms/Sa
     }
   }
 });
+
+import {terrainBranch} from '../docs/viewer/dialogue.mjs';
+test('00:57 selects the matching entry table for both variants of shared terrain',{skip:!existsSync('w/roms/SaGa2.gb')},()=>{
+  const rom=readFileSync('w/roms/SaGa2.gb');
+  const maps=inventory(rom.subarray(7*16384,8*16384));
+  const lookup=address=>maps.find(m=>m.address===address);
+  const ground=(map,state)=>exits(map,drawTiles(commands(rom,map.address),state,rom));
+  const source=lookup(0x5321);
+  for (let v=0;v<16;v++) {
+    const state=new Uint8Array(32);
+    state[6]=v;
+    const {x,y,entry}=ground(source,state)[6];
+    assert.deepEqual([x,y,entry.type,entry.arg],[32,63,0,0x57]);
+    const {check,call,event}=terrainBranch(rom,entry,state);
+    assert.deepEqual([check.bank,check.pc,check.id,call.pc],[11,0x5615,6,v<3?0x5618:0x561c]);
+    assert.equal(event.target,v<3?0x52fb:0x5444);
+    const target=lookup(event.target), links=ground(target,state);
+    assert.deepEqual(links.map(l=>l.entry),target.entries);
+    assert.equal(ground(lookup(0x5444),state).filter(l=>!l.entry).length,v<3?3:0);
+  }
+  const entry=source.entries[6];
+  rom[0x2d61f]=0x16;
+  assert.equal(terrainBranch(rom,entry,new Uint8Array(32)),undefined);
+});

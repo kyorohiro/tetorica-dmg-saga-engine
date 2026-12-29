@@ -293,3 +293,20 @@ export function dialogueBlocks(steps) {
   if (text.trim()) blocks.push(text);
   return blocks;
 }
+
+// Only expose terrain scripts whose two branches are simple transfers.
+// An arbitrary dialogue may need user input, state changes or battle results.
+export function terrainBranch(rom,entry,values) {
+  if (!entry || entry.type>3) return;
+  const start=scriptEntry(rom,entry.type,entry.arg);
+  if (start.kind!=='script' || start.pc+11>0x8000) return;
+  const p=(start.bank-1)*0x4000+start.pc;
+  if (rom[p]!==0x15 || ![3,7].every(i=>rom[p+i]===0x19 &&
+      [5,6].includes(rom[p+i+1]) && [0,14].includes(rom[p+i+3]))) return;
+  const {steps,end}=dialogue(rom,start,values);
+  if (end!=='finished' || steps.length!==3) return;
+  const [check,call]=steps;
+  const event=call.events[0];
+  const target=event.saved ? undefined : rom[0x18000+event.destination]+256*rom[0x18001+event.destination];
+  return {check,call,event:{...event,target}};
+}

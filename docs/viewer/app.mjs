@@ -1,6 +1,6 @@
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
-import {dialogue, dialogueBlocks, dialogueLimit} from './dialogue.mjs';
+import {dialogue, dialogueBlocks, dialogueLimit, terrainBranch} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
 import {openRom, evaluate, exits, transfers, hex} from './maps.mjs';
 
@@ -67,7 +67,7 @@ $('#reset').onclick = () => {
 };
 
 function selectMap(m) {
-  if (current !== m) $('.viewport').scrollTo(0,0);
+  if (current !== m) { $('.viewport').scrollTo(0,0); $('#exit').selectedIndex=-1; }
   current = m;
   terrain = commands(rom,m.address);
   trace.load(terrain, rom);
@@ -83,6 +83,10 @@ function selectMap(m) {
     if (entry.kind!=='script') continue;
     const offset=(entry.bank-1)*0x4000+entry.pc;
     if (rom[offset]===0x15 && entry.pc<=0x7ffd) checks.push({id:rom[offset+1]&31});
+  }
+  for (const entry of m.entries) {
+    const branch=terrainBranch(rom,entry,values);
+    if (branch) checks.push({id:branch.check.id});
   }
   for (const c of [...m.rows.map(r=>r.condition), ...terrain.ops.filter(o=>o.op===10), ...checks]) {
     const bit = 'bit' in c;
@@ -247,27 +251,43 @@ $('#clearReturn').onclick=()=>{
 };
 function renderLinks(ground) {
   const panel=$('#links'), picker=$('#exit'), facing=$('#facing'), follow=$('#follow');
-  const links=exits(current,ground).filter(l=>l.entry?.target || l.entry?.saved);
-  panel.hidden=!links.length;
-  $('#links summary').textContent='移動マス · '+links.length+'件（地形展開後）';
-  picker.replaceChildren(...links.map(({x,y,entry:e})=>new Option(
-    '('+x+', '+y+') · '+hex(e.type)+':'+hex(e.arg)+' → '+(e.saved?'保存位置':'07:'+hex(e.target)))));
+  const scanned=exits(current,ground);
+  const missing=scanned.filter(l=>!l.entry).length;
+  const links=scanned.map(link=>{
+    const branch=terrainBranch(rom,link.entry,values);
+    return {...link,branch,event:branch?.event??link.entry};
+  }).filter(l=>l.event?.target || l.event?.saved);
+  panel.hidden=!links.length && !missing;
+  $('#links summary').textContent='移動マス · '+links.length+'件（地形展開後）'+
+    (missing ? ' · 表外 '+missing+'件（仮の進行状態を確認）' : '');
+  const previous=picker.value;
+  picker.replaceChildren(...links.map(({index,x,y,entry,event:e,branch})=>new Option(
+    '('+x+', '+y+') · '+(branch ? hex(entry.type)+':'+hex(entry.arg)+' → ' : '')+
+    hex(e.type)+':'+hex(e.arg)+' → '+(e.saved?'保存位置':'07:'+hex(e.target)),String(index))));
+  if (links.some(l=>String(l.index)===previous)) picker.value=previous;
   function update() {
     const link=links[picker.selectedIndex];
     $('#entrance').setAttribute('d',panel.open && link ? 'M'+link.x+' '+link.y+'h1v1h-1z' : '');
-    if (!link) return;
-    const {x,y,entry}=link;
+    if (!link) {
+      follow.disabled=facing.disabled=true;
+      $('#linkInfo').textContent='';
+      return;
+    }
+    const {x,y,entry,event,branch}=link;
     const player={address:current.address,x,y,direction:facing.selectedIndex};
-    const [move]=transfers(rom,[{events:[entry]}],values,bits,{player,saved:assumedReturn});
+    const [move]=transfers(rom,[{events:[event]}],values,bits,{player,saved:assumedReturn});
     const target=maps.find(m=>m.address===move.address);
-    facing.disabled=!!entry.saved;
+    facing.disabled=!!event.saved;
     follow.disabled=!target;
     $('#linkInfo').textContent='表 #'+entry.index+' · 07:'+hex(entry.pc)+' · 地形 $'+hex(link.layer)+
+      (branch ? ' · '+hex(branch.check.bank)+':'+hex(branch.check.pc)+' 状態 '+hex(branch.check.id)+
+        ' = '+branch.check.value+'（'+branch.check.min+'〜'+branch.check.max+'）'+
+        (branch.check.pass?'範囲内':'範囲外')+' → '+hex(branch.call.pc) : '')+
       (target ? ' → ('+move.x+', '+move.y+') '+directions[move.direction]+'向き · '+
-        (entry.saved?'復帰':'移動時に仮保存')+' '+move.saved.map(hex).join(' ') : ' · 保存位置未指定');
+        (event.saved?'復帰':'移動時に仮保存')+' '+move.saved.map(hex).join(' ') : ' · 保存位置未指定');
     follow.onclick=()=>{
       if (!target) return;
-      if (!entry.saved) setReturn(move.saved);
+      if (!event.saved) setReturn(move.saved);
       $('#filter').value='';
       selectMap(target);
       $('nav .active').scrollIntoView({block:'nearest'});

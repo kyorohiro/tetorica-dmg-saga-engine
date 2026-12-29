@@ -2,7 +2,7 @@ import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit, terrainBranch} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
-import {openRom, evaluate, exits, transfers, hex} from './maps.mjs';
+import {openRom, evaluate, exits, attributeExits, transfers, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
@@ -251,20 +251,21 @@ $('#clearReturn').onclick=()=>{
 };
 function renderLinks(ground) {
   const panel=$('#links'), picker=$('#exit'), facing=$('#facing'), follow=$('#follow');
-  const scanned=exits(current,ground);
+  const scanned=exits(current,ground).concat(attributeExits(current,ground,rom,terrain.set));
   const missing=scanned.filter(l=>!l.entry).length;
   const links=scanned.map(link=>{
     const branch=terrainBranch(rom,link.entry,values);
-    return {...link,branch,event:branch?.event??link.entry};
+    const key=link.attribute==null ? String(link.index) : 'attr-'+link.x+'-'+link.y;
+    return {...link,key,branch,event:branch?.event??link.entry};
   }).filter(l=>l.event?.target || l.event?.saved);
   panel.hidden=!links.length && !missing;
   $('#links summary').textContent='移動マス · '+links.length+'件（地形展開後）'+
     (missing ? ' · 表外 '+missing+'件（仮の進行状態を確認）' : '');
   const previous=picker.value;
-  picker.replaceChildren(...links.map(({index,x,y,entry,event:e,branch})=>new Option(
-    '('+x+', '+y+') · '+(branch ? hex(entry.type)+':'+hex(entry.arg)+' → ' : '')+
-    hex(e.type)+':'+hex(e.arg)+' → '+(e.saved?'保存位置':'07:'+hex(e.target)),String(index))));
-  if (links.some(l=>String(l.index)===previous)) picker.value=previous;
+  picker.replaceChildren(...links.map(({key,x,y,attribute,entry,event:e,branch})=>new Option(
+    '('+x+', '+y+') · '+(attribute==null ? '' : '属性 $'+hex(attribute)+' → ')+(branch ? hex(entry.type)+':'+hex(entry.arg)+' → ' : '')+
+    hex(e.type)+':'+hex(e.arg)+' → '+(e.saved?'保存位置':'07:'+hex(e.target)),key)));
+  if (links.some(l=>l.key===previous)) picker.value=previous;
   function update() {
     const link=links[picker.selectedIndex];
     $('#entrance').setAttribute('d',panel.open && link ? 'M'+link.x+' '+link.y+'h1v1h-1z' : '');
@@ -280,6 +281,7 @@ function renderLinks(ground) {
     facing.disabled=!!event.saved;
     follow.disabled=!target;
     $('#linkInfo').textContent='表 #'+entry.index+' · 07:'+hex(entry.pc)+' · 地形 $'+hex(link.layer)+
+      (link.attribute==null ? '' : ' · 属性 $'+hex(link.attribute)+' の下位5ビットで表を選択')+
       (branch ? ' · '+hex(branch.check.bank)+':'+hex(branch.check.pc)+' 状態 '+hex(branch.check.id)+
         ' = '+branch.check.value+'（'+branch.check.min+'〜'+branch.check.max+'）'+
         (branch.check.pass?'範囲内':'範囲外')+' → '+hex(branch.call.pc) : '')+

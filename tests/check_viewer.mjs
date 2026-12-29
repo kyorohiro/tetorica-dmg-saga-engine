@@ -290,9 +290,11 @@ async function checkLocalRom(page,errors) {
   await transfer.locator('summary').click();
   await transfer.getByText('移動時の状態',{exact:false}).click();
   assert.equal(await page.textContent('#map'),'07:54F7');
-  assert.ok(await page.isHidden('#links'));
-  await page.fill('#filter','54A2');
-  await page.click('nav button');
+  assert.equal(await page.locator('#exit option').count(),5);
+  await page.selectOption('#exit','attr-45-10');
+  assert.match(await page.textContent('#linkInfo'),/表 #0.*属性 .C0/);
+  await page.click('#follow');
+  assert.equal(await page.textContent('#map'),'07:54A2');
   assert.equal(await progress.inputValue(),'3');
   await page.click('tbody tr:first-child button');
   await page.selectOption('#player','0');

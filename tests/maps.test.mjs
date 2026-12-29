@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inventory, evaluate, openRom, transfers, exits} from '../docs/viewer/maps.mjs';
+import {inventory, evaluate, openRom, transfers, exits, attributeExits} from '../docs/viewer/maps.mjs';
 
 test('Reject wrong size and wrong revision before reading addresses', async () => {
   await assert.rejects(openRom(new Blob([])), /256 KiB/);
@@ -141,4 +141,34 @@ test('00:57 selects the matching entry table for both variants of shared terrain
   const entry=source.entries[6];
   rom[0x2d61f]=0x16;
   assert.equal(terrainBranch(rom,entry,new Uint8Array(32)),undefined);
+});
+
+test('Attribute links exclude numbered cells and E0–FF, preserving repeated indices',()=>{
+  const rom=new Uint8Array(0x20000);
+  rom.set([0xbf,0xc0,0xdf,0xc1,0xe0,0xff],0x1f000);
+  const map={tileCount:1,entries:[{target:1}]};
+  const links=attributeExits(map,[0,1,33,2,3,4,5],rom,0);
+  assert.deepEqual(links.map(l=>[l.x,l.index,l.layer,l.entry?.target]),
+    [[1,0,0,1],[2,0,32,1],[3,31,0,undefined]]);
+});
+
+test('Local attribute table lookup and five transfer cells on 54F7',{skip:!existsSync('w/roms/SaGa2.gb')},()=>{
+  const rom=readFileSync('w/roms/SaGa2.gb');
+  const maps=inventory(rom.subarray(7*16384,8*16384));
+  for (const v of [0,15]) {
+    const state=new Uint8Array(32).fill(v);
+    const groups=maps.map(m=>{
+      const t=commands(rom,m.address);
+      const links=attributeExits(m,drawTiles(t,state,rom),rom,t.set);
+      if (m.address===0x54f7) {
+        assert.deepEqual(links.map(l=>[l.x,l.y]),[[10,9],[45,10],[14,13],[4,14],[28,14]]);
+        for (const l of links) assert.deepEqual([l.attribute,l.index,l.entry.arg,l.entry.target],[0xc0,0,0x4e,0x54a2]);
+      }
+      return links;
+    });
+    const all=groups.flat();
+    assert.equal(groups.filter(g=>g.length).length,44);
+    assert.ok(all.every(l=>l.entry));
+    assert.deepEqual([all.length,all.filter(l=>l.entry.target).length,all.filter(l=>l.entry.saved).length],[3223,9,110]);
+  }
 });

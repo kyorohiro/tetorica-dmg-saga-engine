@@ -393,7 +393,7 @@ test('Local state 06 progression and the D7 return path',{skip:!existsSync(file)
   bits.set(entry.bits);
   const links=a=>exits(map(a),drawTiles(commands(rom,a),values,rom));
   assert.equal(map(0x54f7).entries[0].target,0x54a2);
-  assert.equal(links(0x54f7).length,0); // Table only, activation not yet established.
+  assert.equal(links(0x54f7).length,0); // No numbered cells. Attribute links are tested separately.
   for (const [a,event,next,arg,target] of [
     [0x54a2,0x94,4,0xe2,0x547f],[0x547f,0x93,5],
     [0x547f,0x92,6,0xde,0x5463],[0x5463,0x91,7,0xda,0x5458],

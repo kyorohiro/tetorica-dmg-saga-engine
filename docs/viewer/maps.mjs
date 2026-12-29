@@ -125,3 +125,18 @@ export function exits(map,cells) {
   }
   return links;
 }
+
+// 00:27D2 handles numbered cells first. For an ordinary cell, 284A → 2987
+// accepts C0–DF and 298A uses the attribute's low five bits as the table index.
+export function attributeExits(map,cells,rom,set) {
+  const links=[];
+  for (let i=0;i<cells.length;i++) {
+    const tile=cells[i]&31;
+    if (tile>=3 && tile<3+map.tileCount) continue;
+    const attribute=rom[0x1f000+set*32+tile];
+    if ((attribute&0xe0)!==0xc0) continue;
+    const index=attribute&31;
+    links.push({index,x:i&63,y:i>>6,layer:cells[i]&32,attribute,entry:map.entries[index]});
+  }
+  return links;
+}

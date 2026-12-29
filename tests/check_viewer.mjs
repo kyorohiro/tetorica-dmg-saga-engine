@@ -253,6 +253,18 @@ async function checkLocalRom(page,errors) {
   await page.click('#talk');
   assert.match(await page.textContent('#talkResult'),/保存位置 C316（移動前の記録が必要）/);
   assert.equal(await page.locator('.transfer').count(),0);
+  await page.fill('#filter','4F3B');
+  await page.click('nav button');
+  await page.click('#links summary');
+  await page.selectOption('#exit',{label:'(27, 30) · 05:7F → 07:4F5A'});
+  assert.match(await page.getAttribute('#entrance','d'),/^M27 30/);
+  await page.click('#follow');
+  assert.equal(await page.textContent('#map'),'07:4F5A');
+  await page.click('tbody tr:first-child button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  assert.match(await page.textContent('.transfer summary'),/06:FF → 07:4F3B · .27, 31. 下向き/);
+  await page.click('#clearReturn');
   await page.fill('#filter','4807');
   await page.click('nav button');
   await page.uncheck('#npc');

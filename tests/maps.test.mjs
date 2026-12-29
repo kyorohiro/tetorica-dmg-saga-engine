@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inventory, evaluate, openRom, transfers} from '../docs/viewer/maps.mjs';
+import {inventory, evaluate, openRom, transfers, exits} from '../docs/viewer/maps.mjs';
 
 test('Reject wrong size and wrong revision before reading addresses', async () => {
   await assert.rejects(openRom(new Blob([])), /256 KiB/);
@@ -89,4 +89,32 @@ test('Ordinary transfers replace C316, 06 FF reads it without overwriting it',()
   assert.deepEqual(second.saved,[0x10,0x48,0xc3,6]);
   assert.equal(last.address,0x4810);
   assert.equal(run([{type:0xf1},go,back],0).at(-1).address,undefined);
+});
+
+import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
+test('Ground scan counts non-transfer entries and preserves the layer bit',()=>{
+  const map={entries:[{}, {saved:true}], tileCount:2};
+  const links=exits(map,[2,5,3,36,4]);
+  assert.deepEqual(links.map(l=>[l.x,l.layer,l.entry]),[[2,0,{}],[3,32,{saved:true}],[4,0,undefined]]);
+});
+
+test('Local tile links to all six dialogue returns',{skip:!existsSync('w/roms/SaGa2.gb')},()=>{
+  const rom=readFileSync('w/roms/SaGa2.gb');
+  const maps=inventory(rom.subarray(7*16384,8*16384));
+  for (const v of [0,15]) {
+    const state=new Uint8Array(32).fill(v);
+    const links=maps.flatMap(m=>exits(m,drawTiles(commands(rom,m.address),state,rom))
+      .map(link=>({...link,source:m.address})));
+    assert.deepEqual([links.length,links.filter(l=>l.entry?.target).length,
+      links.filter(l=>l.entry?.saved).length,links.filter(l=>!l.entry).length],
+      v ? [792,589,39,0] : [798,592,39,3]);
+    const six=links.filter(l=>l.entry?.target>=0x4f5a && l.entry.target<0x4fc6);
+    assert.deepEqual(six.map(l=>l.entry.target),[0x4f6c,0x4f7e,0x4f90,0x4f5a,0x4fa2,0x4fb4]);
+    for (const {source,x,y,entry} of six) {
+      assert.equal(source,0x4f3b);
+      const player={address:source,x,y,direction:1};
+      const [,back]=transfers(rom,[{events:[entry,{type:6,arg:255,saved:true}]}],state,[],{player});
+      assert.deepEqual([back.address,back.x,back.y,back.direction],[source,x,y+1,0]);
+    }
+  }
 });

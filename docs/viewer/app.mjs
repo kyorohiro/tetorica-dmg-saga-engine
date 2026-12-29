@@ -2,7 +2,7 @@ import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
-import {openRom, evaluate, transfers, hex} from './maps.mjs';
+import {openRom, evaluate, exits, transfers, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
@@ -118,6 +118,7 @@ function render() {
   selectWalker(null);
   const rows = evaluate(current.rows, values, bits);
   const ground = drawTiles(terrain,values,rom);
+  renderLinks(ground);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';
   const actors = $('#actors').getContext('2d');
@@ -233,16 +234,48 @@ function describeFieldEvent(e) {
   if (e.writes) text+=' · '+describeWrites(e.writes);
   return text;
 }
-let assumedReturn;
+let assumedReturn, refreshLink;
 function setReturn(record) {
   assumedReturn=record;
   $('#savedPosition').textContent=record ? '仮の保存位置 C316〜C319 · '+record.map(hex).join(' ') : '';
   $('#clearReturn').hidden=!record;
+  refreshLink?.();
 }
 $('#clearReturn').onclick=()=>{
   setReturn();
   $('#talkResult').hidden=true;
 };
+function renderLinks(ground) {
+  const panel=$('#links'), picker=$('#exit'), facing=$('#facing'), follow=$('#follow');
+  const links=exits(current,ground).filter(l=>l.entry?.target || l.entry?.saved);
+  panel.hidden=!links.length;
+  $('#links summary').textContent='移動マス · '+links.length+'件（地形展開後）';
+  picker.replaceChildren(...links.map(({x,y,entry:e})=>new Option(
+    '('+x+', '+y+') · '+hex(e.type)+':'+hex(e.arg)+' → '+(e.saved?'保存位置':'07:'+hex(e.target)))));
+  function update() {
+    const link=links[picker.selectedIndex];
+    $('#entrance').setAttribute('d',panel.open && link ? 'M'+link.x+' '+link.y+'h1v1h-1z' : '');
+    if (!link) return;
+    const {x,y,entry}=link;
+    const player={address:current.address,x,y,direction:facing.selectedIndex};
+    const [move]=transfers(rom,[{events:[entry]}],values,bits,{player,saved:assumedReturn});
+    const target=maps.find(m=>m.address===move.address);
+    facing.disabled=!!entry.saved;
+    follow.disabled=!target;
+    $('#linkInfo').textContent='表 #'+entry.index+' · 07:'+hex(entry.pc)+' · 地形 $'+hex(link.layer)+
+      (target ? ' → ('+move.x+', '+move.y+') '+directions[move.direction]+'向き · '+
+        (entry.saved?'復帰':'移動時に仮保存')+' '+move.saved.map(hex).join(' ') : ' · 保存位置未指定');
+    follow.onclick=()=>{
+      if (!target) return;
+      if (!entry.saved) setReturn(move.saved);
+      $('#filter').value='';
+      selectMap(target);
+      $('nav .active').scrollIntoView({block:'nearest'});
+    };
+  }
+  refreshLink=panel.ontoggle=picker.onchange=facing.onchange=update;
+  update();
+}
 function transferView(move) {
   const {event,address,x,y,direction,occupants}=move;
   const label=hex(event.type)+':'+hex(event.arg)+' → ';
@@ -501,6 +534,7 @@ $('#walkPlay').onclick = () => {
 };
 
 function load(data, demo=false, state=0) {
+  refreshLink=undefined;
   ({maps,rom}=data);
   $('#status').textContent=demo
     ? '自作デモ · 渡し場　状態 00 を 0（工事中）と 1（開通後）に切り替え、候補1の下にプレイヤーを置いて話しかけてみましょう。'

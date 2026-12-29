@@ -19,9 +19,20 @@ function mapAt(bank, address) {
   };
   const flags = read(address + 3);
   const rows = [];
+  let p = address + (flags & 64 ? 6 : 4);
+  const count=read(p++);
+  const entries=Array.from({length:count},(_,index)=>{
+    const pc=p+2*index, arg=read(pc), type=read(pc+1);
+    const entry={pc,type,arg,index};
+    if (type===6 && arg===255) entry.saved=true;
+    else if (type===5 || type===6) {
+      entry.destination=(type===5 ? 0x4000 : 0x4400)+4*arg;
+      entry.target=read(entry.destination)+256*read(entry.destination+1);
+    }
+    return entry;
+  });
   if (flags & 128) {
-    let p = address + (flags & 64 ? 6 : 4);
-    p += 1 + read(p)*2;
+    p += count*2;
     const images = [];
     while (images.length < 6) {
       const image = read(p++);
@@ -39,7 +50,7 @@ function mapAt(bank, address) {
         x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
     }
   }
-  return {address, rows, refs:[], enabled:Boolean(flags & 128)};
+  return {address, rows, entries, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
 }
 
 export function inventory(bank) {
@@ -100,4 +111,17 @@ export function transfers(rom, steps, values, bits, {player,saved}={}) {
     }
   }
   return result;
+}
+
+// 2647 scans D000–DFFF. Only the first 32 indices are unambiguous at 298A.
+export function exits(map,cells) {
+  const links=[];
+  for (let i=0;i<cells.length;i++) {
+    const tile=cells[i]&31;
+    if (tile<3 || tile>=3+map.tileCount) continue;
+    const index=links.length;
+    const entry=index<32 ? map.entries[index] : undefined;
+    links.push({index,x:i&63,y:i>>6,layer:cells[i]&32,entry});
+  }
+  return links;
 }

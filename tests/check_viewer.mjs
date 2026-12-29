@@ -346,6 +346,22 @@ async function checkLocalRom(page,errors) {
   await page.check('#gridToggle');
   assert.ok(await page.isVisible('#gridOverlay'));
   assert.ok(!await gray());
+  for(const [address,label,rule] of [
+    ['4AA2','アイテム',/16枠/],['4F06','秘宝',/満杯でも/],['4AB5','空の宝箱',/中身なし/]
+  ]){
+    await page.fill('#filter',address);
+    await page.click('nav button');
+    const info=page.locator('#pickup');
+    assert.ok(await info.isVisible());
+    assert.match(await info.textContent(),rule);
+    assert.ok((await page.locator('tbody tr').first().textContent()).includes(label));
+    assert.match(await info.textContent(),/未開封/);
+    await page.locator('#controls input[type=checkbox]').first().check();
+    assert.match(await info.textContent(),/再配置されません/);
+  }
+  await page.fill('#filter','59E8');
+  await page.click('nav button');
+  assert.ok(await page.isHidden('#pickup'));
   assert.deepEqual(errors,[]);
   console.log('Viewer OK');
 }

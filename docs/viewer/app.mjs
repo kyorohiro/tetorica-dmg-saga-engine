@@ -1,3 +1,4 @@
+import {pickup} from './pickup.mjs';
 import {raceComparison,raceMaps} from './race.mjs';
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
@@ -145,6 +146,9 @@ function render() {
   renderInspection(ground,rows);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';
+  const rewards=rows.map(r=>pickup(rom,r,bits));
+  const rewardInfo=$('#pickup');
+  rewardInfo.hidden=true;
   const actors = $('#actors').getContext('2d');
   const preview = $('#preview').getContext('2d');
   actors.clearRect(0,0,1024,1024);
@@ -162,6 +166,8 @@ function render() {
     const event = hex(r.type)+':'+hex(r.event);
     for (const text of [r.x+', '+r.y, conditionText(r.condition), r.slot ?? r.reason, event])
       tr.insertCell().textContent = text;
+    const reward=rewards[r.number-1];
+    if (reward) tr.lastElementChild.append(document.createElement('br'),reward.label);
     tr.classList.toggle('out', !r.slot);
     const point = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     point.setAttribute('cx', r.x+0.5);
@@ -187,6 +193,8 @@ function render() {
       points[i].style.stroke = active ? '#ffc577' : visible(r) ? 'transparent' : '';
       points[i].setAttribute('fill', visible(r) ? 'transparent' : active ? '#ffc577' : r.slot ? '#98e9ca' : 'transparent');
       if (!active) return;
+      rewardInfo.hidden=!rewards[i];
+      rewardInfo.textContent=rewards[i]?.detail ?? '';
       getMoves = player => movementOptions(rom,terrain.set,ground,rows,r,player);
       const picker = $('#player');
       picker.replaceChildren(new Option('なし',''));
@@ -444,7 +452,7 @@ function previewTalk(first,answers=[]) {
   const reasons = {
     alternate:'状態1Fが非ゼロ · 00:3162 へ分岐', unavailable:'対象外',
     unknown:'判定に必要な値が未確定', blocked:'地形マスク不一致で終了',
-    up:'上向きに設定 · 00:3104 の特殊処理', special:'向きを保持 · 00:30FB の特殊処理',
+    up:'00:3104 · '+pickup(rom,first,bits)?.label, special:'向きを保持 · 00:30FB の特殊処理',
     exception:'番号70の特殊処理', invalid:'表の参照先が範囲外'
   };
   const id = hex(first.type)+':'+hex(first.event);

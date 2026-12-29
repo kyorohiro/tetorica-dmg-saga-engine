@@ -142,6 +142,21 @@ try {
       assert.match(await page.textContent('#talkResult'),value===0 ? /範囲内.*0A:51CB/ : /範囲外.*0A:5249/);
     }
   }
+  await page.fill('#filter','4807');
+  await page.click('nav button');
+  await page.uncheck('#npc');
+  await page.uncheck('#gridToggle');
+  await page.check('#mono');
+  assert.ok(await page.isHidden('#gridOverlay'));
+  const gray = () => page.locator('#terrain').evaluate(c=>{
+    const data=c.getContext('2d').getImageData(44*16,19*16,16,16).data;
+    return data[0]===255 && data[1]===255 && data[2]===255;
+  });
+  assert.ok(await gray());
+  await page.uncheck('#mono');
+  await page.check('#gridToggle');
+  assert.ok(await page.isVisible('#gridOverlay'));
+  assert.ok(!await gray());
   assert.deepEqual(errors,[]);
   console.log('Viewer OK');
 } finally {

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {commands,drawTiles,executionLength} from '../viewer/terrain.mjs';
+import {commands,drawTiles,executionLength,render} from '../viewer/terrain.mjs';
 import {inventory} from '../viewer/maps.mjs';
 
 const origin = {op:2,x:1,y:1};
@@ -64,5 +64,36 @@ test('Step positions include variable-length operands and conditional terminatio
     assert.deepEqual(drawTiles(t,values,rom,0),new Uint8Array(4096));
     assert.equal(drawTiles(t,values,rom,1)[0],1);
     assert.equal(drawTiles(t,values,rom,3)[66],2);
+  }
+});
+
+test('Background quadrants are row-major and field BGP maps color IDs to shades',()=>{
+  const rom=new Uint8Array(0x40000);
+  for(let q=0;q<4;q++) {
+    for(let y=0;y<8;y++) {
+      const p=0x8000+16*q+2*y;
+      rom[p]=q&1 ? 255 : 0;
+      rom[p+1]=q&2 ? 255 : 0;
+    }
+  }
+  const data=new Uint8ClampedArray(4*1024*16);
+  const ctx={createImageData:()=>({data}),putImageData(){}};
+  render({getContext:()=>ctx},rom,{set:0},[0],0,true);
+  assert.deepEqual([0,8,8192,8200].map(n=>data[4*n]),[85,255,170,0]);
+});
+
+test('Line ties advance along the major axis only, including continuations',()=>{
+  const cells=paint([origin,{op:6,x:3,y:2,first:1,second:1},{op:9,x:2,y:4,first:1,second:1}]);
+  assert.deepEqual([...cells.keys()].filter(i=>cells[i]),[65,66,131,195,258]);
+});
+
+test('Local first world northern opening after line rounding',{skip:!existsSync(path)},()=>{
+  const rom=readFileSync(path);
+  const cells=drawTiles(commands(rom,0x4807),new Uint8Array(32),rom);
+  for (const [y,left,right] of [[19,44,46],[20,42,49],[21,40,52]]) {
+    const at=x=>cells[64*y+x];
+    assert.equal(at(left-1),0);
+    assert.equal(at(right+1),0);
+    for(let x=left;x<=right;x++) assert.equal(at(x),17);
   }
 });

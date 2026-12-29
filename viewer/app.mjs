@@ -13,10 +13,12 @@ function terrainView() {
   const canvas = $('#terrain');
   canvas.hidden = $('#layer').value === 'off';
   const cells = trace.cells();
-  if (!canvas.hidden) paintMap(canvas, rom, terrain, cells, Number($('#layer').value));
+  if (!canvas.hidden) paintMap(canvas, rom, terrain, cells, Number($('#layer').value), $('#mono').checked);
   $('#tile').textContent = '地形 $'+hex(terrain.offset)+' · タイルセット $'+hex(terrain.set);
 }
 $('#layer').onchange = terrainView;
+$('#mono').onchange = terrainView;
+$('#gridToggle').onchange = e => { $('#gridOverlay').style.display = e.target.checked ? '' : 'none'; };
 function layers() {
   $('#points').style.display = $('#npc').checked ? '' : 'none';
   $('#actors').hidden = !$('#npc').checked || !$('#sprites').checked;

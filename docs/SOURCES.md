@@ -76,3 +76,5 @@
 2026-12-30 追記。[肉による変身と回復](MEAT.md)では GameCenter GX の上記2作の食い合わせと初代の種族解説に加え、[2のモンスターレベル・特殊能力](https://gcgx.games/saga2/mlv)で変身例の個体レベルを照合した。[RRPG の初代基本情報](https://rrpg.jp/saga/basic.html)は前期・後期の識別と変身時の回復について参照。いずれも攻略資料。転載・再配布条件は未確認。表・画像・コードの取り込みなし。
 
 2026-12-30 追記。[初代の版の識別](SAGA1-VERSIONS.md)で [RRPG](https://rrpg.jp/saga/basic.html) と [サガ用語辞典 Wiki](https://wikiwiki.jp/sagadic/【バージョン異同】) の画面表記、[Game Boy hardware database](https://gbhwdb.gekkio.fi/cartridges/gb.html) の登録情報を照合した。記事・写真の転載条件は未確認。Tower Reversed の配布案内と Icedrive のファイル名を確認。配布物の取り込みなし。
+
+2026-12-30 追記。[ゲーム攻略メモ「SaGa2 秘宝伝説の第1世界（最初の世界）ワールドマップ」](https://saga.opatil.com/saga2/data/w01.html) を[07:4807の表示確認](PHASE-1.md#第1世界の地形表示の再検査)に参照。ユーザー提供の比較画像で町・洞窟・山と森の位置を目視確認。記事の対象リビジョンと転載条件は未確認。画像の同梱なし。

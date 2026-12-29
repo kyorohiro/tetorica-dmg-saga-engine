@@ -107,10 +107,11 @@ export function drawTiles({ops}, values, rom, limit = ops.length) {
       let error=Math.max(1,major>>1), i=sx, j=sy;
       for (let k=0;k<=major;k++) {
         plot(i,j,k);
+        // 25AB compares major with the accumulated error. Equality stays axial.
         error+=Math.min(dx,dy);
-        if (dx>=dy || error>=major) i+=Math.sign(x-sx);
-        if (dy>dx || error>=major) j+=Math.sign(y-sy);
-        if (error>=major) error-=major;
+        if (dx>=dy || error>major) i+=Math.sign(x-sx);
+        if (dy>dx || error>major) j+=Math.sign(y-sy);
+        if (error>major) error-=major;
       }
       lastX=x; lastY=y;
     }
@@ -118,17 +119,20 @@ export function drawTiles({ops}, values, rom, limit = ops.length) {
   return cells;
 }
 
-export function render(canvas, rom, terrain, cells, layer) {
+export function render(canvas, rom, terrain, cells, layer, mono=false) {
   const ctx=canvas.getContext('2d');
   const image=ctx.createImageData(1024,1024);
-  const palette=[0xd6e5bc,0x91af87,0x486657,0x182a2a];
+  // Field fade-in at 3EA2 ends with BGP $D2 (color IDs 0..3 → shades 2,0,1,3).
+  const shades=mono ? [0xffffff,0xaaaaaa,0x555555,0] : [0xd6e5bc,0x91af87,0x486657,0x182a2a];
+  const palette=shades.map((_,i)=>shades[(0xd2>>(2*i))&3]);
   const base=7*0x4000+0x3800+terrain.set*32;
   for (let n=0;n<cells.length;n++) {
     const code=cells[n];
     const index=(code&32)===layer ? code&31 : layer ? 1 : 2;
     const tile=0x8000+64*rom[base+index];
     for (let y=0;y<16;y++) for (let x=0;x<16;x++) {
-      const p=tile+(x>>3)*32+(y>>3)*16+(y&7)*2;
+      // 2155 writes two consecutive tiles, then sets bit 5 for the next row.
+      const p=tile+(x>>3)*16+(y>>3)*32+(y&7)*2;
       const bit=7-(x&7);
       const rgb=palette[((rom[p]>>bit)&1)+2*((rom[p+1]>>bit)&1)];
       const dst=4*(((n>>6)*16+y)*1024+(n&63)*16+x);

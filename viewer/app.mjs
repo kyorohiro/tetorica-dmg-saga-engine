@@ -2,7 +2,17 @@ import {openRom, evaluate, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
-let maps, current, selected;
+import {commands, render as paintMap} from './terrain.mjs';
+let rom, maps, current, selected, terrain;
+function terrainView() {
+  const canvas = $('canvas');
+  canvas.hidden = $('#layer').value === 'off';
+  if (!canvas.hidden) paintMap(canvas, rom, terrain, values, Number($('#layer').value));
+  $('#tile').textContent = '地形 $'+hex(terrain.offset)+' · タイルセット $'+hex(terrain.set);
+}
+$('#layer').onchange = terrainView;
+$('#npc').onchange = () => $('#points').style.display = $('#npc').checked ? '' : 'none';
+$('#zoom').onchange = () => $('.surface').classList.toggle('large', $('#zoom').checked);
 const conditionText = c => 'bit' in c ? 'Bit '+hex(c.bit)+' = 0'
   : c.min === 0 && c.max === 15 ? '常時' : '状態 '+hex(c.id)+' ∈ '+c.min+'–'+c.max;
 
@@ -13,7 +23,7 @@ $('#rom').onchange = async e => {
   e.target.value = '';
   $('#open').disabled = true;
   try {
-    maps = await openRom(file);
+    ({maps,rom} = await openRom(file));
     $('#status').textContent = 'Sa・Ga2 日本版 Rev 0　·　静的解析　·　状態は仮入力です。ROM は変更しません。';
     $('main').hidden = false;
     $('#filter').value = '';
@@ -49,14 +59,16 @@ $('#reset').onclick = () => {
 };
 
 function selectMap(m) {
+  if (current !== m) $('.viewport').scrollTo(0,0);
   current = m;
+  terrain = commands(rom,m.address);
   selected = 1;
   list();
   $('#map').textContent = '07:'+hex(m.address);
   $('#refs').textContent = '移動先　'+m.refs.join('　');
   $('#controls').replaceChildren();
   const seen = new Set();
-  for (const {condition:c} of m.rows) {
+  for (const c of [...m.rows.map(r=>r.condition), ...terrain.ops.filter(o=>o.op===10)]) {
     const bit = 'bit' in c;
     const key = bit ? c.bit : c.id;
     const name = (bit ? 'Bit ' : '状態 ')+hex(key);
@@ -86,6 +98,7 @@ function selectMap(m) {
 }
 
 function render() {
+  terrainView();
   const rows = evaluate(current.rows, values, bits);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';

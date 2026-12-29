@@ -19,10 +19,15 @@
 <div class="tools"><b>仮の進行状態</b><div id="controls"></div><button id="reset">初期化</button></div>
 <div class="panels">
 <article><h2>配置座標 <small>左上 (0, 0) · 64 × 64</small></h2>
-<svg viewBox="-2 -2 68 68" role="group" aria-label="NPC 配置座標">
+<div class="mode"><select id="layer" aria-label="地形表示"><option value="0">地形 · $00</option><option value="32">地形 · $20</option><option value="off">座標のみ</option></select>
+<label><input type="checkbox" id="npc" checked> NPC</label>
+<label><input type="checkbox" id="zoom"> 2倍</label></div>
+<div class="viewport"><div class="surface">
+<canvas width="1024" height="1024" aria-label="地形の静的プレビュー"></canvas>
+<svg viewBox="0 0 64 64" role="group" aria-label="NPC 配置座標">
 <defs><pattern id="grid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8V0H8" fill="none" stroke="#374947" stroke-width=".25"/></pattern></defs>
 <rect width="64" height="64" fill="url(#grid)" stroke="#536361" stroke-width=".2"/>
-<g id="points"></g></svg>
+<g id="points"></g></svg></div></div><p id="tile"></p>
 <p>● 採用　○ 条件外・枠上限　<span>● 選択中</span></p>
 <p id="detail"></p></article>
 <article><h2>配置候補 <small id="count"></small></h2>

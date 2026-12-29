@@ -8,7 +8,7 @@ export async function openRom(file) {
   const digest = await crypto.subtle.digest('SHA-256', data);
   if (Array.from(new Uint8Array(digest), hex).join('').toLowerCase() !== baseline)
     throw Error('調査対象の Sa・Ga2 日本版 Rev 0 と一致しません。');
-  return inventory(new Uint8Array(data, 7 * 0x4000, 0x4000));
+  return {rom:new Uint8Array(data), maps:inventory(new Uint8Array(data, 7 * 0x4000, 0x4000))};
 }
 
 export function inventory(bank) {

@@ -11,7 +11,7 @@ try {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const file = url.pathname.slice(1);
-    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','app.mjs'].includes(file))
+    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','app.mjs','terrain.mjs'].includes(file))
       return route.abort();
     return route.fulfill({path:resolve('viewer',file)});
   });
@@ -20,6 +20,19 @@ try {
   await page.waitForSelector('tbody tr');
   assert.equal(await page.locator('nav button').count(),212);
   assert.equal(await page.locator('circle').count(),18);
+  const pixels = () => page.locator('canvas').evaluate(c => {
+    const data = c.getContext('2d').getImageData(0,0,1024,1024).data;
+    return new Set(new Uint32Array(data.buffer)).size;
+  });
+  assert.equal(await pixels(),4);
+  await page.selectOption('#layer','off');
+  assert.equal(await page.locator('canvas').isVisible(),false);
+  await page.selectOption('#layer','32');
+  await page.check('#zoom');
+  await page.uncheck('#npc');
+  assert.equal(await page.locator('#points').isVisible(), false);
+  await page.check('#npc');
+  await page.selectOption('#layer','0');
   const slot = n => page.locator('tbody tr').nth(n-1).locator('td').nth(3).textContent();
   assert.equal(await slot(18),'16');
   await page.fill('#controls input','14');

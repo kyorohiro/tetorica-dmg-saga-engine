@@ -21,6 +21,27 @@ Bananattack の逆アセンブル資料を静的に調べると、**CPU がス�
 
 ここで確認できたのは文字出力を含む解釈処理。フィールドの全イベントがこの入口を通るか、次の Mask の状態をどこで判定するか、戦闘と命令表を共有するかは未確認。
 
+[78枠の調査一覧](FFL2-OPCODES.md)に、4ビット値の更新と条件付きの読み飛ばしを記録した。
+
+## どこから命令を読み、どの処理を呼ぶか
+
+同じ固定版の `rom0/code.asm` で `call script_execute_step` を検索すると4箇所ある。いずれも呼び出しから普通に戻るとループする。画面の1フレームに1命令という意味ではない。件数はこのファイル内でラベルを直接指定する呼び出しに限る。
+
+| 呼び出し行 | 入口からの経路 | 直前に確認できる処理 |
+|---|---|---|
+| [1491](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1457-L1492) | `routine_0800` の条件成立時 | バッファを初期化し、テキストの行頭と現在位置を設定する。 |
+| [1527](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1498-L1528) | 同じ入口から `routine_084E` へ分岐 | 状態をコピーし、読み取り開始位置を設定する。1491行を通過した続きではない。 |
+| [1811](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1738-L1812) | [2つの入口](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1621-L1648)が `routine_0916` に合流 | ウィンドウ描画とテキスト位置設定を経て読み取る経路がある。NPC会話専用かは不明。 |
+| [3927](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3912-L3939) | `routine_155A` | 元の読み取り位置を退避し、別の位置に切り替える。直後の復元処理にどう制御が移るかは未確認。 |
+
+最後の経路には[アドレスを直接用意する例](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2702-L2714)と[表から選ぶ例](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3241-L3253)がある。どちらも読み取り位置の切り替えを示す。イベントの進行フラグによる条件分岐を示す証拠にはならない。
+
+### キャラクター作成は命令の呼び出し先
+
+[分岐表](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3649-L3727)の先頭を0とし、各 DW 項目を順に数えると、`character_creator_event` は52番（16進 `$34`）。[その処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2842-L2853)は別バンクを呼び、[バンク1の入口定義](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom1/entry_points.asm#L1-L10)でも呼び先にキャラクター作成のラベルがある。両方とも同じ作者の資料で、入口定義の先は省略されている。
+
+このため、命令を解釈した結果としてキャラクター作成側に制御を渡す経路があると読める。どの場面でこの命令が使われるか、画面内の操作まで同じスクリプトが担当するかは未確認。引数や文字の一部に同じ値が出現しても命令とは判定できない。
+
 ## 事例　Mask の離脱
 
 Taeveril の[変数メモの変数2](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt#L48-L59)では、仲間の進行状態を複数の値で表している。以下の数字は同資料の表記。メモリ番地や命令番号を意味しない。

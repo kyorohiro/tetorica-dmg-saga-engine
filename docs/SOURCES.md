@@ -56,3 +56,7 @@
 2026-12-30 追記。[Mask 離脱の事例](FFL2-EVENTS.md)では上記 Taeveril の固定版と tehtmi の告知を再確認した。参照行は事例内に記載。
 
 2026-12-30 追記。Bananattack [英語版の処理本体](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1232-L1292)・[RST](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/rst.asm#L91-L95)・[HRAM](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/ram/hram.asm#L37-L40) を照合。[命令と文字の調査記録](FFL2-EVENTS.md)に結果を記載。対象版と利用条件は上記 fflsaga2 の項を参照。コード・文字表の転載なし。
+
+2026-12-30 追記。同じ Bananattack 固定版の[呼び出し側](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1457-L1528)・[命令表](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3649-L3727)・[バンク1入口のラベル](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom1/entry_points.asm#L1-L10)を照合。4箇所の個別参照は [FFL2-EVENTS.md](FFL2-EVENTS.md) に記載。対象・利用条件は上記 fflsaga2 と同じ。
+
+2026-12-30 追記。Bananattack の同じ英語版固定資料から[分岐表](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3649-L3727)と[4ビット値の処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1053-L1081)を確認。各入口の参照行と判定基準は[78枠の調査一覧](FFL2-OPCODES.md)に記録。利用条件は上記 fflsaga2 と同じ。

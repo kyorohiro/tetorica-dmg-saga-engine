@@ -2,6 +2,7 @@
 
 - [初代と2の8項目比較・イベントの調査状況](COMPARISON.md)
 - [Sa・Ga2　イベントの選択と実行中の分岐](FFL2-EVENTS.md)
+- [英語版 Sa・Ga2　テキスト処理の命令表78枠](FFL2-OPCODES.md)
 - [先行研究・作者・ライセンスと対象版](SOURCES.md)
 - [未確認事項と次の調査](TODO.md)
 

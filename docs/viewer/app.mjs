@@ -1,5 +1,6 @@
+import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
-import {dialogue} from './dialogue.mjs';
+import {dialogue, dialogueBlocks} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
 import {openRom, evaluate, hex} from './maps.mjs';
 
@@ -34,20 +35,13 @@ $('#rom').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   e.target.value = '';
-  $('#open').disabled = true;
+  $('#demo').disabled = $('#open').disabled = true;
   try {
-    ({maps,rom} = await openRom(file));
-    $('#status').textContent = 'Sa・Ga2 日本版 Rev 0　·　静的解析　·　状態は仮入力です。ROM は変更しません。';
-    $('main').hidden = false;
-    $('#filter').value = '';
-    values.fill(0);
-    bits.fill(0);
-    selectMap(maps.find(m => m.address === 0x56cb));
-    $('nav .active').scrollIntoView({block:'nearest'});
+    load(await openRom(file));
   } catch (error) {
     $('#status').textContent = error.message;
   } finally {
-    $('#open').disabled = false;
+    $('#demo').disabled = $('#open').disabled = false;
   }
 };
 
@@ -246,11 +240,24 @@ function previewTalk(first) {
     : '候補 '+first.number+' ('+id+') · '+directions[first.direction]+' → '+directions[result.direction]+' · '+detail;
   if (first===walker && result.kind==='script') {
     const {steps,end}=dialogue(rom,result,values);
+    const blocks=dialogueBlocks(steps);
+    for (const text of blocks) {
+      const block=document.createElement('p');
+      block.textContent=text;
+      out.append(block);
+    }
+    const trace=document.createElement('details');
+    trace.open=!blocks.length;
+    const summary=document.createElement('summary');
+    summary.textContent='命令の流れ（'+steps.length+'件）';
     const list=document.createElement('ol');
     for (const s of steps) {
       const item=document.createElement('li');
       const label=hex(s.bank)+':'+hex(s.pc)+' · ';
       let action='命令 '+hex(s.op);
+      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行'})[s.control];
+      if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
+      else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.run) action='文字出力（'+s.run.length+'バイト）「'+s.run.text+'」'+
         (s.run.unknown ? ' · 未確定 '+s.run.unknown+'字' : '');
       if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
@@ -260,9 +267,12 @@ function previewTalk(first) {
       item.textContent=label+action;
       list.append(item);
     }
-    const reasons={text:'最初の文字列（最大64バイト）',unsupported:'追跡対象外の命令',boundary:'バンク境界',
-      invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'同じ番地に再到達',limit:'32命令の上限'};
-    out.append(list,'静的予測 · '+reasons[end]+'で停止。状態の変更はこの表示内のみ。');
+    const last=steps.at(-1);
+    const reasons={unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+      invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:'128ステップの上限'};
+    trace.append(summary,list);
+    const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
+    out.append('静的予測 · '+status+'。状態の変更はこの表示内のみ。',trace);
   }
   out.hidden = false;
 }
@@ -336,3 +346,26 @@ $('#walkPlay').onclick = () => {
     if (step.valueAsNumber===17) pauseWalk();
   },100);
 };
+
+function load(data, demo=false, state=0) {
+  ({maps,rom}=data);
+  $('#status').textContent=demo
+    ? '自作デモ · 渡し場　状態 00 を 0（工事中）と 1（開通後）に切り替え、候補1の下にプレイヤーを置いて話しかけてみましょう。'
+    : 'Sa・Ga2 日本版 Rev 0　·　静的解析　·　状態は仮入力です。ROM は変更しません。';
+  $('main').hidden=false;
+  $('#filter').value='';
+  values.fill(0);
+  bits.fill(0);
+  values[0]=state;
+  if (!$('#trace').hidden) $('#placements').click();
+  $('#walk').open=demo;
+  $('#layer').value='0';
+  $('#npc').checked=true;
+  layers();
+  selectMap(demo ? maps[0] : maps.find(m=>m.address===0x56cb));
+  if (!demo) $('nav .active').scrollIntoView({block:'nearest'});
+}
+
+$('#demo').onclick=()=>load(crossing(),true);
+const params=new URLSearchParams(location.search);
+if (params.has('demo')) load(crossing(),true,Number(params.get('demo')==='1'));

@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {dialogue} from '../viewer/dialogue.mjs';
-import {inventory} from '../viewer/maps.mjs';
-import {scriptEntry} from '../viewer/movement.mjs';
+import {dialogue,dialogueBlocks} from '../docs/viewer/dialogue.mjs';
+import {inventory} from '../docs/viewer/maps.mjs';
+import {scriptEntry} from '../docs/viewer/movement.mjs';
 
 const start={bank:1,pc:0x4100};
 test('State writes saturate and stay local, range endpoints are inclusive',()=>{
@@ -14,8 +14,8 @@ test('State writes saturate and stay local, range endpoints are inclusive',()=>{
     const {steps,end}=dialogue(rom,start,values);
     assert.deepEqual(steps.slice(0,3).map(s=>s.after),[0,15,15]);
     assert.equal(values[1],0);
-    assert.equal(steps.at(-1).pc,n>=3 && n<=5 ? 0x410a : 0x410e);
-    assert.equal(end,'text');
+    assert.equal(steps.find(s=>s.run).pc,n>=3 && n<=5 ? 0x410a : 0x410e);
+    assert.equal(end,'finished');
   }
 });
 
@@ -25,6 +25,7 @@ test('Stop at repeated calls, unknown instructions and truncated operands',()=>{
   rom.set([0,0x41],10*16384);
   rom.set([0x19,1,0],10*16384+256);
   assert.equal(dialogue(rom,entry,values).end,'revisit');
+  rom[start.pc]=0x4b;
   assert.equal(dialogue(rom,start,values).end,'unsupported');
   rom[0x7fff]=0x15;
   assert.equal(dialogue(rom,{bank:1,pc:0x7fff},values).end,'boundary');
@@ -34,14 +35,19 @@ const file='w/roms/SaGa2.gb';
 test('Local normal entries, forced placement and zero progress',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file), values=new Uint8Array(32), counts={};
   const checks=new Set();
-  let total=0, with07=0, withUnknown=0;
+  let total=0, with07=0, withUnknown=0, withText=0, withReturn=0, finishedText=0;
   for (const {rows} of inventory(rom.subarray(7*16384,8*16384))) {
     for (const row of rows) {
       const entry=scriptEntry(rom,row.type,row.event);
       if (entry.kind!=='script') continue;
       const {steps,end}=dialogue(rom,entry,values);
       if (steps.some(s=>s.writes)) with07++;
-      if (steps.at(-1).run?.unknown) withUnknown++;
+      if (steps.some(s=>s.run?.unknown)) withUnknown++;
+      if (steps.some(s=>s.run)) {
+        withText++;
+        if (end==='finished') finishedText++;
+      }
+      if (steps.some(s=>s.resume)) withReturn++;
       counts[end]=(counts[end]??0)+1;
       if (steps[0].op===0x15) {
         total++;
@@ -50,8 +56,8 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
     }
   }
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{unsupported:203,text:209,exception:18});
-  assert.deepEqual([with07,withUnknown],[19,58]);
+  assert.deepEqual(counts,{unsupported:257,finished:150,exception:23});
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[23,71,209,50,75]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -62,7 +68,7 @@ test('Field event 07 writes its argument by range and resumes after the pair',()
   ]) {
     rom.set([0x19,7,arg,0x80,0x06],start.pc);
     const {steps,end}=dialogue(rom,start,new Uint8Array(32));
-    assert.equal(end,'text');
+    assert.equal(end,'finished');
     assert.deepEqual(steps[0].writes,writes);
     assert.equal(steps[1].pc,start.pc+3);
     assert.equal(steps[1].run.text,'0');
@@ -84,4 +90,27 @@ test('Text cannot cross a bank or exceed 64 bytes',()=>{
   const rom=new Uint8Array(0xc000).fill(0x80);
   assert.equal(dialogue(rom,start,[]).steps[0].run.length,64);
   assert.equal(dialogue(rom,{bank:1,pc:0x7fff},[]).steps[0].run.length,1);
+});
+
+test('Nested calls restore bank and PC and allow a second call to the same text',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom.set([0x19,1,0,0x19,1,0,0x31,0x83,0],start.pc);
+  rom.set([0,0x41],10*16384);
+  rom.set([0x81,0x19,0,0,0x0e],10*16384+256);
+  rom.set([0,0x42],11*16384);
+  rom.set([0x82,0],11*16384+512);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'finished');
+  assert.deepEqual(dialogueBlocks(steps),['12123']);
+  assert.deepEqual(steps.filter(s=>s.resume).map(s=>s.resume.pc),[0x4104,0x4103,0x4104,0x4106]);
+});
+
+test('Line advances, waits, window close and unsupported control delimit the preview',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x4b,0x85],start.pc);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.deepEqual(dialogueBlocks(steps),['0\n1\n\n2','3','4']);
+  assert.equal(end,'unsupported');
+  rom.fill(0x31,start.pc);
+  assert.equal(dialogue(rom,start,[]).end,'limit');
 });

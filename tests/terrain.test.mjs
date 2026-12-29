@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {commands,drawTiles,executionLength,render} from '../viewer/terrain.mjs';
-import {inventory} from '../viewer/maps.mjs';
+import {commands,drawTiles,executionLength,render} from '../docs/viewer/terrain.mjs';
+import {inventory} from '../docs/viewer/maps.mjs';
 
 const origin = {op:2,x:1,y:1};
 const paint = ops => drawTiles({ops},new Uint8Array(32));

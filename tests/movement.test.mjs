@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {inventory,evaluate} from '../viewer/maps.mjs';
-import {commands,drawTiles} from '../viewer/terrain.mjs';
-import {movementOptions, occupancy, interaction} from '../viewer/movement.mjs';
+import {inventory,evaluate} from '../docs/viewer/maps.mjs';
+import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
+import {movementOptions, occupancy, interaction} from '../docs/viewer/movement.mjs';
 
 test('Initial terrain mask, layer bit, occupancy and omitted candidates',()=>{
   const rom=new Uint8Array(262144), cells=new Uint8Array(4096);

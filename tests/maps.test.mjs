@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inventory, evaluate, openRom} from '../viewer/maps.mjs';
+import {inventory, evaluate, openRom} from '../docs/viewer/maps.mjs';
 
 test('Reject wrong size and wrong revision before reading addresses', async () => {
   await assert.rejects(openRom(new Blob([])), /256 KiB/);
@@ -27,7 +27,7 @@ test('Conditional row affects the last available slot', () => {
 });
 
 import {existsSync, readFileSync} from 'node:fs';
-import {spriteParts, drawSprite, walkState} from '../viewer/sprites.mjs';
+import {spriteParts, drawSprite, walkState} from '../docs/viewer/sprites.mjs';
 
 test('Map slot 1 resolves a bank 04 image and flips its nontransparent pixel', () => {
   const bank = new Uint8Array(16384);

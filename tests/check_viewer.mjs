@@ -1,5 +1,6 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 
 const browser = await chromium.launch();
@@ -10,14 +11,47 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    const file = url.pathname.slice(1);
-    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','movement.mjs','dialogue.mjs','text.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
+    const root='/tetorica-dmg-saga-engine/';
+    const file=url.pathname.slice(root.length)+(url.pathname.endsWith('/')?'index.html':'');
+    if (url.host!=='localhost' || !url.pathname.startsWith(root) ||
+        !/^(index\.html|viewer\/(index\.html|style\.css|[a-z]+\.mjs))$/.test(file))
       return route.abort();
-    return route.fulfill({path:resolve('viewer',file)});
+    return route.fulfill({path:resolve('docs',file)});
   });
-  await page.goto('http://localhost/index.html');
-  await page.setInputFiles('#rom', 'w/roms/SaGa2.gb');
+  await page.goto('http://localhost/tetorica-dmg-saga-engine/');
+  const bridge = () => page.locator('canvas').evaluate(c=>c.getContext('2d').getImageData(256,160,1,1).data.join());
+  const water=await bridge();
+  await page.getByRole('button',{name:'開通後'}).click();
+  assert.notEqual(await bridge(),water);
+  await page.click('nav a:first-child');
   await page.waitForSelector('tbody tr');
+  assert.equal(await page.inputValue('#controls input'),'1');
+  for (const [state,message] of [['1','はしをわたれるよ'],['0','はしをなおしているよ']]) {
+    await page.fill('#controls input',state);
+    await page.selectOption('#player','0');
+    await page.click('#talk');
+    assert.ok((await page.textContent('#talkResult p')).includes(message));
+    assert.equal(await page.locator('tbody tr.out').count(),state==='1'?0:1);
+  }
+  assert.deepEqual(errors,[]);
+  await page.click('header a');
+  await page.click('nav a:last-child');
+  assert.ok(await page.isHidden('main'));
+  await page.click('#demo');
+  await page.waitForSelector('tbody tr');
+  assert.equal(await page.inputValue('#controls input'),'0');
+  if (!existsSync('w/roms/SaGa2.gb')) {
+    console.log('Demo OK · local ROM skipped');
+  } else {
+    await checkLocalRom(page,errors);
+  }
+} finally {
+  await browser.close();
+}
+
+async function checkLocalRom(page,errors) {
+  await page.setInputFiles('#rom', 'w/roms/SaGa2.gb');
+  await page.waitForSelector('nav button:nth-child(212)');
   assert.equal(await page.locator('nav button').count(),212);
   assert.equal(await page.locator('circle').count(),18);
   const pixels = () => page.locator('#terrain').evaluate(c => {
@@ -139,7 +173,11 @@ try {
       assert.match(await page.textContent('#detail'),/条件外/);
     } else {
       await page.click('#talk');
-      assert.match(await page.textContent('#talkResult'),value===0 ? /範囲内.*0A:51CB.*FFB0 ← .08.*0A:51CE.*文字出力/ : /範囲外.*0A:5249.*0A:5250.*文字出力/);
+      assert.ok(await page.isVisible('#talkResult p'));
+      assert.ok(await page.isHidden('#talkResult ol'));
+      await page.click('#talkResult summary');
+      assert.ok(await page.isVisible('#talkResult ol'));
+      assert.match(await page.textContent('#talkResult ol'),value===0 ? /範囲内.*0A:51CB.*FFB0 ← .08.*0A:51CE.*文字出力.*5779.*復帰 → 0A:51DB.*入力待ち/ : /範囲外.*0A:5249.*0A:5250.*文字出力.*526E.*2行進む.*5281/);
     }
   }
   await page.fill('#filter','4807');
@@ -159,6 +197,4 @@ try {
   assert.ok(!await gray());
   assert.deepEqual(errors,[]);
   console.log('Viewer OK');
-} finally {
-  await browser.close();
 }

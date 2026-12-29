@@ -6,7 +6,10 @@ strong{font-size:22px;letter-spacing:-1px}
 span,#detail{color:#ffc577}
 button,input{font:inherit;padding:7px 10px;border:1px solid #49605f;border-radius:5px;background:#203335;color:inherit}
 button{cursor:pointer}
-#open{margin-left:auto;background:#a1e8cc;color:#122522;font-weight:bold}
+#demo{margin-left:auto}
+header{flex-wrap:wrap}
+header a{color:inherit;text-decoration:none}
+#open{background:#a1e8cc;color:#122522;font-weight:bold}
 #status,main{margin:12px 2vw}
 main[hidden]{display:none}
 main,.panels{align-items:flex-start}
@@ -72,3 +75,6 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 #routes{gap:5px}
 #routes button{font-size:13px;padding:5px}
 #routes button[aria-pressed=true]{background:#a1e8cc;color:#122522}
+#talkResult{overflow-wrap:anywhere}
+#talkResult p{white-space:pre-wrap;margin:8px 0;padding:10px;background:#10191c;border-left:3px solid #98e9ca}
+#talkResult ol{max-height:35vh;overflow:auto;margin:4px 0;padding-left:3em}

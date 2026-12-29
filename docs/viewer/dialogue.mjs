@@ -1,21 +1,34 @@
 import {scriptEntry} from './movement.mjs';
-
 import {textRun} from './text.mjs';
 
-// Follow the initial path through the first text run. No persistent writes.
+// One display block per 0B input wait or 0D window close. No persistent writes.
+const controls=new Map([[5,'advance'],[6,'newline'],[11,'wait'],[13,'close'],[49,'noop']]);
 export function dialogue(rom, entry, values) {
-  const state=values.slice(), steps=[], seen=new Set();
+  const state=values.slice(), steps=[], stack=[];
   let {bank,pc}=entry;
-  for (let i=0;i<32;i++) {
+  let origin=entry;
+  for (let i=0;i<128;i++) {
     const offset=(bank-1)*0x4000+pc;
     if (pc<0x4000 || pc>=0x8000 || offset>=rom.length) return {steps,end:'boundary'};
-    if (seen.has(offset)) return {steps,end:'revisit'};
-    seen.add(offset);
     const op=rom[offset], step={bank,pc,op};
     steps.push(step);
     if (op>=0x4e) {
       step.run=textRun(rom,bank,pc);
-      return {steps,end:'text'};
+      pc+=step.run.length;
+      continue;
+    }
+    if (op===0 || op===0x0e) {
+      // 0B28 exits the current interpreter loop. 089A restores the caller.
+      const caller=stack.pop();
+      if (!caller) return {steps,end:'finished'};
+      ({bank,pc,origin}=caller);
+      step.resume={bank,pc};
+      continue;
+    }
+    if (controls.has(op)) {
+      step.control=controls.get(op);
+      pc++;
+      continue;
     }
     if (![0x12,0x13,0x14,0x15,0x19].includes(op)) return {steps,end:'unsupported'};
     const size=op<0x14 ? 2 : 3;
@@ -32,6 +45,10 @@ export function dialogue(rom, entry, values) {
       }
       const next=scriptEntry(rom,a,b);
       if (next.kind!=='script') return {steps,end:next.kind};
+      const matches=e=>e.bank===next.bank && e.pc===next.pc;
+      if (matches(origin) || stack.some(frame=>matches(frame.origin))) return {steps,end:'revisit'};
+      stack.push({bank,pc,origin});
+      origin=next;
       bank=next.bank;
       pc=next.pc;
       continue;
@@ -48,4 +65,20 @@ export function dialogue(rom, entry, values) {
     }
   }
   return {steps,end:'limit'};
+}
+
+export function dialogueBlocks(steps) {
+  const blocks=[];
+  let text='';
+  for (const step of steps) {
+    if (step.run) text+=step.run.text;
+    if (step.control==='advance') text+='\n';
+    if (step.control==='newline') text+='\n\n';
+    if (step.control==='wait' || step.control==='close') {
+      if (text.trim()) blocks.push(text);
+      text='';
+    }
+  }
+  if (text.trim()) blocks.push(text);
+  return blocks;
 }

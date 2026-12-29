@@ -1,5 +1,7 @@
 # 調査記録
 
+[公開ページ](https://kyorohiro.github.io/tetorica-dmg-saga-engine/) · [渡し場のデモ](https://kyorohiro.github.io/tetorica-dmg-saga-engine/viewer/?demo) · [Phase 1 日本版の調査](PHASE-1.md)
+
 [Phase 0 総括・次の試作](PHASE-0.md)では、初回と再訪で会話が変わる理由を自作の例でどう見分けるかを整理した。
 
 - [初代と2の8項目比較・イベントの調査状況](COMPARISON.md)

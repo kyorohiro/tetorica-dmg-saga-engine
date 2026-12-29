@@ -1,3 +1,4 @@
+const neighbors=[[0,1],[0,-1],[-1,0],[1,0]];
 const terrainMask = attr => attr & 0x84 ? null : ((attr&3) ? (attr&3)^3 : 0);
 
 // Japanese Rev 0, 00:1BB9 and 00:32D8. Only the initial, stationary state.
@@ -6,7 +7,7 @@ export function movementOptions(rom, set, cells, rows, row, player) {
   const origin = attribute(row.x,row.y);
   // When initialization skips +0B, its previous value is not known.
   const mask = terrainMask(origin);
-  return [[0,1],[0,-1],[-1,0],[1,0]].map(([dx,dy])=>{
+  return neighbors.map(([dx,dy])=>{
     const x=row.x+dx, y=row.y+dy;
     const result={x,y,origin,mask};
     if (x<0 || x>=64 || y<0 || y>=64) return {...result,status:'outside'};
@@ -61,4 +62,27 @@ export function scriptEntry(rom,type,event) {
   const pc = rom[offset] + 256*rom[offset+1];
   if (!(pc>=0x4000 && pc<0x8000)) return {kind:'invalid'};
   return {kind:'script',bank,table:0x4000+index*2,pc};
+}
+
+// 00:3162 → F0:05 → 00:3B6F. Assume the pending event slot is free.
+// The four C2A9 records correspond to F0:08–0B. Don't invent their map positions.
+export function dismountOptions(rom,set,cells,rows,x,y) {
+  const attr=(x,y)=>rom[0x1f000+32*set+(cells[64*y+x]&31)];
+  const mask=terrainMask(attr(x,y));
+  return neighbors.map(([dx,dy],direction)=>{
+    const tx=x+dx, ty=y+dy;
+    const move={x:tx,y:ty,direction};
+    if (tx<0 || tx>=64 || ty<0 || ty>=64) return {...move,status:'outside'};
+    if (rows.some(r=>r.slot && r.x===tx && r.y===ty)) return {...move,status:'occupied'};
+    const target=attr(tx,ty);
+    move.attribute=target;
+    // 3BA0–3BBC: high-bit terrain bypasses the C434 test.
+    if (target>=0xe0) return {...move,status:'event'};
+    if (target<0x80) {
+      if ((target&3)===3) return {...move,status:'both'};
+      if (mask==null && target!==0) return {...move,status:'unknown'};
+      if (mask&target) return {...move,status:'mask'};
+    }
+    return {...move,status:'allowed'};
+  });
 }

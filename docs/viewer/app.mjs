@@ -6,7 +6,7 @@ import {openRom, evaluate, exits, attributeExits, inspectCell, transfers, hex} f
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
-import {movementOptions, occupancy, interaction, scriptEntry} from './movement.mjs';
+import {dismountOptions, movementOptions, occupancy, interaction, scriptEntry} from './movement.mjs';
 import {commands, drawTiles, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain, inspected;
 const trace = traceView(values, terrainView);
@@ -279,6 +279,23 @@ function renderInspection(ground,rows) {
       '正面から A（状態1F = 0）　'+action,
       '足元で A（状態1F ≠ 0）　'+(alternate ? 'F0:05 を要求' : '終了')
     ].map(text=>Object.assign(document.createElement('div'),{textContent:text})));
+    if (alternate) {
+      const details=document.createElement('details');
+      const summary=document.createElement('summary');
+      summary.textContent='F0:05 · 降りる方向を比較（状態1F = 1〜4 と仮定）';
+      details.append(summary);
+      const verdict={outside:'範囲外',occupied:'NPC が占有',event:'属性 $E0 以上',
+        both:'属性の下位2ビットが11',unknown:'マスク未確定',mask:'地形マスクに抵触',
+        allowed:'現在地を保存 → 状態1Fを0にして移動要求'};
+      for (const m of dismountOptions(rom,terrain.set,ground,rows,x,y)) {
+        const line=document.createElement('div');
+        line.textContent=directions[m.direction]+' ('+m.x+', '+m.y+')'+
+          (m.attribute==null ? '' : ' · 属性 $'+hex(m.attribute))+' · '+verdict[m.status];
+        details.append(line);
+      }
+      details.append('初期配置と地形からの予測。乗り物の位置や移動の成否は未確認です。');
+      panel.append(details);
+    }
   }
   update();
 }

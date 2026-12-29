@@ -295,6 +295,10 @@ async function checkLocalRom(page,errors) {
   const size=await surface.boundingBox();
   await surface.click({position:{x:size.width*45.5/64,y:size.height*10.5/64}});
   assert.match(await page.textContent('#inspect'),/45, 10.*属性 .C0.*表 #0 → 05:4E.*正面から A.*E0 未満/);
+  assert.equal(await page.locator('#inspect details').count(),0);
+  await surface.click({position:{x:size.width*44.5/64,y:size.height*3.5/64}});
+  await page.click('#inspect summary');
+  assert.match(await page.textContent('#inspect details'),/下 .*属性 .31.*現在地を保存.*上 .*属性 .03.*下位2ビット.*左 .*右 /);
   await page.selectOption('#exit','attr-45-10');
   assert.match(await page.textContent('#linkInfo'),/表 #0.*属性 .C0/);
   await page.click('#follow');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {inventory,evaluate} from '../docs/viewer/maps.mjs';
 import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
-import {movementOptions, occupancy, interaction} from '../docs/viewer/movement.mjs';
+import {dismountOptions, movementOptions, occupancy, interaction} from '../docs/viewer/movement.mjs';
 
 test('Initial terrain mask, layer bit, occupancy and omitted candidates',()=>{
   const rom=new Uint8Array(262144), cells=new Uint8Array(4096);
@@ -96,4 +96,29 @@ test('Local candidate routes with placement and terrain gates forced open',{skip
     }
   }
   assert.deepEqual(counts,{'11-keep':68,'11-turn':115,'10-keep':64,'10-turn':183,special:85,up:127});
+});
+
+test('F0:05 checks bounds and occupancy before terrain, with separate high-bit rules',()=>{
+  const rom=new Uint8Array(262144), cells=new Uint8Array(4096);
+  const attrs=rom.subarray(0x1f000,0x1f020);
+  cells[129]=1; cells[1]=2; cells[64]=3; cells[66]=4;
+  const check=()=>dismountOptions(rom,0,cells,[],1,1).map(m=>m.status);
+  attrs.set([1,2,1,3,0x80]);
+  assert.deepEqual(check(),['mask','allowed','both','allowed']);
+  attrs.set([1,0xbf,0xc0,0xdf,0xe0]);
+  assert.deepEqual(check(),['allowed','allowed','allowed','event']);
+  attrs.set([4,0,1,3,0xff]);
+  assert.deepEqual(check(),['allowed','unknown','both','event']);
+  assert.deepEqual(dismountOptions(rom,0,cells,[{slot:1,x:1,y:0}],0,0).map(m=>m.status),
+    ['both','outside','outside','occupied']);
+});
+
+test('Local 05:73 arrival has three candidate dismount directions at initial placement',
+  {skip:!existsSync('w/roms/SaGa2.gb')},()=>{
+  const rom=readFileSync('w/roms/SaGa2.gb');
+  const t=commands(rom,0x54f7), state=new Uint8Array(32);
+  state[6]=3;
+  const options=dismountOptions(rom,t.set,drawTiles(t,state,rom),[],44,3);
+  assert.deepEqual(options.map(m=>[m.attribute,m.status]),
+    [[0x31,'allowed'],[3,'both'],[1,'allowed'],[1,'allowed']]);
 });

@@ -20,6 +20,8 @@ async function machine(bankNumber=1){
   const call=createCpu(a=>{
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
     if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
+    if(ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
+      return 0xc9; // skip action scripts and post-action call, stop after queue
     if(a<0x4000) return rom[a];
     if(a>=0x8000) return ram[a];
     const bank=ram[0x2100];
@@ -153,5 +155,63 @@ test('Local SM83: battle writeback of depleted slots by member type and item ID'
         }
       }
     }
+  }
+});
+
+test('Local SM83: queued actions consume equipment before battle writeback',local,async()=>{
+  const {ram,call}=await machine(13);
+  ram[0xc2a0]=0xe4;
+  ram[0xd501]=1; // keep the opposing side active
+  for(let member=0;member<5;member++){
+    const record=0xc200+32*member;
+    ram[record+5]=member%4;
+    ram[record+7]=100;
+  }
+  function run({count=1,lo=1,hi=0,flags=0,active=1,selected=true,repeat=false}={}){
+    for(let m=0;m<5;m++){
+      for(let i=0;i<8;i++) ram.set([i%2?0x80:0x7f,count],0xc20f+m*32+i*2);
+    }
+    call(0x405b);
+    for(let m=0;m<4;m++){
+      const battle=0xd000+m*256;
+      ram[battle+1]=active;
+      for(let n=0;n<2;n++){
+        ram.set([n,m],0xd803+2*(2*m+n));
+        const action=battle+0x40+n*8;
+        ram[action]=flags;
+        ram.set([lo,hi,0,selected?2*m+(repeat?0:n):255],action+3);
+      }
+    }
+    ram[0xd813]=255;
+    call(0x417b);
+  }
+  for(const [options,left] of [
+    [{},0],[{count:2},1],[{count:0xfe},0xfe],[{count:0},255],
+    [{lo:255},1],[{lo:14,hi:1},1],[{lo:14,hi:0},0],
+    [{lo:15,hi:1},1],[{lo:15,hi:0},0],[{lo:15,hi:2},0],
+    [{lo:1,hi:1},0],[{selected:false},1],[{active:0},1],
+    [{flags:0x80},1],[{flags:0x10},1]
+  ]){
+    run(options);
+    for(let m=0;m<4;m++)
+      for(let i=0;i<8;i++)
+        assert.equal(ram[0xd014+m*256+i*3],(i>>1)===m?left:(options.count??1));
+    call(0x437e);
+    for(let m=0;m<4;m++){
+      for(let i=0;i<8;i++){
+        const id=i%2?0x80:0x7f;
+        const uses=(i>>1)===m?left:(options.count??1);
+        const lost=uses===0 && m<2 && id<128;
+        const p=0xc20f+m*32+i*2;
+        assert.deepEqual([...ram.slice(p,p+2)],lost?[255,255]:[id,uses],
+          JSON.stringify({options,m,i}));
+      }
+    }
+  }
+  // Synthetic repeated selection tests the arithmetic, not menu legality.
+  for(const [count,left] of [[2,0],[1,255],[0xfe,0xfe]]){
+    run({count,repeat:true});
+    assert.equal(ram[0xd014],left);
+    assert.equal(ram[0xd017],count);
   }
 });

@@ -8,8 +8,8 @@
 
 | 作者・資料 | 対象・確認した内容 | 再利用条件の確認 |
 |---|---|---|
-| Tower Reversed [Fledermaus 1.03](https://towerreversed.neocities.org/projects) | 作者がGB版FFLと魔界塔士Sa・Gaの両方を明記したROMエディター。個別リビジョンは未確認 | 紹介ページに許諾表示を確認できず。配布物内は未確認 |
-| Tower Reversed [Legendary Fight 2.02](https://towerreversed.neocities.org/projects) | 旧名Relic。FFLの戦闘を再現し、独自変更も加えた作品。作者が全体のエンジン再現を将来構想として説明。原作の挙動を確定する資料にはできない | 同上 |
+| Tower Reversed [Fledermaus 1.03](https://towerreversed.neocities.org/projects) | 英語版と日本版 v1.0・v1.1 の形式ファイルを確認。[説明書・配布元・照合結果](SAGA1-VERSIONS.md) | ZIP内のテキストで改変・再配布許諾を確認できず。バイナリ内部は未確認 |
+| Tower Reversed [Legendary Fight 2.02](https://towerreversed.neocities.org/projects) | 旧名Relic。FFLの戦闘を再現し、独自変更も加えた作品。作者が全体のエンジン再現を将来構想として説明。原作の挙動を確定する資料にはできない | 紹介ページに許諾表示を確認できず。配布物内は未確認 |
 | Tower Reversed [Speisemaus](https://towerreversed.neocities.org/projects) | 旧Meatcalcの後継。1・2の日英複数版を対象とする変身計算ツール。比較の入口になる | 同上 |
 | Tower Reversed [調査ノート](https://towerreversed.neocities.org/notes) | [肉による変身](https://towerreversed.neocities.org/fflsaga/meat)・[部屋マップ](https://towerreversed.neocities.org/fflsaga/maps)。FFL表記。日本版での一致は未確認 | 記事・画像の転載条件は未確認 |
 | eclipseyy [FFLRandomizer](https://github.com/eclipseyy/FFLRandomizer/tree/036e6736cc8a4d1b2702f4b8a573215376ed831f) | GB版FFL向け。READMEの履歴はv0.016。肉・装備・塔やダンジョンの変更事例。外部パッチを標準で併用するため結果には独自変更も含む。日本版対応は未確認 | [LICENSE](https://github.com/eclipseyy/FFLRandomizer/blob/036e6736cc8a4d1b2702f4b8a573215376ed831f/LICENSE) はCC0-1.0。第三者パッチ、ゲーム由来の表や同梱バイナリへの適用は推定しない |

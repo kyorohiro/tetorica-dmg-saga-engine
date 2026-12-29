@@ -26,12 +26,20 @@ export function inventory(bank) {
       if (flags & 128) {
         let p = address + (flags & 64 ? 6 : 4);
         p += 1 + read(p)*2;
-        for (let j = 0; j < 6; j++) if (read(p++) === 255) break;
+        const images = [];
+        while (images.length < 6) {
+          const image = read(p++);
+          if (image === 255) break;
+          images.push(image);
+        }
         for (; read(p) !== 255; p += 6) {
           const selector = read(p), arg = read(p+1);
           const condition = selector === 128 ? {bit: arg}
             : {id: selector & 31, min: arg >> 4, max: arg & 15};
-          rows.push({number: rows.length+1, pc:p, condition,
+          const imageSlot = (read(p+5)>>4)&7;
+          const image = imageSlot === 7 ? 0x3f : images[imageSlot-1];
+          rows.push({imageSlot, image, direction:read(p+2)>>6, pose:read(p+3)>>6,
+            number: rows.length+1, pc:p, condition,
             x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
         }
       }

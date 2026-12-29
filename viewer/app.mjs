@@ -1,3 +1,4 @@
+import {spriteParts, drawSprite} from './sprites.mjs';
 import {traceView} from "./trace.mjs";
 import {openRom, evaluate, hex} from './maps.mjs';
 
@@ -7,14 +8,19 @@ import {commands, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain;
 const trace = traceView(values, terrainView);
 function terrainView() {
-  const canvas = $('canvas');
+  const canvas = $('#terrain');
   canvas.hidden = $('#layer').value === 'off';
   const cells = trace.cells();
   if (!canvas.hidden) paintMap(canvas, rom, terrain, cells, Number($('#layer').value));
   $('#tile').textContent = '地形 $'+hex(terrain.offset)+' · タイルセット $'+hex(terrain.set);
 }
 $('#layer').onchange = terrainView;
-$('#npc').onchange = () => $('#points').style.display = $('#npc').checked ? '' : 'none';
+function layers() {
+  $('#points').style.display = $('#npc').checked ? '' : 'none';
+  $('#actors').hidden = !$('#npc').checked || !$('#sprites').checked;
+}
+$('#npc').onchange = layers;
+$('#sprites').onchange = () => { layers(); render(); };
 $('#zoom').onchange = () => $('.surface').classList.toggle('large', $('#zoom').checked);
 const conditionText = c => 'bit' in c ? 'Bit '+hex(c.bit)+' = 0'
   : c.min === 0 && c.max === 15 ? '常時' : '状態 '+hex(c.id)+' ∈ '+c.min+'–'+c.max;
@@ -106,9 +112,16 @@ function render() {
   const rows = evaluate(current.rows, values, bits);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';
+  const actors = $('#actors').getContext('2d');
+  const preview = $('#preview').getContext('2d');
+  actors.clearRect(0,0,1024,1024);
+  preview.clearRect(0,0,24,24);
+  $('#graphic').textContent = '';
+  const visible = r => r.slot && r.image != null && $('#sprites').checked;
   $('#points').replaceChildren();
   $('tbody').replaceChildren();
   for (const r of rows) {
+    if (visible(r)) drawSprite(actors,rom,spriteParts(rom,r),r.x*16,r.y*16);
     const tr = $('tbody').insertRow();
     const button = document.createElement('button');
     button.textContent = r.number;
@@ -138,8 +151,17 @@ function render() {
     rows.forEach((r,i) => {
       const active = selected === r.number;
       $('tbody').rows[i].classList.toggle('active', active);
-      points[i].setAttribute('fill', active ? '#ffc577' : r.slot ? '#98e9ca' : 'transparent');
-      if (active) $('#detail').textContent = '候補 '+r.number+'　07:'+hex(r.pc)+'　'+
+      points[i].style.stroke = active ? '#ffc577' : visible(r) ? 'transparent' : '';
+      points[i].setAttribute('fill', visible(r) ? 'transparent' : active ? '#ffc577' : r.slot ? '#98e9ca' : 'transparent');
+      if (!active) return;
+      const parts = spriteParts(rom,r);
+      preview.clearRect(0,0,24,24);
+      drawSprite(preview,rom,parts,4,4);
+      const source = r.image == null ? '画像未確定' :
+        '画像 $'+hex(r.image)+' · '+hex(parts[0].offset>>14)+':'+hex(0x4000+(r.image%64)*256);
+      $('#graphic').textContent = '画像枠 '+r.imageSlot+' · '+source+' · '+['下','上','左','右'][r.direction]+
+        ' · 姿勢 '+r.pose+(parts.length ? ' · タイル '+parts.map(p=>hex(p.tile)).join(' ') : '');
+      $('#detail').textContent = '候補 '+r.number+'　07:'+hex(r.pc)+'　'+
         (r.slot ? '枠 '+r.slot : r.reason);
     });
   }

@@ -47,3 +47,15 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 .surface circle{stroke:#07302a;stroke-width:.25}
 .surface canvas[hidden]+svg circle{stroke:#98e9ca}
 #tile{font-size:12px;margin-top:6px}
+.tabs{gap:0;margin-bottom:10px}
+.tabs button[aria-pressed=true]{background:#a1e8cc;color:#122522;font-weight:bold}
+#trace .mode{gap:4px}
+#trace button:disabled{opacity:.45;cursor:default}
+#seek{width:100%;padding:0;accent-color:#98e9ca}
+#progress{min-height:3em;font-variant-numeric:tabular-nums;color:#ffc577}
+#listing{max-height:48vh;overflow:auto;margin-bottom:8px}
+#listing button{display:block;border:none;text-align:left;width:100%;white-space:pre;font:13px/1.6 monospace;padding:4px 6px;border-radius:0}
+#listing .active{background:#ffc577;color:#122522}
+#listing .active span{color:inherit}
+#listing button:not(.active):not(:hover){background:transparent}
+#listing button:disabled{text-decoration:line-through}

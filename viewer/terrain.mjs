@@ -10,28 +10,41 @@ export function commands(rom, address) {
   };
   const ops = [];
   while (true) {
+    const pc = p;
     const a = byte(), b = byte(), op = a >> 4;
-    if (!op) break;
+    if (!op) return {offset, set:rom[header+2], ops, end:{op, pc, size:2}};
     if (op > 10) throw Error('Unknown map command');
-    const item = {op, x:b&63, y:((a&15)<<2)|(b>>6)};
+    const item = {pc, op, x:b&63, y:((a&15)<<2)|(b>>6)};
     if (op === 10) Object.assign(item,{id:a&15,min:b>>4,max:b&15});
     if (op === 1 || [3,4,5,6,9].includes(op)) {
       const tile = byte();
       item.first = tile & 63;
       item.second = op !== 1 && tile >= 64 ? byte() : item.first;
     }
+    item.size = p-pc;
     ops.push(item);
   }
-  return {offset, set:rom[header+2], ops};
+
 }
 
-export function drawTiles({ops}, values, rom) {
+function stops(item, values) {
+  return item.op === 10 && (values[item.id] < item.min || values[item.id] > item.max);
+}
+
+// Include the terminating instruction, even when it is an early condition.
+export function executionLength(terrain, values) {
+  const i = terrain.ops.findIndex(item => stops(item, values));
+  return (i < 0 ? terrain.ops.length : i) + 1;
+}
+
+export function drawTiles({ops}, values, rom, limit = ops.length) {
   const romWord = p => rom[p] | rom[p+1]<<8;
   const cells = new Uint8Array(4096);
   let x0=0, y0=0, lastX=0, lastY=0;
-  for (const {op,x,y,first,second,id,min,max} of ops) {
+  for (let i=0; i<ops.length && i<limit; i++) {
+    const {op,x,y,first,second} = ops[i];
     if (op === 10) {
-      if (values[id] < min || values[id] > max) break;
+      if (stops(ops[i], values)) break;
       continue;
     }
     if (op === 2) { x0=x; y0=y; continue; }
@@ -105,8 +118,7 @@ export function drawTiles({ops}, values, rom) {
   return cells;
 }
 
-export function render(canvas, rom, terrain, values, layer) {
-  const cells=drawTiles(terrain, values, rom);
+export function render(canvas, rom, terrain, cells, layer) {
   const ctx=canvas.getContext('2d');
   const image=ctx.createImageData(1024,1024);
   const palette=[0xd6e5bc,0x91af87,0x486657,0x182a2a];

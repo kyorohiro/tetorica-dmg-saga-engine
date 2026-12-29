@@ -11,7 +11,7 @@ try {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const file = url.pathname.slice(1);
-    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','app.mjs','terrain.mjs'].includes(file))
+    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
       return route.abort();
     return route.fulfill({path:resolve('viewer',file)});
   });
@@ -46,6 +46,29 @@ try {
   await page.click('nav button');
   await page.click('tbody tr:nth-child(4) button');
   assert.match(await page.textContent('#detail'),/候補 4/);
+  await page.click('#drawing');
+  await page.click('#start');
+  assert.equal(await page.locator('#prev').isDisabled(),true);
+  await page.click('#step');
+  assert.match(await page.textContent('#progress'),/全面/);
+  await page.click('#prev');
+  await page.click('#play');
+  await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>=2);
+  await page.click('#play');
+  await page.click('#listing button:nth-child(3)');
+  assert.equal(await page.inputValue('#seek'),'3');
+  await page.click('#finish');
+  assert.equal(await page.locator('#step').isDisabled(),true);
+  await page.fill('#filter','4807');
+  await page.click('nav button');
+  assert.match(await page.textContent('#progress'),/打ち切り/);
+  const before = Number(await page.inputValue('#seek'));
+  await page.getByLabel('状態 01').fill('9');
+  assert.ok(Number(await page.inputValue('#seek'))>before);
+  await page.click('#start');
+  await page.click('#placements');
+  assert.equal(await page.locator('#trace').isVisible(),false);
+  await page.click('#drawing');
   for (const width of [390,900,1280]) {
     await page.setViewportSize({width,height:760});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));

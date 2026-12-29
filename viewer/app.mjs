@@ -1,13 +1,16 @@
+import {traceView} from "./trace.mjs";
 import {openRom, evaluate, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
 import {commands, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain;
+const trace = traceView(values, terrainView);
 function terrainView() {
   const canvas = $('canvas');
   canvas.hidden = $('#layer').value === 'off';
-  if (!canvas.hidden) paintMap(canvas, rom, terrain, values, Number($('#layer').value));
+  const cells = trace.cells();
+  if (!canvas.hidden) paintMap(canvas, rom, terrain, cells, Number($('#layer').value));
   $('#tile').textContent = '地形 $'+hex(terrain.offset)+' · タイルセット $'+hex(terrain.set);
 }
 $('#layer').onchange = terrainView;
@@ -62,6 +65,7 @@ function selectMap(m) {
   if (current !== m) $('.viewport').scrollTo(0,0);
   current = m;
   terrain = commands(rom,m.address);
+  trace.load(terrain, rom);
   selected = 1;
   list();
   $('#map').textContent = '07:'+hex(m.address);

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {commands,drawTiles} from '../viewer/terrain.mjs';
+import {commands,drawTiles,executionLength} from '../viewer/terrain.mjs';
 import {inventory} from '../viewer/maps.mjs';
 
 const origin = {op:2,x:1,y:1};
@@ -47,5 +47,22 @@ test('Local map command coverage at low and high state values',{skip:!existsSync
       const grid=drawTiles(m,new Uint8Array(32).fill(value),rom);
       assert.ok(grid.every(tile=>tile<64));
     }
+  }
+});
+
+test('Step positions include variable-length operands and conditional termination',()=>{
+  const rom = new Uint8Array(0x40000);
+  rom.set([0x70,1, 0x20,0x41, 0x40,0xc3,0x41,2, 0xa1,0x23, 0x10,0x41,3, 0,0],0x20000);
+  const t=commands(rom,0x4000);
+  assert.deepEqual([...t.ops,t.end].map(i=>[i.pc-0x20000,i.size]),
+    [[0,2],[2,2],[4,4],[8,2],[10,3],[13,2]]);
+  for (const value of [1,2,3,4]) {
+    const values=[0,value];
+    const limit=executionLength(t,values);
+    assert.equal(limit,value===1||value===4?4:6);
+    assert.deepEqual(drawTiles(t,values,rom,limit),drawTiles(t,values,rom));
+    assert.deepEqual(drawTiles(t,values,rom,0),new Uint8Array(4096));
+    assert.equal(drawTiles(t,values,rom,1)[0],1);
+    assert.equal(drawTiles(t,values,rom,3)[66],2);
   }
 });

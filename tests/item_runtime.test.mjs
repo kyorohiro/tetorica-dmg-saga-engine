@@ -265,3 +265,44 @@ test('Local SM83: battle status seeds action IDs before menu selection',local,as
     assert.equal(ram[0xd014],1);
   }
 });
+
+test('Local SM83: status actions resolve to paralysis and sleep battle messages',local,async()=>{
+  const {rom,ram,call}=await machine(13);
+  const text=await machine(11);
+  const {textRun}=await import('../docs/viewer/text.mjs');
+  function message(id,skip){
+    // Battle mode and BC from the setup at 00:0820.
+    const state=text.call.save();
+    text.ram[0xffa0]=rom[0x821];
+    state.registers.set([rom[0x824],rom[0x823]]);
+    text.call.restore(state);
+    text.ram[0xd90c]=id;
+    text.call(0x07e0);
+    const pc=text.ram[0xffa2]+256*text.ram[0xffa3];
+    assert.equal(pc,rom.readUInt16LE(0x2e8a0+2*id));
+    return textRun(rom,11,pc+skip).text;
+  }
+  for(const [flag,action,handler,mask,active,recovered] of [
+    [2,0x10e,0x5463,0xfd,'マヒしている','マヒが　とけた'],
+    [1,0x10f,0x5488,0xfe,'ねている','めが　さめた']
+  ]){
+    ram[0xc2a0]=0xe4;
+    ram[0xc206]=flag;
+    ram[0xc207]=100;
+    call(0x405b);
+    assert.equal(ram[0xd040],flag);
+    call(0x4579);
+    const id=ram[0xd043]+256*ram[0xd044];
+    assert.equal(id,action);
+    const entry=0x2c000+0x6f80+8*id;
+    const pc=rom.readUInt16LE(0x2c000+0x53e1+2*rom[entry+3]);
+    assert.equal(pc,handler);
+    // Inspect script operands without executing the battle script interpreter.
+    const script=0x2c000+pc;
+    for(const offset of [0,0x1c])
+      assert.deepEqual([...rom.slice(script+offset,script+offset+4)],[0xa0,0x0c,0xd9,0xcc]);
+    assert.equal(message(rom[script+4],5),active);
+    assert.deepEqual([...rom.slice(script+0x12,script+0x19)],[0,6,12,6,0xc5,mask,31]);
+    assert.equal(message(rom[script+0x20],0),recovered);
+  }
+});

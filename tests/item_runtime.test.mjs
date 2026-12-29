@@ -12,7 +12,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 };
-async function machine(bankNumber=1,stops=[]){
+async function machine(bankNumber=1,stops=[],turn=false){
   const reached=[];
   const {createCpu}=await import(cpu);
   const rom=readFileSync(file);
@@ -22,7 +22,13 @@ async function machine(bankNumber=1,stops=[]){
     if(ram[0x2100]===bankNumber && stops.includes(a)){reached.push(a);return 0xc9;}
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
     if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
-    if(ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
+    if(turn && ram[0x2100]===13 && a===0x4361){
+      const script=call.save().registers[7];
+      reached.push({script});
+      assert.ok([5,6,7].includes(script));
+    }
+    if(turn && ram[0x2100]===12 && a===0x20) return 0xc9; // omit text
+    if(!turn && ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
       return 0xc9; // skip action scripts and post-action call, stop after queue
     if(a<0x4000) return rom[a];
     if(a>=0x8000) return ram[a];
@@ -346,5 +352,46 @@ test('Local SM83: battle script dispatch and recovery across all random table po
       if(ram[status]===after) recovered++;
     }
     assert.equal(recovered,hits);
+  }
+});
+
+test('Local SM83: recovery consumes the queued action before next turn input',local,async()=>{
+  const {ram,call,reached}=await machine(13,[0x01e3,0x01d7,0x412a],true);
+  const menu=await machine(1,[0x6b4d,0x6b1d,0x6b37]);
+  function canSelect(){
+    menu.ram[0xff8b]=1;
+    menu.ram[0xd040]=ram[0xd040];
+    menu.reached.length=0;
+    menu.call(0x6b11);
+    if(menu.reached[0]===0x6b37) return false;
+    assert.deepEqual(menu.reached,[0x6b4d,0x6b1d]);
+    return true;
+  }
+  for(const flag of [1,2,3]) for(let seed=0;seed<256;seed++){
+    const sleep=flag&1;
+    const roll=menu.rom[0x3c000+((seed+1)&255)]%101;
+    const after=roll<=(sleep?30:15) ? flag&~(sleep?1:2) : flag;
+    ram.fill(0,0xc000,0xe000);
+    ram[0xc0e4]=0x3e; // bank-call trampoline: LD A,bank / JP address
+    ram[0xc0e6]=0xc3;
+    ram[0xff8b]=1;
+    ram[0xd000]=ram[0xd001]=ram[0xd501]=1;
+    ram[0xd50a]=255;
+    ram[0xc0a6]=seed;
+    ram[0xd040]=flag;
+    ram[0xd014]=1;
+    ram.set([0,0,255],0xd803);
+    call(0x4579);
+    assert.equal(canSelect(),false);
+    reached.length=0;
+    call(0x417b);
+    assert.deepEqual(reached,[{script:5},0x01e3,{script:6},0x01e3,{script:7},0x01d7,0x412a]);
+    assert.equal(ram[0xd040],after);
+    assert.equal(ram[0xd014],1);
+    assert.equal(ram[0xd848],1);
+    assert.equal(ram[0xd802],0);
+    assert.equal(ram[0xd803],255);
+    assert.deepEqual([...ram.slice(0xd043,0xd045)],after===0?[255,0]:[after&1?15:14,1]);
+    assert.equal(canSelect(),after===0);
   }
 });

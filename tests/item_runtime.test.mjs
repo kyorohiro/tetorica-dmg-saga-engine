@@ -26,7 +26,7 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null){
     if(turn && ram[0x2100]===13 && a===0x4361){
       const script=call.save().registers[7];
       reached.push({script});
-      assert.ok([2,5,6,7].includes(script));
+      assert.ok([2,5,6,7,8,9].includes(script));
     }
     if(turn && ram[0x2100]===12 && a===0x20) return 0xc9; // omit text
     if(!turn && ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
@@ -513,5 +513,67 @@ test('Local SM83: enemy script 02 skips field-only cure and wraps the slot searc
       }
     }
     assert.equal(hits,{14:16,129:8,144:4}[id]);
+  }
+});
+
+test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=>{
+  const {ram,call,rom,reached}=await machine(13,[0x01dd,0x4349],true);
+  const field=await machine(1,[0x5e6c,0x01b9,8,0x6647,0x5efe]);
+  for(const [before,enemy,after,slot] of [[0,44,129,4],[0,59,144,5],[20,89,14,3]]){
+    let drops=0;
+    for(let seed=0;seed<256;seed++){
+      ram.fill(0,0xc000,0xe000);
+      // Restore the division stack and bank-call stubs normally installed at boot.
+      ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+      ram[0xff8b]=1;
+      ram[0xc2a0]=0xe4;
+      ram[0xc204]=ram[0xd00a]=before;
+      ram[0xc205]=ram[0xd00b]=2;
+      ram.fill(255,0xc20f,0xc21f);
+      ram[0xd500]=1;
+      ram[0xd50a]=enemy;
+      ram[0xff8c]=0; // choose the first member in place of the prompt
+      ram[0xc0a6]=seed;
+      if(seed===6){
+        const declined=await machine(13,[0x01dd,0x4349],true);
+        declined.ram.set(ram);
+        declined.ram[0xff8c]=255;
+        declined.call(0x4292);
+        assert.deepEqual(declined.reached,[{script:8},0x01dd,0x4349]);
+        assert.deepEqual(declined.ram.slice(0xc200,0xc220),ram.slice(0xc200,0xc220));
+      }
+      reached.length=0;
+      call(0x4292);
+      if(!ram[0xd845]){
+        assert.deepEqual(reached,[{script:8},0x4349]);
+        assert.equal(ram[0xc204],before);
+        assert.equal(ram[0xc20f+2*slot],255);
+        continue;
+      }
+      drops++;
+      assert.deepEqual(reached,[{script:8},0x01dd,{script:9},0x4349]);
+      assert.equal(ram[0xcf10],enemy);
+      assert.equal(ram[0xd846],1);
+      assert.equal(ram[0xc204],after);
+      const item=0xc20f+2*slot;
+      assert.deepEqual([ram[item],ram[item+1]],[0xf4,30]);
+      assert.equal(ram[0xc207]+256*ram[0xc208],ram[0xc209]+256*ram[0xc20a]);
+
+      const menu=field.ram;
+      menu.fill(0,0xc000,0xe000);
+      menu.set(rom.subarray(0xe6,0xef),0xc0e0);
+      menu.set(ram.subarray(0xc200,0xc220),0xc200);
+      menu[0xc2a0]=0xe4;
+      menu[0xff9d]=slot;
+      menu[0xcff0]=menu[item];
+      menu[0xff8c]=1;
+      menu[0xc226]=2;
+      menu[0xc227]=100;
+      field.reached.length=0;
+      field.call(0x5bc6);
+      assert.equal(menu[0xc226],0);
+      assert.equal(menu[item+1],29);
+    }
+    assert.equal(drops,66);
   }
 });

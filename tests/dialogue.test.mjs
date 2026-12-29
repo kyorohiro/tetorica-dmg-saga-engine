@@ -34,12 +34,14 @@ const file='w/roms/SaGa2.gb';
 test('Local normal entries, forced placement and zero progress',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file), values=new Uint8Array(32), counts={};
   const checks=new Set();
-  let total=0;
+  let total=0, with07=0, withUnknown=0;
   for (const {rows} of inventory(rom.subarray(7*16384,8*16384))) {
     for (const row of rows) {
       const entry=scriptEntry(rom,row.type,row.event);
       if (entry.kind!=='script') continue;
       const {steps,end}=dialogue(rom,entry,values);
+      if (steps.some(s=>s.writes)) with07++;
+      if (steps.at(-1).run?.unknown) withUnknown++;
       counts[end]=(counts[end]??0)+1;
       if (steps[0].op===0x15) {
         total++;
@@ -48,5 +50,38 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
     }
   }
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{unsupported:199,text:194,exception:37});
+  assert.deepEqual(counts,{unsupported:203,text:209,exception:18});
+  assert.deepEqual([with07,withUnknown],[19,58]);
+});
+
+test('Field event 07 writes its argument by range and resumes after the pair',()=>{
+  const rom=new Uint8Array(0x8000);
+  for (const [arg,writes] of [
+    [0,[[0xffb0,0],[0xc31a,0]]],[63,[[0xffb0,63],[0xc31a,63]]],
+    [64,[[0xffb1,0]]],[127,[[0xffb1,63]]],[128,[[0xffb2,0]]],[255,[[0xffb2,127]]]
+  ]) {
+    rom.set([0x19,7,arg,0x80,0x06],start.pc);
+    const {steps,end}=dialogue(rom,start,new Uint8Array(32));
+    assert.equal(end,'text');
+    assert.deepEqual(steps[0].writes,writes);
+    assert.equal(steps[1].pc,start.pc+3);
+    assert.equal(steps[1].run.text,'0');
+  }
+});
+
+test('Kana, table-driven marks and unknown glyphs stop before the next opcode',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom[0x3faa0]=0x8f;
+  rom[0x3fac7]=0xd9;
+  rom[0x3fac8]=0xa3;
+  rom[0x3fad1]=0xd9;
+  rom.set([0x8a,0xbc,0x4e,0x75,0x76,0x7f,0xd8,0x4d,0x80],start.pc);
+  const {steps}=dialogue(rom,start,[]);
+  assert.deepEqual(steps[0].run,{text:'あアがボぱポ[$D8]',length:7,unknown:1});
+});
+
+test('Text cannot cross a bank or exceed 64 bytes',()=>{
+  const rom=new Uint8Array(0xc000).fill(0x80);
+  assert.equal(dialogue(rom,start,[]).steps[0].run.length,64);
+  assert.equal(dialogue(rom,{bank:1,pc:0x7fff},[]).steps[0].run.length,1);
 });

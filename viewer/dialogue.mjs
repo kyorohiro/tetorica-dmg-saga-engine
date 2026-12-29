@@ -1,6 +1,8 @@
 import {scriptEntry} from './movement.mjs';
 
-// Follow only the initial path. No returns, text decoding or persistent writes.
+import {textRun} from './text.mjs';
+
+// Follow the initial path through the first text run. No persistent writes.
 export function dialogue(rom, entry, values) {
   const state=values.slice(), steps=[], seen=new Set();
   let {bank,pc}=entry;
@@ -11,15 +13,24 @@ export function dialogue(rom, entry, values) {
     seen.add(offset);
     const op=rom[offset], step={bank,pc,op};
     steps.push(step);
-    if (op>=0x4e) return {steps,end:'text'};
+    if (op>=0x4e) {
+      step.run=textRun(rom,bank,pc);
+      return {steps,end:'text'};
+    }
     if (![0x12,0x13,0x14,0x15,0x19].includes(op)) return {steps,end:'unsupported'};
     const size=op<0x14 ? 2 : 3;
     if (pc+size>0x8000 || offset+size>rom.length) return {steps,end:'boundary'};
     const a=rom[offset+1], b=rom[offset+2];
     pc+=size;
     if (op===0x19) {
-      const next=scriptEntry(rom,a,b);
       Object.assign(step,{type:a,event:b});
+      if (a===7) {
+        // 388C starts at the type byte. 3E10 handles one pair, then 14C0 restores PC.
+        step.writes=b<0x40 ? [[0xffb0,b],[0xc31a,b]] :
+          b<0x80 ? [[0xffb1,b-0x40]] : [[0xffb2,b-0x80]];
+        continue;
+      }
+      const next=scriptEntry(rom,a,b);
       if (next.kind!=='script') return {steps,end:next.kind};
       bank=next.bank;
       pc=next.pc;

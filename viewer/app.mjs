@@ -251,14 +251,16 @@ function previewTalk(first) {
       const item=document.createElement('li');
       const label=hex(s.bank)+':'+hex(s.pc)+' · ';
       let action='命令 '+hex(s.op);
-      if (s.op>=0x4e) action='文字出力';
+      if (s.run) action='文字出力（'+s.run.length+'バイト）「'+s.run.text+'」'+
+        (s.run.unknown ? ' · 未確定 '+s.run.unknown+'字' : '');
       if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
         (s.op===0x15 ? '（'+s.min+'〜'+s.max+'）'+(s.pass?'範囲内 → 続行':'範囲外 → 4バイト飛ばす') : ' → '+s.after);
       if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
+      if (s.writes) action+=' → '+s.writes.map(([addr,n])=>hex(addr)+' ← $'+hex(n)).join('、')+' → 続行';
       item.textContent=label+action;
       list.append(item);
     }
-    const reasons={text:'文字出力の入口',unsupported:'追跡対象外の命令',boundary:'バンク境界',
+    const reasons={text:'最初の文字列（最大64バイト）',unsupported:'追跡対象外の命令',boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'同じ番地に再到達',limit:'32命令の上限'};
     out.append(list,'静的予測 · '+reasons[end]+'で停止。状態の変更はこの表示内のみ。');
   }

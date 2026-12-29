@@ -11,7 +11,7 @@ try {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const file = url.pathname.slice(1);
-    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','movement.mjs','dialogue.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
+    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','movement.mjs','dialogue.mjs','text.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
       return route.abort();
     return route.fulfill({path:resolve('viewer',file)});
   });
@@ -139,7 +139,7 @@ try {
       assert.match(await page.textContent('#detail'),/条件外/);
     } else {
       await page.click('#talk');
-      assert.match(await page.textContent('#talkResult'),value===0 ? /範囲内.*0A:51CB/ : /範囲外.*0A:5249/);
+      assert.match(await page.textContent('#talkResult'),value===0 ? /範囲内.*0A:51CB.*FFB0 ← .08.*0A:51CE.*文字出力/ : /範囲外.*0A:5249.*0A:5250.*文字出力/);
     }
   }
   await page.fill('#filter','4807');

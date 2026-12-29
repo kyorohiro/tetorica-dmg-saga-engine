@@ -1,3 +1,4 @@
+import {raceComparison,raceMaps} from './race.mjs';
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit, terrainBranch} from './dialogue.mjs';
@@ -79,6 +80,9 @@ function selectMap(m) {
   $('#controls').replaceChildren();
   const seen = new Set();
   const checks = [];
+  const stage=raceMaps.indexOf(m.address);
+  $('#race').hidden=stage<0 && m.address!==0x59e8;
+  if (stage>=0) checks.push({id:0x14+stage});
   for (const r of m.rows) {
     const entry=scriptEntry(rom,r.type,r.event);
     if (entry.kind!=='script') continue;
@@ -118,7 +122,21 @@ function selectMap(m) {
   render();
 }
 
+function renderRace() {
+  if ($('#race').hidden) return;
+  const rows=raceComparison(rom,maps,values);
+  const lines=rows.map(row=>{
+    const line=document.createElement('div');
+    const battles=row.encounters.map(n=>n===null?'—':n===undefined?'?':'$'+hex(n));
+    line.textContent='枠 '+row.vehicle+' · '+(row.price?row.price+'ケロ':'無料')+
+      ' · '+row.speed+' px/更新 · '+row.updates+'回/マス · '+battles.join(' → ');
+    return line;
+  });
+  $('#raceRows').replaceChildren('区間順　'+raceMaps.map(hex).join(' → '),...lines);
+}
+
 function render() {
+  renderRace();
   terrainView();
   selectWalker(null);
   const rows = evaluate(current.rows, values, bits);

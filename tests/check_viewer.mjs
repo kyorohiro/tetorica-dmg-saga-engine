@@ -314,6 +314,15 @@ async function checkLocalRom(page,errors) {
   await page.getByText('終了時の状態・Bit').click();
   assert.equal(await progress.inputValue(),'4');
   await page.click('#reset');
+  await page.fill('#filter','5A5E');
+  await page.click('nav button');
+  await page.click('#race summary');
+  const fastest=page.locator('#raceRows div').first();
+  assert.match(await fastest.innerText(),/8 px.*2回.*[$]06 → [$]86/);
+  await page.getByLabel('状態 14',{exact:true}).fill('2');
+  assert.match(await fastest.innerText(),/— → [$]86/);
+  await page.click('#reset');
+  await page.click('#race summary');
   await page.fill('#filter','59E8');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(3) button');

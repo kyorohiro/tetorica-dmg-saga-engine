@@ -17,6 +17,9 @@
 <h1 id="map"></h1>
 <p id="refs"></p>
 <div class="tools"><b>仮の進行状態</b><div id="controls"></div><button id="reset">初期化</button></div>
+<details id="race" hidden><summary>ドラゴンレース · 移動速度と戦闘の比較</summary>
+<div id="raceRows"></div>
+<small>通常移動の1マス分。各区間の判定を個別に比較します。数値は戦闘ID、— は戦闘なし、? は未確定。ランダム遭遇は含みません。</small></details>
 <div class="panels">
 <article><h2>配置座標 <small>左上 (0, 0) · 64 × 64</small></h2>
 <div class="mode"><select id="layer" aria-label="地形表示"><option value="0">地形 · $00</option><option value="32">地形 · $20</option><option value="off">座標のみ</option></select>

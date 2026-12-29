@@ -10,6 +10,25 @@
 - **15、16、17、1A、1B、43、44、45** には[読み取り位置を4バイト進める共通経路](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2210-L2223)がある。これは引数を読んだ後の移動量で、命令4個を飛ばす意味ではない。飛ばす部分の内容は未確認。
 - これでスクリプトを読んでいる途中にも条件判定が可能だと分かる。[Mask 離脱の例](FFL2-EVENTS.md)でどの命令が実際に使われるか、先行資料の変数番号と引数が一致するかは未確認。
 
+## 条件が外れると、何を飛ばすのか
+
+2026-12-30 追記。英語版の[15 の処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2143-L2160)と[共通の移動処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2217-L2223)を、Taeveril の改造ツールが用意するスクリプトと照合した。以下の21件は**置換用の定義**であり、原作から採取した実行ログではない。命令と引数は16進、件数と変数番号は10進で表す。
+
+| 置換定義 | 最初の 15 の直後の4バイト | 飛ばした先の先頭 |
+|---|---|---|
+| [359–368行](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_world.py#L359-L368) 10件 | 19 と引数2バイト、続いて 31 | 全件 00 |
+| [370–380行](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_world.py#L370-L380) 11件 | 19 と引数2バイト、続いて 00 | 10件が 19、1件が 14 |
+
+21件とも判定範囲は FF、つまり値が15のときだけ直後の処理へ進み、0〜14なら4バイト先へ進む。[19](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3762-L3779)は2バイトを読んだ後の処理が引数によって異なる。[31 はそのまま戻り、00 は反復を抜ける経路を持つ](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2007-L2030)。したがって4番目のバイトを一律に余白として消すことはできない。19 の後に必ず4番目を実行するとも限らない。
+
+**再集計手順**　上記2区間の各置換定義で、先頭から最初の 15 までを確認した。前半は文字範囲と 06 のみ、後半は 19 と引数2バイト。15 の引数2バイトを除き、続く4バイトとその次の1バイトを数えた。後続の引数中に現れる同じ値を重複集計していない。他の条件命令や全スクリプトへの一般化は保留する。
+
+## 変数番号の対応はどこまで分かるか
+
+- **読み書きの構造**　[変数の参照位置を決める処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1053-L1093)は番号の下位5ビットを使う。16バイトに32個の値を収め、偶数番号が上位4ビット、奇数番号が下位4ビットを使う。これはこの処理の範囲で、ゲームの全変数の数ではない。
+- **番号の照合**　Taeveril の[変数メモ Ver 2](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt)は0〜31の連番。特に[変数24](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt#L308-L330)と[同じ作者のコメント](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_world.py#L337-L341)では、14 の第1引数 18 を変数24と説明している。番号をそのまま指定する解釈と合う。コメントは実行結果ではない。
+- **Mask について**　21件の第1引数は10種類で、番号2は3件。いずれも値15を検査しており、[離脱に関係する値4・5](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt#L48-L59)の判定例にはならない。原作の離脱処理で 15 が使われるか、別の場所でイベントが選択されるかは未確認。
+
 ## 一覧の読み方
 
 [通常の分類処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1245-L1292)に入った先頭値を16進で表す。4E 以降の文字処理、戦闘用命令表は集計外。各行のリンクは処理の入口付近。範囲末尾は命令の終端を示さない。

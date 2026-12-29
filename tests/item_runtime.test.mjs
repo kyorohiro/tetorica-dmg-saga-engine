@@ -19,14 +19,14 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null){
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
   const call=createCpu(a=>{
-    if(observe && ram[0x2100]===bankNumber) observe(a,ram);
+    if(observe) observe(a,ram,ram[0x2100]);
     if(ram[0x2100]===bankNumber && stops.includes(a)){reached.push(a);return 0xc9;}
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
     if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
     if(turn && ram[0x2100]===13 && a===0x4361){
       const script=call.save().registers[7];
       reached.push({script});
-      assert.ok([5,6,7].includes(script));
+      assert.ok([2,5,6,7].includes(script));
     }
     if(turn && ram[0x2100]===12 && a===0x20) return 0xc9; // omit text
     if(!turn && ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
@@ -399,8 +399,8 @@ test('Local SM83: recovery consumes the queued action before next turn input',lo
 
 test('Local SM83: an earlier cure leaves the queued sleep or paralysis action intact',local,async()=>{
   const log=[];
-  const {rom,ram,call,reached}=await machine(13,[0x01e3,0x4217],true,(a,r)=>{
-    if(a===0x41bd) log.push([r[0xd802],r[0xd140],r[0xd143],r[0xd144],r[0xd90c],r[0xc0a6]]);
+  const {rom,ram,call,reached}=await machine(13,[0x01e3,0x4217],true,(a,r,bank)=>{
+    if(bank===13 && a===0x41bd) log.push([r[0xd802],r[0xd140],r[0xd143],r[0xd144],r[0xd90c],r[0xc0a6]]);
   });
   const cures=[];
   for(let id=0;id<256;id++){
@@ -464,5 +464,54 @@ test('Local SM83: field cure targets a single party member and spends a use only
       assert.equal(ram[actor+6],2);
       assert.equal(ram[actor+16],changed?4:5);
     }
+  }
+});
+
+test('Local SM83: enemy script 02 skips field-only cure and wraps the slot search',local,async()=>{
+  const reads=[];
+  const {ram,call,rom}=await machine(13,[0x405b],true,(pc,r,bank)=>{
+    if(bank===12 && pc===0x48b7) reads.push(r[0xcf04]);
+  });
+  const owners=[];
+  for(let id=0;id<256;id++){
+    ram[0xd500]=1;
+    ram[0xd50a]=id;
+    call(0x4038);
+    const count=ram[0xd849]+1;
+    const slots=Array.from({length:count},(_,i)=>ram[0xd512+3*i]);
+    if(slots.includes(0xf4)) owners.push([id,slots.indexOf(0xf4)]);
+  }
+  assert.deepEqual(owners,[[0x0e,3],[0x81,4],[0x90,5]]);
+  const paths=new Map([[0x0e,[3,4]],[0x81,[4,5,6,7,0]],[0x90,[5,6]]]);
+  for(const [id,slot] of owners){
+    let hits=0;
+    for(let seed=0;seed<256;seed++){
+      ram.fill(0,0xc000,0xe000);
+      ram[0xc0e4]=0x3e;
+      ram[0xc0e6]=0xc3;
+      ram[0xff8b]=1;
+      ram[0xd000]=ram[0xd001]=ram[0xd500]=ram[0xd501]=1;
+      ram[0xd50a]=id;
+      ram[0xc0a6]=seed;
+      call(0x4038);
+      const s=call.save();
+      s.registers[7]=2;
+      call.restore(s);
+      reads.length=0;
+      call(0x4361);
+      const selected=ram[0xd546];
+      assert.equal(selected,reads.at(-1));
+      assert.equal(ram[0xd543],ram[0xd512+3*selected]);
+      assert.notEqual(ram[0xd543],0xf4);
+      for(const i of reads){
+        const flags=rom[0x32f80+8*ram[0xd512+3*i]];
+        assert.equal(flags&1,i===selected?1:0);
+      }
+      if(reads.includes(slot)){
+        assert.deepEqual(reads,paths.get(id));
+        hits++;
+      }
+    }
+    assert.equal(hits,{14:16,129:8,144:4}[id]);
   }
 });

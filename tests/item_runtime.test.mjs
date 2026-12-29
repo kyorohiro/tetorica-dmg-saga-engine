@@ -12,13 +12,14 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 };
-async function machine(bankNumber=1,stops=[],turn=false){
+async function machine(bankNumber=1,stops=[],turn=false,observe=null){
   const reached=[];
   const {createCpu}=await import(cpu);
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
   const call=createCpu(a=>{
+    if(observe && ram[0x2100]===bankNumber) observe(a,ram);
     if(ram[0x2100]===bankNumber && stops.includes(a)){reached.push(a);return 0xc9;}
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
     if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
@@ -393,5 +394,46 @@ test('Local SM83: recovery consumes the queued action before next turn input',lo
     assert.equal(ram[0xd803],255);
     assert.deepEqual([...ram.slice(0xd043,0xd045)],after===0?[255,0]:[after&1?15:14,1]);
     assert.equal(canSelect(),after===0);
+  }
+});
+
+test('Local SM83: an earlier cure leaves the queued sleep or paralysis action intact',local,async()=>{
+  const log=[];
+  const {rom,ram,call,reached}=await machine(13,[0x01e3,0x4217],true,(a,r)=>{
+    if(a===0x41bd) log.push([r[0xd802],r[0xd140],r[0xd143],r[0xd144],r[0xd90c],r[0xc0a6]]);
+  });
+  const cures=[];
+  for(let id=0;id<256;id++){
+    const base=0x32f80+8*id;
+    if(rom[base+3]===2) cures.push([id,rom[base]&1,rom[base+4]]);
+  }
+  assert.deepEqual(cures,[[0x1f,1,0xdf],[0x20,1,0xbf],[0x42,0,0xef],[0xf4,0,0]]);
+  for(const [id] of cures) for(const flag of [1,2]) for(let seed=0;seed<256;seed++){
+    ram.fill(0,0xc000,0xe000);
+    ram[0xc0e4]=0x3e;
+    ram[0xc0e6]=0xc3;
+    ram[0xff8b]=1;
+    ram[0xd000]=ram[0xd001]=ram[0xd100]=ram[0xd101]=ram[0xd501]=1;
+    ram[0xd50a]=255;
+    ram[0xc0a6]=seed;
+    ram[0xd140]=flag;
+    ram[0xd114]=1;
+    ram.set([0,0,0,1,255],0xd803);
+    call(0x4579);
+    // Inject member 0's action targeting member 1, bypassing menu eligibility.
+    ram.set([id,0,1,0],0xd043);
+    ram.set([id,0,5],0xd012);
+    log.length=reached.length=0;
+    call(0x417b);
+    const sleep=flag===1, action=sleep?15:14, recovery=sleep?80:79;
+    const next=(seed+1)&255;
+    const success=rom[0x3c000+next]%101<=(sleep?30:15);
+    const remaining=id===0xf4?0:flag;
+    assert.deepEqual(log,[
+      [0,remaining,action,1,id===0xf4?recovery:41,seed],
+      [1,success?0:remaining,action,1,success?recovery:(sleep?26:24),next]
+    ]);
+    assert.equal(ram[0xd114],1);
+    assert.equal(reached.at(-1),0x4217);
   }
 });

@@ -25,7 +25,7 @@ test('Stop at repeated calls, unknown instructions and truncated operands',()=>{
   rom.set([0,0x41],10*16384);
   rom.set([0x19,1,0],10*16384+256);
   assert.equal(dialogue(rom,entry,values).end,'revisit');
-  rom[start.pc]=0x17;
+  rom[start.pc]=0x02;
   assert.equal(dialogue(rom,start,values).end,'unsupported');
   rom[0x7fff]=0x15;
   assert.equal(dialogue(rom,{bank:1,pc:0x7fff},values).end,'boundary');
@@ -41,7 +41,14 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       const entry=scriptEntry(rom,row.type,row.event);
       if (entry.kind!=='script') continue;
       const {steps,end}=dialogue(rom,entry,values);
-      if (end==='counter') {
+      if (end==='search' || (end==='counter' && steps.at(-1).op===0x45)) {
+        const last=steps.at(-1);
+        for (const answer of [0,1]) {
+          const result=dialogue(rom,entry,values,[answer]);
+          assert.equal(result.steps[steps.length].pc,last.pc+(answer ? 2 : 6));
+          if (last.op===0x45) assert.equal(result.end,'battle');
+        }
+      } else if (end==='counter') {
         const last=steps.at(-1);
         for (const skip of [0,1]) {
           const result=dialogue(rom,entry,values,[last.threshold-1+skip]);
@@ -52,7 +59,7 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       }
       if (steps.some(s=>s.bit!=null)) withBit++;
       if (steps.some(s=>s.op===0x20)) withPrefix++;
-      if (steps.some(s=>s.writes)) with07++;
+      if (steps.some(s=>s.type===7 && s.writes)) with07++;
       if (steps.some(s=>s.run?.unknown)) withUnknown++;
       if (steps.some(s=>s.run)) {
         withText++;
@@ -67,10 +74,10 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
     }
   }
   assert.deepEqual(branches,[{finished:17,exception:4},{finished:6,exception:15}]);
-  assert.deepEqual([withBit,withPrefix],[106,67]);
+  assert.deepEqual([withBit,withPrefix],[107,69]);
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{unsupported:17,battle:54,choice:35,counter:21,finished:262,exception:41});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[25,108,282,131,187]);
+  assert.deepEqual(counts,{search:5,battle:54,choice:35,counter:24,finished:268,exception:44});
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[31,110,284,134,193]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -120,7 +127,7 @@ test('Nested calls restore bank and PC and allow a second call to the same text'
 
 test('Line advances, waits, window close and unsupported control delimit the preview',()=>{
   const rom=new Uint8Array(0x8000);
-  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x17,0x85],start.pc);
+  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x02,0x85],start.pc);
   const {steps,end}=dialogue(rom,start,[]);
   assert.deepEqual(dialogueBlocks(steps),['0\n1\n\n2','3','4']);
   assert.equal(end,'unsupported');
@@ -158,7 +165,7 @@ test('20 trims only trailing FF for one 21 field and keeps RAM inserts symbolic'
 
 test('No speculative operand consumption across banks or unknown 20 targets',()=>{
   const rom=new Uint8Array(0x40000);
-  for (const bytes of [[0x1a],[0x3f],[0x3f,1],[0x09],[0x18],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
+  for (const bytes of [[0x11],[0x17],[0x45],[0x1a],[0x3f],[0x3f,1],[0x09],[0x18],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
     const pc=0x8000-bytes.length;
     rom.set(bytes,pc);
     assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
@@ -214,4 +221,45 @@ test('1A reuses the same byte, including zero, and wraps the threshold at FF',()
       assert.equal(steps[4].pc,start.pc+12);
     }
   }
+});
+
+test('17 checks the optional fifth member and skips four bytes on a miss',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x17,0,0x14,0,1,0x31,0x17,255,0,0,0,0,0],start.pc);
+  const pending=dialogue(rom,start,[0]);
+  assert.equal(pending.end,'search');
+  assert.equal(pending.steps[0].search,0);
+  for (const match of [0,1]) {
+    const result=dialogue(rom,start,[0],[match]);
+    assert.equal(result.steps.at(-1).members,match ? 5 : 4);
+    assert.equal(result.steps.at(-1).search,255);
+    assert.equal(result.end,'search');
+    assert.equal(dialogue(rom,start,[0],[match,0]).steps.at(-1).pc,start.pc+12);
+  }
+});
+
+test('45 compares C2A1 without sharing the C2D9 value or incrementing FF',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x45,0,0x1a,0,0,0,0,0,0x45,255,0,0,0,0,0],start.pc);
+  const pending=dialogue(rom,start,[],[1]);
+  assert.equal(pending.end,'counter');
+  assert.equal(pending.steps.at(-1).field,'C2A1');
+  for (const value of [254,255]) {
+    const {steps,end}=dialogue(rom,start,[],[1,value]);
+    assert.equal(end,'finished');
+    assert.equal(steps.at(-1).pc,start.pc+(value===254 ? 14 : 10));
+  }
+});
+
+test('11 wraps zero and 38, 46 and 4A have no inline arguments',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x11,0,0x11,16,0x38,0x46,0x4a,0],start.pc);
+  const {steps,end}=dialogue(rom,start,[15]);
+  assert.equal(end,'finished');
+  assert.deepEqual(steps.map(s=>s.pc-start.pc),[0,2,4,5,6,7]);
+  assert.deepEqual(steps.slice(0,2).map(s=>s.updates),[512,32]);
+  assert.equal(steps[2].member,0xef);
+  assert.equal(steps[2].nameAddress,0x664c);
+  assert.equal(steps[3].order,0xe4);
+  assert.deepEqual(steps[4].writes,[[0xc765,3],[0xc31b,6]]);
 });

@@ -262,8 +262,13 @@ function previewTalk(first,answers=[]) {
       if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' をセット（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
       if (s.table!=null) action+=' · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
       if (s.amount!=null) action+=' · 01:5027 · 加算量 '+s.amount+'（上限あり・パーティー変更は未反映）';
-      if (s.threshold!=null) action+=' · C2D9'+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
-        ' が '+s.threshold+' 以上なら4バイト飛ばす'+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
+      if (s.updates!=null) action+=' · 表示更新 '+s.updates+' 回';
+      if (s.member!=null) action+=' · 5人目を設定 · ID $'+hex(s.member)+' · 0F:'+hex(s.nameAddress)+' → C280（4バイト）';
+      if (s.order!=null) action+=' · 並び順を初期化 · C2A0 ← $'+hex(s.order);
+      if (s.search!=null) action+=' · '+s.members+'人分と C2B9 から $'+hex(s.search)+' を検索'+
+        (s.skip==null ? '' : s.skip ? ' · 一致なし → 4バイト飛ばす' : ' · 一致 → 続行');
+      if (s.threshold!=null) action+=' · '+s.field+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
+        ' が '+s.threshold+(s.op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす'+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
       if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
       if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
         (s.record==null ? ' · 状態と乱数で選択' : ' · 表 0D:'+hex(s.record)+' · 参照 0D:'+hex(s.variant))+
@@ -281,7 +286,7 @@ function previewTalk(first,answers=[]) {
       list.append(item);
     }
     const last=steps.at(-1);
-    const reasons={counter:'C2D9 の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+    const reasons={search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:'128ステップの上限'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
@@ -289,23 +294,32 @@ function previewTalk(first,answers=[]) {
     if (end==='counter') {
       const form=document.createElement('form');
       const label=document.createElement('label');
-      label.textContent='命令 1A · C2D9 の仮の値（10進） ';
+      label.textContent='命令 '+hex(last.op)+' · '+last.field+' の仮の値（10進） ';
       const input=document.createElement('input');
       Object.assign(input,{type:'number',min:0,max:255,required:true,placeholder:'0〜255'});
       label.append(input);
       const button=document.createElement('button');
       button.textContent='続行';
-      form.append(label,button,' '+last.threshold+' 未満なら次へ、以上なら4バイト飛ばす');
+      form.append(label,button,' '+last.threshold+(last.op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす');
       form.onsubmit=event=>{
         event.preventDefault();
         previewTalk(first,[...answers,input.valueAsNumber]);
       };
       out.append(form);
     }
-    if (end==='choice' || end==='battle') {
+    if (end==='choice' || end==='battle' || end==='search') {
       const actions=document.createElement('div');
-      actions.append(end==='choice' ? '命令 16 · 戻り値を仮定 ' : '命令 09 · '+(last.record==null ? '状態と乱数で選択 ' : '戦闘 $'+hex(last.encounter)+' '));
-      const labels=end==='choice' ? ['0 で続行','非ゼロで4バイト飛ばす'] : ['戦闘から復帰と仮定（C763 = 0）'];
+      let labels;
+      if (end==='search') {
+        actions.append('命令 17 · '+last.members+'人分と C2B9 での $'+hex(last.search)+' の検索結果を仮定 ');
+        labels=['一致なし（4バイト飛ばす）','一致あり（続行）'];
+      } else if (end==='choice') {
+        actions.append('命令 16 · 戻り値を仮定 ');
+        labels=['0 で続行','非ゼロで4バイト飛ばす'];
+      } else {
+        actions.append('命令 09 · '+(last.record==null ? '状態と乱数で選択 ' : '戦闘 $'+hex(last.encounter)+' '));
+        labels=['戦闘から復帰と仮定（C763 = 0）'];
+      }
       labels.forEach((label,value)=>{
         const button=document.createElement('button');
         button.textContent=label;

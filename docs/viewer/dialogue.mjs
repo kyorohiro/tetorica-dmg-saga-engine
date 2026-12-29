@@ -5,7 +5,8 @@ import {textRun} from './text.mjs';
 // One display block per 0B input wait or 0D window close. No persistent writes.
 const controls=new Map([[5,'advance'],[6,'newline'],[11,'wait'],[13,'close'],[49,'noop']]);
 export function dialogue(rom, entry, values, answers=[]) {
-  let decision=0, c2d9;
+  let decision=0;
+  const counters=new Map();
   const state=values.slice(), steps=[], stack=[];
   let {bank,pc}=entry;
   let origin=entry;
@@ -94,17 +95,55 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=3;
       continue;
     }
-    if (op===0x1a) {
+    if (op===0x11) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
-      // 0BE7 increments B before CP B. FF wraps and always takes the skip.
-      step.threshold=(rom[offset+1]+1)&255;
-      if (step.threshold && c2d9==null) {
+      // 0CD9 calls 068F twice before decrementing the 8-bit loop counter.
+      step.updates=2*(rom[offset+1] || 256);
+      pc+=2;
+      continue;
+    }
+    if (op===0x38) {
+      // 0F48 selects slot 4, initializes it and copies four bytes into C280.
+      const index=state[0]??0;
+      step.member=0xe0+index;
+      step.nameAddress=0x6610+4*index;
+      pc++;
+      continue;
+    }
+    if (op===0x4a) {
+      step.writes=[[0xc765,3],[0xc31b,6]];
+      pc++;
+      continue;
+    }
+    if (op===0x46) {
+      step.order=0xe4;
+      pc++;
+      continue;
+    }
+    if (op===0x17) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      // 0B8B searches pairs in party records and C2B9. No save RAM is loaded.
+      step.search=rom[offset+1];
+      step.members=state[0] ? 5 : 4;
+      const found=answers[decision++];
+      if (found!==0 && found!==1) return {steps,end:'search'};
+      step.skip=found ? 0 : 4;
+      pc+=2+step.skip;
+      continue;
+    }
+    if (op===0x1a || op===0x45) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      // 0BE7 increments B before CP B. 0C10 compares directly and skips on carry.
+      step.field=op===0x1a ? 'C2D9' : 'C2A1';
+      step.threshold=(rom[offset+1]+(op===0x1a ? 1 : 0))&255;
+      if (step.threshold && !counters.has(step.field)) {
         const value=answers[decision++];
         if (!Number.isInteger(value) || value<0 || value>255) return {steps,end:'counter'};
-        c2d9=value;
+        counters.set(step.field,value);
       }
-      step.counter=c2d9;
-      step.skip=!step.threshold || c2d9>=step.threshold ? 4 : 0;
+      step.counter=counters.get(step.field);
+      const atLeast=step.threshold===0 || step.counter>=step.threshold;
+      step.skip=atLeast===(op===0x1a) ? 4 : 0;
       pc+=2+step.skip;
       continue;
     }

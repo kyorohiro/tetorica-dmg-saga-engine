@@ -62,3 +62,5 @@
 2026-12-30 追記。Bananattack の同じ英語版固定資料から[分岐表](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3649-L3727)と[4ビット値の処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1053-L1081)を確認。各入口の参照行と判定基準は[78枠の調査一覧](FFL2-OPCODES.md)に記録。利用条件は上記 fflsaga2 と同じ。
 
 2026-12-30 追記。Taeveril [FFL2R_manager_world.py](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_world.py#L337-L380) の改造用定義・変数番号コメントと、同固定版の変数メモ Ver 2 を参照。Bananattack の[変数参照処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1053-L1093)との[比較・集計方法](FFL2-OPCODES.md)を記録した。両者の対象版と利用条件は上記の表を参照。改造用データの取り込みなし。
+
+2026-12-30 追記。Bananattack の[19 の入口](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3762-L3799)と[別の読み取り処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10225-L10310)を確認し、上記 Taeveril の21件を[復帰位置別に再集計](FFL2-OPCODES.md)した。両資料とも上記と同じ固定版・利用条件。実行検証なし。

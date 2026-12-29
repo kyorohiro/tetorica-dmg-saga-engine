@@ -437,3 +437,32 @@ test('Local SM83: an earlier cure leaves the queued sleep or paralysis action in
     assert.equal(reached.at(-1),0x4217);
   }
 });
+
+test('Local SM83: field cure targets a single party member and spends a use only on change',local,async()=>{
+  // Skip target UI, text and redraw. FF8B=0 selects the field branch of script 05.
+  const {ram,call,reached}=await machine(1,[0x5e6c,0x01b9,8,0x6647,0x5efe]);
+  for(const [id,mask] of [[0xf4,0],[0x42,0xef],[0x1f,0xdf],[0x20,0xbf]]){
+    for(let flag=0;flag<256;flag++) for(const order of [0xe4,0x1b]){
+      ram.fill(0,0xc000,0xe000);
+      reached.length=0;
+      ram[0xc0e4]=0x3e;
+      ram[0xc0e6]=0xc3;
+      ram[0xc2a0]=order;
+      const actor=0xc200+32*(order&3);
+      const target=0xc200+32*((order>>2)&3);
+      ram[actor+15]=ram[0xcff0]=id;
+      ram[actor+16]=5;
+      ram[actor+6]=2;
+      ram[target+6]=flag;
+      ram[actor+7]=ram[target+7]=100;
+      ram[0xff8c]=1;
+      call(0x5bc6);
+      const changed=(flag&mask)!==flag;
+      assert.deepEqual(reached,[0x5e6c,0x01b9,changed?0x5e6c:8,0x6647]);
+      assert.deepEqual([...ram.slice(0xcff2,0xcff5)],[0,1,changed?0:1]);
+      assert.equal(ram[target+6],flag&mask);
+      assert.equal(ram[actor+6],2);
+      assert.equal(ram[actor+16],changed?4:5);
+    }
+  }
+});

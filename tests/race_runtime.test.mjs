@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {baseline} from '../docs/viewer/maps.mjs';
+import {baseline,inventory} from '../docs/viewer/maps.mjs';
 import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
 import {raceMaps} from '../docs/viewer/race.mjs';
 
@@ -176,4 +176,56 @@ test('Local SM83: sampled A input and field-loop gating',{
     assert.equal(ram[0xc305],hold ? 0 : 4);
     assert.equal(ram[0xc2b7]&63,hold ? 4 : 0);
   }
+});
+
+test('Local SM83: normal actors use +0C as a one-time flag index outside the race',{
+  skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
+},async()=>{
+  const {createCpu}=await import(cpu);
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const maps=inventory(rom.subarray(0x1c000,0x20000));
+  const rows=maps.flatMap(m=>m.rows);
+  assert.equal(rows.length,642);
+  const race=maps.filter(m=>[0x59e8,...raceMaps].includes(m.address));
+  assert.equal(race.length,5);
+  assert.ok(race.every(m=>m.rows.every(r=>r.type===0 || r.type===1)));
+  const counts=[0,0];
+  for(const row of rows){
+    const bit=row.condition.bit;
+    assert.equal(bit!=null,row.type===9 || row.type===10);
+    if(bit==null) continue;
+    counts[row.type-9]++;
+    const ram=new Uint8Array(65536);
+    // Supply the RAM bit-operation stub. 051D patches its CB opcode.
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    // Isolate one six-byte placement record followed by the list terminator.
+    ram.set(rom.subarray(0x18000+row.pc,0x18000+row.pc+6),0xd000);
+    ram[0xd006]=255;
+    const call=createCpu(a=>a<0x4000?rom[a]:ram[a],(a,v)=>{
+      assert.ok(a>=0xc000);
+      ram[a]=v;
+    },0xfffe,0,0);
+    function place(){
+      const state=call.save();
+      state.registers.set([0xc6,0,0xd0,0],2); // DE = actor, HL = record
+      call.restore(state);
+      call(0x339a);
+    }
+    place();
+    assert.equal(ram[0xc600]&128,0);
+    assert.equal(ram[0xc60c],bit);
+    assert.equal(ram[0xc60a],row.type);
+    const state=call.save();
+    state.registers.set([0xc6,0x0c],4);
+    call.restore(state);
+    call(0x3137); // flag setter only, not the reward or inventory checks
+    const flags=new Uint8Array(32);
+    flags[bit>>3]=1<<(bit&7);
+    assert.deepEqual([...ram.slice(0xc306,0xc326)],[...flags]);
+    place();
+    assert.equal(ram[0xc600],128);
+  }
+  assert.deepEqual(counts,[105,22]);
+  assert.equal(new Set(rows.flatMap(r=>r.condition.bit==null?[]:[r.condition.bit])).size,127);
 });

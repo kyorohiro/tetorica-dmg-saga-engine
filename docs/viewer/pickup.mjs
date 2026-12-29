@@ -1,6 +1,16 @@
 import {hex} from './maps.mjs';
 import {textRun} from './text.mjs';
 
+function itemDetails(rom,id) {
+  const usesAddress=0x7e80+id;
+  const flagsAddress=0x6f82+8*id;
+  const uses=rom[0x2c000+usesAddress];
+  const exempt=rom[0x2c000+flagsAddress]&128;
+  const count=uses===0xfe?'初期値 $FE（回数表示なし）':'初期使用回数 '+uses+'回';
+  return count+' · '+(exempt?'装備交換時の半減対象外':'半減時は端数切り捨て')+
+    '（初期値 0C:'+hex(usesAddress)+' / 判定 0C:'+hex(flagsAddress)+' bit 7）';
+}
+
 // Japanese Rev 0. Dialogue 01:07 and 01:02 index different name tables.
 export function pickup(rom,row,bits) {
   if (row.type!==9 && row.type!==10) return null;
@@ -12,5 +22,6 @@ export function pickup(rom,row,bits) {
     : relic?'持ち物が満杯でも取得できます。秘宝の個数と合計が1増えます。'
     : '持ち物16枠に空きが必要です。満杯ならフラグは立たず、空きを作って再試行できます。';
   const status='Bit '+hex(bit)+(bits[bit]?' = 1 · 再配置されません':' = 0 · 未開封');
-  return {label,detail:label+(empty?'':'（名前 0F:'+hex(pc)+'）')+' · '+status+'。'+(bits[bit]?'':rule)};
+  const item=!empty && !relic ? ' · '+itemDetails(rom,row.event) : '';
+  return {label,detail:label+(empty?'':'（名前 0F:'+hex(pc)+'）')+item+' · '+status+'。'+(bits[bit]?'':rule)};
 }

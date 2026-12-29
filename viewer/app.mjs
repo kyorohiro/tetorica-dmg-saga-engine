@@ -1,10 +1,11 @@
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
+import {dialogue} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
 import {openRom, evaluate, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
-import {movementOptions, occupancy, interaction} from './movement.mjs';
+import {movementOptions, occupancy, interaction, scriptEntry} from './movement.mjs';
 import {commands, drawTiles, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain;
 const trace = traceView(values, terrainView);
@@ -79,7 +80,14 @@ function selectMap(m) {
   $('#refs').textContent = '移動先　'+m.refs.join('　');
   $('#controls').replaceChildren();
   const seen = new Set();
-  for (const c of [...m.rows.map(r=>r.condition), ...terrain.ops.filter(o=>o.op===10)]) {
+  const checks = [];
+  for (const r of m.rows) {
+    const entry=scriptEntry(rom,r.type,r.event);
+    if (entry.kind!=='script') continue;
+    const offset=(entry.bank-1)*0x4000+entry.pc;
+    if (rom[offset]===0x15 && entry.pc<=0x7ffd) checks.push({id:rom[offset+1]&31});
+  }
+  for (const c of [...m.rows.map(r=>r.condition), ...terrain.ops.filter(o=>o.op===10), ...checks]) {
     const bit = 'bit' in c;
     const key = bit ? c.bit : c.id;
     const name = (bit ? 'Bit ' : '状態 ')+hex(key);
@@ -234,6 +242,24 @@ function previewTalk(first) {
     : reasons[result.kind];
   out.textContent = first!==walker ? '同じマスの候補 '+first.number+' が優先されます。そちらを選択してください。'
     : '候補 '+first.number+' ('+id+') · '+directions[first.direction]+' → '+directions[result.direction]+' · '+detail;
+  if (first===walker && result.kind==='script') {
+    const {steps,end}=dialogue(rom,result,values);
+    const list=document.createElement('ol');
+    for (const s of steps) {
+      const item=document.createElement('li');
+      const label=hex(s.bank)+':'+hex(s.pc)+' · ';
+      let action='命令 '+hex(s.op);
+      if (s.op>=0x4e) action='文字出力';
+      if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
+        (s.op===0x15 ? '（'+s.min+'〜'+s.max+'）'+(s.pass?'範囲内 → 続行':'範囲外 → 4バイト飛ばす') : ' → '+s.after);
+      if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
+      item.textContent=label+action;
+      list.append(item);
+    }
+    const reasons={text:'文字出力の入口',unsupported:'追跡対象外の命令',boundary:'バンク境界',
+      invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'同じ番地に再到達',limit:'32命令の上限'};
+    out.append(list,'静的予測 · '+reasons[end]+'で停止。状態の変更はこの表示内のみ。');
+  }
   out.hidden = false;
 }
 function drawWalk() {

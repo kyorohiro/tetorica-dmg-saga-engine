@@ -50,11 +50,15 @@ export function interaction(rom, row, move, side, state1F = 0) {
   if (row.type===4) return unchanged('special');
   if (row.type>3) return unchanged('unknown');
   const direction = row.pose===3 ? row.direction : side;
-  if (!row.type && row.event===0x70) return {kind:'exception',direction};
-  const bank = row.type ? 10 : 11;
-  const index = Math.max(0,row.type-1)*256 + row.event;
+  return {...scriptEntry(rom,row.type,row.event),direction};
+}
+
+export function scriptEntry(rom,type,event) {
+  if (type>3 || (!type && event===0x70)) return {kind:'exception'};
+  const bank = type ? 10 : 11;
+  const index = Math.max(0,type-1)*256 + event;
   const offset = bank*0x4000 + index*2;
   const pc = rom[offset] + 256*rom[offset+1];
-  if (!(pc>=0x4000 && pc<0x8000)) return {kind:'invalid',direction};
-  return {kind:'script',direction,bank,table:0x4000+index*2,pc};
+  if (!(pc>=0x4000 && pc<0x8000)) return {kind:'invalid'};
+  return {kind:'script',bank,table:0x4000+index*2,pc};
 }

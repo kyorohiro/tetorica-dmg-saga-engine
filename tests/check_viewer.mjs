@@ -11,7 +11,7 @@ try {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const file = url.pathname.slice(1);
-    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','movement.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
+    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','movement.mjs','dialogue.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
       return route.abort();
     return route.fulfill({path:resolve('viewer',file)});
   });
@@ -128,6 +128,20 @@ try {
   assert.ok(await page.isHidden('#talkResult'));
   assert.ok(await page.locator('#player option[value="3"]').evaluate(el=>el.disabled));
   assert.match(await page.textContent('#routes'),/右 · 候補 3 が占有/);
+  await page.fill('#filter','501B');
+  await page.click('nav button');
+  for (const value of [0,1,2]) {
+    await page.locator('#controls label').filter({hasText:'状態 04'}).locator('input').fill(String(value));
+    await page.click('tbody tr:nth-child(5) button');
+    await page.selectOption('#player','2');
+    if (value===2) {
+      assert.ok(await page.isDisabled('#talk'));
+      assert.match(await page.textContent('#detail'),/条件外/);
+    } else {
+      await page.click('#talk');
+      assert.match(await page.textContent('#talkResult'),value===0 ? /範囲内.*0A:51CB/ : /範囲外.*0A:5249/);
+    }
+  }
   assert.deepEqual(errors,[]);
   console.log('Viewer OK');
 } finally {

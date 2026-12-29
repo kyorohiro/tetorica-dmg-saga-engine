@@ -117,3 +117,28 @@ Taeveril の[変数メモの変数2](https://github.com/Taeveril/FFL2-Randomizer
 ## メニュー・戦闘と共通か
 
 [tehtmi の Saga2Edit 更新告知](https://gamefaqs.gamespot.com/boards/585710-final-fantasy-legend-ii/78947151)には、v0.2 でメニューのスクリプト編集、v0.3 で戦闘スクリプトの逆アセンブルとアセンブルが記載されている。戦闘の先行解析者として Alex Jackson に言及している。フィールドを含む3系統で命令表や読み取り処理を共有する証拠は得られていない。
+
+### Start・Select と NPC 会話の入口
+
+[マップでの入力判定](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8663-L8675)から追うと、Start と Select は別の入口を使う。以下の番地は16進表記。メニュー名は Bananattack のラベルに基づく。
+
+| 操作 | 最初に確認できる行き先 | 戻った後 |
+|---|---|---|
+| [Start](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8956-L8966) | 1884 経由でバンク01の 5000（メインメニュー） | C452 を調べる |
+| [Select](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8942-L8954) | 188B 経由でバンク01の 5003（隊列変更） | 1EC2 を呼んだ後、C452 を調べる |
+| [AでNPCを選択](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10518-L10531) | 種類00〜03の通常経路では RST 経由で 0800 | C305 の上位4ビットを調べる |
+
+Start と Select の照合には[中継先](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/entry_points.asm#L56-L58)、[呼び出し先の指定](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L4566-L4578)、[バンク切り替え](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L684-L713)、[バンク01の入口](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom1/entry_points.asm#L1-L6)を使った。両メニューは[復帰後の処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8967-L8989)を共有する。ただし、[バンク01のメニュー本体](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom1/code.asm#L1-L42)にはラベルしかなく、内部でどの文字表示処理を呼ぶかは追えない。
+
+### 読み取り開始位置の違い
+
+[0800](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1457-L1528) と [0916](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1639-L1676) は、どちらも [07E9 でバンクを選び、07C7 で開始位置を得る](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1407-L1454)。その後に実行する1ステップ処理も共通。ただし、最初に命令として読む位置が異なる。
+
+| 入口と条件 | バンクと参照表の先頭 | 最初の命令位置 |
+|---|---|---|
+| 0800、FF8B がゼロ、D がゼロ | 0B の 4000。E が 70 の場合は初期化が異なる | 表が指す位置 |
+| 0800、FF8B がゼロ、D が非ゼロ | 0A の 4000 | 表が指す位置 |
+| 0800、FF8B が非ゼロ | 0B の 6B80。番号は D90C から取得 | 表が指す位置 |
+| 0916 | 0B の 7400 | 先頭4バイトを別に読み、位置を保存してから[命令を処理する経路](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1796-L1812)がある |
+
+**0916 をメニュー専用とは断定できない。** [0901・0908 からの呼び出し](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1621-L1639)は確認できるが、5000・5003 からそこに至る証拠が欠けている。追加資料で照合する際は、メニューを開いた直後と項目を選んだ後を分け、呼び出し元、参照表、最初の命令位置を記録する。

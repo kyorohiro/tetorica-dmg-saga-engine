@@ -1,6 +1,7 @@
 # 調査記録
 
 - [初代と2の8項目比較・イベントの調査状況](COMPARISON.md)
+- [初代日本語GB版の識別と解析ツール](SAGA1-VERSIONS.md)
 - [初代と2　肉による変身と回復](MEAT.md)
 - [Sa・Ga2　イベントの選択と実行中の分岐](FFL2-EVENTS.md)
 - [英語版 Sa・Ga2　テキスト処理の命令表78枠](FFL2-OPCODES.md)

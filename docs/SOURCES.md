@@ -74,3 +74,5 @@
 2026-12-30 追記。Bananattack の[メニュー入口](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom1/entry_points.asm#L1-L6)・[本体の記載範囲](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom1/code.asm#L1-L42)・[スクリプト位置の取得](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1407-L1454)を[入力別に照合](FFL2-EVENTS.md)。同じ英語版固定資料・利用条件。メニュー内部の呼び出しは未確認。
 
 2026-12-30 追記。[肉による変身と回復](MEAT.md)では GameCenter GX の上記2作の食い合わせと初代の種族解説に加え、[2のモンスターレベル・特殊能力](https://gcgx.games/saga2/mlv)で変身例の個体レベルを照合した。[RRPG の初代基本情報](https://rrpg.jp/saga/basic.html)は前期・後期の識別と変身時の回復について参照。いずれも攻略資料。転載・再配布条件は未確認。表・画像・コードの取り込みなし。
+
+2026-12-30 追記。[初代の版の識別](SAGA1-VERSIONS.md)で [RRPG](https://rrpg.jp/saga/basic.html) と [サガ用語辞典 Wiki](https://wikiwiki.jp/sagadic/【バージョン異同】) の画面表記、[Game Boy hardware database](https://gbhwdb.gekkio.fi/cartridges/gb.html) の登録情報を照合した。記事・写真の転載条件は未確認。Tower Reversed の配布案内と Icedrive のファイル名を確認。配布物の取り込みなし。

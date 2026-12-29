@@ -4,7 +4,8 @@ import {textRun} from './text.mjs';
 
 // One display block per 0B input wait or 0D window close. No persistent writes.
 const controls=new Map([[5,'advance'],[6,'newline'],[11,'wait'],[13,'close'],[49,'noop']]);
-export function dialogue(rom, entry, values) {
+export function dialogue(rom, entry, values, answers=[]) {
+  let decision=0;
   const state=values.slice(), steps=[], stack=[];
   let {bank,pc}=entry;
   let origin=entry;
@@ -80,15 +81,40 @@ export function dialogue(rom, entry, values) {
       }
       continue;
     }
-    if (op===0x4b) {
+    if (op===0x16) {
+      // 1490 retries FF. 0C19 skips four bytes for a nonzero return.
+      const answer=answers[decision++];
+      if (answer!==0 && answer!==1) return {steps,end:'choice'};
+      step.skip=answer*4;
+      pc+=1+step.skip;
+      continue;
+    }
+    if (op===0x09) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      const id=rom[offset+1];
+      step.encounter=id;
+      if (id!==0xff) {
+        step.record=0x6c70+5*(id&127);
+        step.variant=step.record+(id&128 ? 4 : 3);
+      }
+      // 0F11 only returns directly to the caller for C763 == 0.
+      if (answers[decision++]!==0) return {steps,end:'battle'};
+      step.returned=true;
+      pc+=2;
+      continue;
+    }
+    if (op===0x18 || op===0x4b) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
       const arg=rom[offset+1];
+      step.bit=arg;
+      step.bitAddress=0xc31d+(arg>>3);
+      pc+=2;
+      if (op===0x18) continue;
       const table=0x4270+arg*2, at=0x38000+table;
       if (at+2>rom.length) return {steps,end:'boundary'};
       const target=rom[at] | rom[at+1]<<8;
-      Object.assign(step,{bit:arg,table,target});
+      Object.assign(step,{table,target});
       if (target<0x4000 || target>=0x8000) return {steps,end:'invalid'};
-      pc+=2;
       const next={bank:15,pc:target};
       if (!enter(next)) return {steps,end:'revisit'};
       continue;
@@ -134,7 +160,7 @@ export function dialogueBlocks(steps) {
     if (step.run) text+=step.run.text;
     if (step.control==='advance') text+='\n';
     if (step.control==='newline') text+='\n\n';
-    if (step.control==='wait' || step.control==='close') {
+    if (step.control==='wait' || step.control==='close' || step.op===0x16 || step.op===0x09) {
       if (text.trim()) blocks.push(text);
       text='';
     }

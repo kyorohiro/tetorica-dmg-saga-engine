@@ -220,7 +220,7 @@ function selectWalker(row, facing = row?.direction) {
   }));
   drawWalk();
 }
-function previewTalk(first) {
+function previewTalk(first,answers=[]) {
   const side = $('#player').selectedIndex-1;
   const result = interaction(rom, first, initialMoves[side], side, values[31]);
   const out = $('#talkResult');
@@ -239,7 +239,7 @@ function previewTalk(first) {
   out.textContent = first!==walker ? '同じマスの候補 '+first.number+' が優先されます。そちらを選択してください。'
     : '候補 '+first.number+' ('+id+') · '+directions[first.direction]+' → '+directions[result.direction]+' · '+detail;
   if (first===walker && result.kind==='script') {
-    const {steps,end}=dialogue(rom,result,values);
+    const {steps,end}=dialogue(rom,result,values,answers);
     const blocks=dialogueBlocks(steps);
     for (const text of blocks) {
       const block=document.createElement('p');
@@ -259,7 +259,12 @@ function previewTalk(first) {
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;
-      if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' をセット · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
+      if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' をセット（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
+      if (s.table!=null) action+=' · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
+      if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
+      if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
+        (s.record==null ? ' · 状態と乱数で選択' : ' · 表 0D:'+hex(s.record)+' · 参照 0D:'+hex(s.variant))+
+        (s.returned ? ' · C763 = 0 と仮定して復帰' : '');
       if (s.command!=null && s.op===0x20) action+=' · 末尾の空白を除く → 命令 '+hex(s.command);
       if (s.arg!=null) action+=' · $'+hex(s.arg);
       if (s.source) action+=' · '+s.source;
@@ -273,11 +278,30 @@ function previewTalk(first) {
       list.append(item);
     }
     const last=steps.at(-1);
-    const reasons={unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+    const reasons={choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:'128ステップの上限'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
-    out.append('静的予測 · '+status+'。状態の変更はこの表示内のみ。',trace);
+    out.append('静的予測 · '+status+'。状態の変更はこの表示内のみ。');
+    if (end==='choice' || end==='battle') {
+      const actions=document.createElement('div');
+      actions.append(end==='choice' ? '命令 16 · 戻り値を仮定 ' : '命令 09 · '+(last.record==null ? '状態と乱数で選択 ' : '戦闘 $'+hex(last.encounter)+' '));
+      const labels=end==='choice' ? ['0 で続行','非ゼロで4バイト飛ばす'] : ['戦闘から復帰と仮定（C763 = 0）'];
+      labels.forEach((label,value)=>{
+        const button=document.createElement('button');
+        button.textContent=label;
+        button.onclick=()=>previewTalk(first,[...answers,value]);
+        actions.append(button);
+      });
+      out.append(actions);
+    }
+    if (answers.length) {
+      const back=document.createElement('button');
+      back.textContent='前の分岐に戻る';
+      back.onclick=()=>previewTalk(first,answers.slice(0,-1));
+      out.append(back);
+    }
+    out.append(trace);
   }
   out.hidden = false;
 }

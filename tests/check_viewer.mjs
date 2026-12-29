@@ -180,6 +180,21 @@ async function checkLocalRom(page,errors) {
       assert.match(await page.textContent('#talkResult ol'),value===0 ? /範囲内.*0A:51CB.*FFB0 ← .08.*0A:51CE.*文字出力.*5779.*復帰 → 0A:51DB.*入力待ち/ : /範囲外.*0A:5249.*0A:5250.*文字出力.*526E.*2行進む.*5281.*Bit 81.*0F:4BC0.*復帰 → 0A:5283.*0B:4A53.*終了/);
     }
   }
+  for (const [map,paths] of [['4977',['4480','4484']],['48D5',['441E']]]) {
+    await page.fill('#filter',map);
+    await page.click('nav button');
+    await page.click('tbody tr:first-child button');
+    await page.selectOption('#player','0');
+    for (const [index,pc] of paths.entries()) {
+      await page.click('#talk');
+      const actions=page.locator('#talkResult button');
+      assert.equal(await actions.count(),paths.length,await page.textContent('#talkResult'));
+      await actions.nth(index).click();
+      assert.ok((await page.textContent('#talkResult ol')).includes('0A:'+pc));
+      await page.getByRole('button',{name:'前の分岐に戻る'}).click();
+      assert.equal(await actions.count(),paths.length);
+    }
+  }
   await page.fill('#filter','4807');
   await page.click('nav button');
   await page.uncheck('#npc');

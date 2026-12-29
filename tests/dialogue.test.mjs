@@ -25,7 +25,7 @@ test('Stop at repeated calls, unknown instructions and truncated operands',()=>{
   rom.set([0,0x41],10*16384);
   rom.set([0x19,1,0],10*16384+256);
   assert.equal(dialogue(rom,entry,values).end,'revisit');
-  rom[start.pc]=0x09;
+  rom[start.pc]=0x17;
   assert.equal(dialogue(rom,start,values).end,'unsupported');
   rom[0x7fff]=0x15;
   assert.equal(dialogue(rom,{bank:1,pc:0x7fff},values).end,'boundary');
@@ -57,10 +57,10 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       }
     }
   }
-  assert.deepEqual([withBit,withPrefix],[80,65]);
+  assert.deepEqual([withBit,withPrefix],[106,65]);
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{unsupported:175,finished:221,exception:34});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[25,106,276,122,146]);
+  assert.deepEqual(counts,{unsupported:57,battle:54,choice:35,finished:250,exception:34});
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[25,106,276,122,175]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -110,7 +110,7 @@ test('Nested calls restore bank and PC and allow a second call to the same text'
 
 test('Line advances, waits, window close and unsupported control delimit the preview',()=>{
   const rom=new Uint8Array(0x8000);
-  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x09,0x85],start.pc);
+  rom.set([0x80,5,0x81,6,0x82,11,13,0x83,13,0x84,0x17,0x85],start.pc);
   const {steps,end}=dialogue(rom,start,[]);
   assert.deepEqual(dialogueBlocks(steps),['0\n1\n\n2','3','4']);
   assert.equal(end,'unsupported');
@@ -148,7 +148,7 @@ test('20 trims only trailing FF for one 21 field and keeps RAM inserts symbolic'
 
 test('No speculative operand consumption across banks or unknown 20 targets',()=>{
   const rom=new Uint8Array(0x40000);
-  for (const bytes of [[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
+  for (const bytes of [[0x09],[0x18],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
     const pc=0x8000-bytes.length;
     rom.set(bytes,pc);
     assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
@@ -156,5 +156,32 @@ test('No speculative operand consumption across banks or unknown 20 targets',()=
   for (const bytes of [[0x20,0x19],[0x20,0x1f,10],[0x21,0x11]]) {
     rom.set(bytes,start.pc);
     assert.equal(dialogue(rom,start,[]).end,'unsupported');
+  }
+});
+
+test('16 pauses at each decision and skips bytes, not instructions',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x80,0x16,0x18,255,0x18,8,0x81,0x16,0,0,0,0,0x82,0],start.pc);
+  assert.equal(dialogue(rom,start,[]).end,'choice');
+  const first=dialogue(rom,start,[],[0]);
+  assert.equal(first.end,'choice');
+  assert.deepEqual(first.steps.filter(s=>s.bit!=null).map(s=>[s.bitAddress,s.bit]),[[0xc33c,255],[0xc31e,8]]);
+  assert.deepEqual(dialogueBlocks(first.steps),['0','1']);
+  const second=dialogue(rom,start,[],[1,1]);
+  assert.equal(second.end,'finished');
+  assert.deepEqual(second.steps.map(s=>s.pc-start.pc),[0,1,6,7,12,13]);
+  assert.deepEqual(dialogueBlocks(second.steps),['0','1','2']);
+});
+
+test('09 distinguishes the high bit from FF and requires an explicit normal return',()=>{
+  const rom=new Uint8Array(0x8000);
+  for (const [id,record,variant] of [[1,0x6c75,0x6c78],[129,0x6c75,0x6c79],[255,undefined,undefined]]) {
+    rom.set([9,id,0x80,0],start.pc);
+    const {steps,end}=dialogue(rom,start,[]);
+    assert.equal(end,'battle');
+    assert.equal(steps.length,1);
+    assert.deepEqual([steps[0].encounter,steps[0].record,steps[0].variant],[id,record,variant]);
+    assert.equal(dialogue(rom,start,[],[1]).end,'battle');
+    assert.equal(dialogue(rom,start,[],[0]).steps[1].pc,start.pc+2);
   }
 });

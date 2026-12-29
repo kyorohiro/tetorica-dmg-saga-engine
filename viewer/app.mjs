@@ -4,7 +4,8 @@ import {openRom, evaluate, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
-import {commands, render as paintMap} from './terrain.mjs';
+import {movementOptions} from './movement.mjs';
+import {commands, drawTiles, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain;
 const trace = traceView(values, terrainView);
 function terrainView() {
@@ -111,6 +112,7 @@ function render() {
   terrainView();
   selectWalker(null);
   const rows = evaluate(current.rows, values, bits);
+  const ground = drawTiles(terrain,values,rom);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';
   const actors = $('#actors').getContext('2d');
@@ -155,6 +157,7 @@ function render() {
       points[i].style.stroke = active ? '#ffc577' : visible(r) ? 'transparent' : '';
       points[i].setAttribute('fill', visible(r) ? 'transparent' : active ? '#ffc577' : r.slot ? '#98e9ca' : 'transparent');
       if (!active) return;
+      moves = movementOptions(rom,terrain.set,ground,rows,r);
       selectWalker(r);
       const parts = spriteParts(rom,r);
       preview.clearRect(0,0,24,24);
@@ -170,7 +173,9 @@ function render() {
   highlight();
 }
 
-let walker, walkTimer;
+let walker, walkTimer, moves;
+const verdict = {open:'通行可', outside:'範囲外', occupied:'NPC占有', wall:'進入禁止', mask:'属性不一致', both:'属性下位が3', unknown:'未確定'};
+const directions = ['下','上','左','右'];
 const direction = $('#direction'), step = $('#walkStep'), phase = $('#phase');
 function pauseWalk() {
   clearInterval(walkTimer);
@@ -184,15 +189,31 @@ function selectWalker(row) {
   if (!row) return;
   direction.selectedIndex = row.direction;
   step.value = phase.value = 0;
-  $('#walkInfo').textContent = '候補 '+row.number+' · '+(row.fixed ? '自動移動の対象外' : '自動移動の候補')+
+  $('#walkInfo').textContent = '候補 '+row.number+' · '+(row.reason ?? (row.fixed ? '自動移動の対象外' : '自動移動の候補'))+
     (row.image == null ? ' · 画像未確定' : '');
+  $('#routes').replaceChildren(...moves.map((m,i)=>{
+    const button = document.createElement('button');
+    button.textContent = directions[i]+' · '+(m.occupant ? '候補 '+m.occupant+' が占有' : verdict[m.status]);
+    button.onclick = () => {
+      direction.selectedIndex = i;
+      direction.dispatchEvent(new Event('input'));
+    };
+    return button;
+  }));
   drawWalk();
 }
 function drawWalk() {
   if (!walker) return;
   const facing = direction.selectedIndex;
   const {x,y,dx,dy,frame} = walkState(walker,facing,step.valueAsNumber,phase.valueAsNumber);
-  const blocked = [walker.y===63,walker.y===0,walker.x===0,walker.x===63][facing];
+  const move = moves[facing];
+  const blocked = move.status==='outside';
+  const fmt = n => n==null ? '不明' : '$'+hex(n);
+  const eligible = walker.slot && !walker.fixed;
+  $('#route').textContent = '足元 '+fmt(move.origin)+' · マスク '+fmt(move.mask)+
+    (blocked ? ' · 範囲外' : ' · 移動先 '+fmt(move.target))+
+    ' · 自動移動 '+(!eligible ? '対象外' : move.status==='unknown' ? '未確定' : move.status==='open' ? '可' : '不可');
+  Array.from($('#routes').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===facing)));
   step.disabled = $('#walkPlay').disabled = blocked;
   const ctx = $('#walkCanvas').getContext('2d');
   ctx.fillStyle = '#243936';
@@ -200,6 +221,10 @@ function drawWalk() {
   ctx.fillStyle = '#36524c';
   for (let i=0;i<9;i+=2) ctx.fillRect(2+(i%3)*16,2+Math.floor(i/3)*16,16,16);
 
+  for (const m of moves) {
+    ctx.fillStyle = m.status==='open' ? '#386759' : m.status==='unknown' ? '#705a35' : '#653d41';
+    ctx.fillRect(18+(m.x-walker.x)*16,18+(m.y-walker.y)*16,16,16);
+  }
   const parts = spriteParts(rom,{...walker,direction:facing},frame);
   const left = 18+(x-walker.x)*16+dx, top = 18+(y-walker.y)*16+dy;
   if (parts.length) drawSprite(ctx,rom,parts,left,top);

@@ -69,3 +69,6 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 #walk input{width:120px;padding:0}
 #walk output{width:4em;text-align:right}
 #walk output,#walkState{font-variant-numeric:tabular-nums}
+#routes{gap:5px}
+#routes button{font-size:13px;padding:5px}
+#routes button[aria-pressed=true]{background:#a1e8cc;color:#122522}

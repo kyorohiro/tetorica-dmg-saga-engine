@@ -11,7 +11,7 @@ try {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const file = url.pathname.slice(1);
-    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
+    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','sprites.mjs','movement.mjs','app.mjs','terrain.mjs','trace.mjs'].includes(file))
       return route.abort();
     return route.fulfill({path:resolve('viewer',file)});
   });
@@ -53,6 +53,10 @@ try {
   await page.click('tbody tr:nth-child(4) button');
   assert.match(await page.textContent('#detail'),/候補 4/);
   await page.click('#walk summary');
+  assert.equal(await page.locator('#routes button').count(),4);
+  await page.click('#routes button:nth-child(3)');
+  assert.equal(await page.locator('#direction').evaluate(e=>e.selectedIndex),2);
+  assert.match(await page.textContent('#route'),/足元 .*マスク .*自動移動/);
   await page.fill('#phase','16');
   assert.match(await page.textContent('#walkState'), /C100/);
   await page.selectOption('#direction','下');
@@ -90,6 +94,15 @@ try {
     await page.setViewportSize({width,height:760});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   }
+  await page.click('#placements');
+  await page.click('#reset');
+  await page.fill('#filter','4833');
+  await page.click('nav button');
+  assert.match(await page.textContent('#routes'),/下 · 通行可上 · 属性不一致/);
+  await page.fill('#filter','4BA8');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(2) button');
+  assert.match(await page.textContent('#routes'),/右 · 候補 3 が占有/);
   assert.deepEqual(errors,[]);
   console.log('Viewer OK');
 } finally {

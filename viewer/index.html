@@ -45,6 +45,8 @@
 <details id="walk">
 <summary>歩行プレビュー · 選択した候補</summary>
 <p id="walkInfo"></p>
+<div class="mode" id="routes" aria-label="隣接マスの通行判定"></div>
+<p id="route"></p>
 <div class="mode">
 <canvas id="walkCanvas" width="52" height="52" aria-label="中央から隣のマスへの歩行"></canvas>
 <div>
@@ -54,7 +56,7 @@
 <label>足踏み <input type="range" id="phase" min="0" max="31" value="0"><output id="phaseValue"></output></label>
 </div></div>
 <p id="walkState"></p>
-<small>通行判定を省いた試作。再生中は移動と足踏みを同時に1ずつ進めます。地図上の初期配置は変わりません。</small>
+<small>初期配置で判定。緑は通行可、赤は不可、黄は未確定。プレイヤーの位置は含みません。手動では通行不可の方向も試せます。</small>
 </details>
 <div class="scroll"><table><thead><tr><th>候補</th><th>X, Y</th><th>配置条件</th><th>枠</th><th>種類:番号</th></tr></thead><tbody></tbody></table></div>
 <p>座標・値・枠は10進。番地・状態ID・種類・番号は16進。</p></div></article>

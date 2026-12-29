@@ -11,40 +11,42 @@ export async function openRom(file) {
   return {rom:new Uint8Array(data), maps:inventory(new Uint8Array(data, 7 * 0x4000, 0x4000))};
 }
 
-export function inventory(bank) {
+function mapAt(bank, address) {
   if (bank.length !== 0x4000) throw Error('Expected bank 07');
   const read = p => {
     if (p < 0x4000 || p >= 0x8000) throw RangeError('Outside bank 07');
     return bank[p - 0x4000];
   };
+  const flags = read(address + 3);
+  const rows = [];
+  if (flags & 128) {
+    let p = address + (flags & 64 ? 6 : 4);
+    p += 1 + read(p)*2;
+    const images = [];
+    while (images.length < 6) {
+      const image = read(p++);
+      if (image === 255) break;
+      images.push(image);
+    }
+    for (; read(p) !== 255; p += 6) {
+      const selector = read(p), arg = read(p+1);
+      const condition = selector === 128 ? {bit: arg}
+        : {id: selector & 31, min: arg >> 4, max: arg & 15};
+      const imageSlot = (read(p+5)>>4)&7;
+      const image = imageSlot === 7 ? 0x3f : images[imageSlot-1];
+      rows.push({fixed:Boolean(read(p+5)&128), imageSlot, image, direction:read(p+2)>>6, pose:read(p+3)>>6,
+        number: rows.length+1, pc:p, condition,
+        x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
+    }
+  }
+  return {address, rows, refs:[], enabled:Boolean(flags & 128)};
+}
+
+export function inventory(bank) {
   const maps = new Map();
   for (let i = 0; i < 511; i++) {
     const address = bank[i*4] + bank[i*4+1]*256;
-    if (!maps.has(address)) {
-      const flags = read(address + 3);
-      const rows = [];
-      if (flags & 128) {
-        let p = address + (flags & 64 ? 6 : 4);
-        p += 1 + read(p)*2;
-        const images = [];
-        while (images.length < 6) {
-          const image = read(p++);
-          if (image === 255) break;
-          images.push(image);
-        }
-        for (; read(p) !== 255; p += 6) {
-          const selector = read(p), arg = read(p+1);
-          const condition = selector === 128 ? {bit: arg}
-            : {id: selector & 31, min: arg >> 4, max: arg & 15};
-          const imageSlot = (read(p+5)>>4)&7;
-          const image = imageSlot === 7 ? 0x3f : images[imageSlot-1];
-          rows.push({fixed:Boolean(read(p+5)&128), imageSlot, image, direction:read(p+2)>>6, pose:read(p+3)>>6,
-            number: rows.length+1, pc:p, condition,
-            x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
-        }
-      }
-      maps.set(address, {address, rows, refs:[], enabled:Boolean(flags & 128)});
-    }
+    if (!maps.has(address)) maps.set(address,mapAt(bank,address));
     maps.get(address).refs.push((i < 256 ? '05' : '06') + ':' + hex(i & 255));
   }
   return [...maps.values()].sort((a,b) => a.address-b.address);
@@ -59,4 +61,28 @@ export function evaluate(rows, values, bits) {
     if (!pass) return {...row, reason:'条件外'};
     return {...row, slot:++used};
   });
+}
+
+// Replay only changes preceding each transfer. Later dialogue may change the same flags.
+export function transfers(rom, steps, values, bits) {
+  const state=values.slice(), flags=bits.slice(), result=[];
+  const bank=rom.subarray(7*0x4000,8*0x4000);
+  for (const step of steps) {
+    if (step.after!=null) state[step.id]=step.after;
+    if (step.bit!=null) flags[step.bit]=1;
+    for (const event of step.events??[]) {
+      if (event.saved) result.push({event});
+      if (event.destination==null) continue;
+      const p=event.destination-0x4000;
+      if (p<0 || p+4>bank.length || (event.type===14 && event.arg>9)) {
+        result.push({event});
+        continue;
+      }
+      const address=bank[p]+256*bank[p+1], x=bank[p+2], y=bank[p+3];
+      const map=mapAt(bank,address);
+      result.push({event,address,x:x&63,y:y&63,direction:x>>6,values:state.slice(),
+        occupants:evaluate(map.rows,state,flags).filter(r=>r.slot)});
+    }
+  }
+  return result;
 }

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {dialogue,dialogueBlocks} from '../docs/viewer/dialogue.mjs';
-import {inventory} from '../docs/viewer/maps.mjs';
+import {inventory,transfers} from '../docs/viewer/maps.mjs';
 import {scriptEntry} from '../docs/viewer/movement.mjs';
 
 const start={bank:1,pc:0x4100};
@@ -322,4 +322,37 @@ test('Field streams stop at boundaries, unknown events and limits, 4D does not r
   const {steps,end}=dialogue(rom,start,[]);
   assert.equal(end,'restart');
   assert.deepEqual(steps.map(s=>s.op),[0x3e,0x4d]);
+});
+
+test('Transfer previews snapshot progress and bit flags without changing the viewer',()=>{
+  const rom=new Uint8Array(8*0x4000), bank=rom.subarray(7*0x4000);
+  bank.set([0,0x48,0xc1,0x82]);
+  bank.set([0,0,0,128,0,255, 1,0x22,1,2,0,0, 128,3,3,4,0,0, 255],0x800);
+  const transfer={events:[{type:5,destination:0x4000}]};
+  const values=new Uint8Array(32), bits=new Uint8Array(256);
+  const [a,b,c,d]=transfers(rom,[transfer,{id:1,after:2},{bit:3},transfer,
+    {id:1,after:0},{events:[{saved:true},{type:14,arg:10,destination:0x6fa8}]}],values,bits);
+  assert.deepEqual([a.address,a.x,a.y,a.direction],[0x4800,1,2,3]);
+  assert.deepEqual([a,b].map(m=>m.occupants.map(r=>r.number)),[[2],[1]]);
+  assert.deepEqual([a.values[1],b.values[1],values[1],bits[3]],[0,2,0,0]);
+  assert.deepEqual([c.address,d.address],[undefined,undefined]);
+});
+
+test('Local conversation transfers include maps outside the normal inventory',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file), values=new Uint8Array(32), bits=new Uint8Array(256);
+  const maps=inventory(rom.subarray(7*16384,8*16384));
+  const extra=new Set(), counts={};
+  for (const row of maps.flatMap(m=>m.rows)) {
+    const entry=scriptEntry(rom,row.type,row.event);
+    if (entry.kind!=='script') continue;
+    for (const move of transfers(rom,dialogue(rom,entry,values).steps,values,bits)) {
+      const kind=move.event.saved ? 'saved' : move.event.type;
+      counts[kind]=(counts[kind]??0)+1;
+      if (move.event.saved) continue;
+      assert.ok(move.address>=0x4000 && move.address<0x8000);
+      if (!maps.some(m=>m.address===move.address)) extra.add(move.address);
+    }
+  }
+  assert.deepEqual(counts,{5:5,6:4,14:11,saved:6});
+  assert.equal(extra.size,7);
 });

@@ -227,6 +227,18 @@ async function checkLocalRom(page,errors) {
       await page.getByRole('button',{name:'前の分岐に戻る'}).click();
     }
   }
+  await page.fill('#filter','4FC6');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(2) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  assert.match(await page.textContent('.transfer summary'),/05:B0 → 07:4A0A · .18, 13. 上向き · NPC 1件/);
+  await page.click('.transfer summary');
+  await page.waitForSelector('.transfer canvas');
+  assert.match(await page.textContent('.transfer'),/枠 1 · 候補/);
+  await page.click('.transfer summary');
+  assert.equal(await page.textContent('#map'),'07:4FC6');
+  assert.equal(await page.inputValue('#player'),'0');
   await page.fill('#filter','4807');
   await page.click('nav button');
   await page.uncheck('#npc');

@@ -78,3 +78,6 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 #talkResult{overflow-wrap:anywhere}
 #talkResult p{white-space:pre-wrap;margin:8px 0;padding:10px;background:#10191c;border-left:3px solid #98e9ca}
 #talkResult ol{max-height:35vh;overflow:auto;margin:4px 0;padding-left:3em}
+.transfer{margin:8px 0;padding:6px;background:#10191c}
+.transfer summary{color:#98e9ca;cursor:pointer}
+.transfer canvas{display:block;width:min(100%,512px);height:auto;margin:6px auto;image-rendering:pixelated}

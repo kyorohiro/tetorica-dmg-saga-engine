@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {dialogue,dialogueBlocks} from '../docs/viewer/dialogue.mjs';
-import {inventory,transfers} from '../docs/viewer/maps.mjs';
+import {commands,drawTiles} from "../docs/viewer/terrain.mjs";
+import {inventory,transfers,evaluate,exits} from '../docs/viewer/maps.mjs';
 import {scriptEntry} from '../docs/viewer/movement.mjs';
 
 const start={bank:1,pc:0x4100};
@@ -334,6 +335,7 @@ test('Transfer previews snapshot progress and bit flags without changing the vie
     {id:1,after:0},{events:[{saved:true},{type:14,arg:10,destination:0x6fa8}]}],values,bits);
   assert.deepEqual([a.address,a.x,a.y,a.direction],[0x4800,1,2,3]);
   assert.deepEqual([a,b].map(m=>m.occupants.map(r=>r.number)),[[2],[1]]);
+  assert.deepEqual([a.bits[3],b.bits[3]],[0,1]);
   assert.deepEqual([a.values[1],b.values[1],values[1],bits[3]],[0,2,0,0]);
   assert.deepEqual([c.address,c.x,c.y,c.direction,d.address],[0x4800,1,3,2,undefined]);
 });
@@ -355,4 +357,61 @@ test('Local conversation transfers include maps outside the normal inventory',{s
   }
   assert.deepEqual(counts,{5:5,6:4,14:11,saved:6});
   assert.equal(extra.size,7);
+});
+
+test('37 requires an adjacent confirmed battle return',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([9,1,0x37,0x14,6,4,0],start.pc);
+  assert.equal(dialogue(rom,start,[]).end,'battle');
+  assert.equal(dialogue(rom,{...start,pc:start.pc+2},[]).end,'battleStatus');
+  const {steps,end}=dialogue(rom,start,[],[0]);
+  assert.equal(end,'finished');
+  assert.equal(steps[1].checkBattle,true);
+  assert.equal(steps[2].after,4);
+  rom.set([9,1,0x12,6,0x37,0],start.pc);
+  assert.equal(dialogue(rom,start,[],[0]).end,'battleStatus');
+});
+
+test('Local state 06 progression and the D7 return path',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file), bits=new Uint8Array(256);
+  const maps=inventory(rom.subarray(7*16384,8*16384));
+  const map=a=>maps.find(m=>m.address===a);
+  const values=new Uint8Array(32);
+  function talk(a,event,answers=[]) {
+    const row=evaluate(map(a).rows,values,bits).find(r=>r.event===event);
+    assert.ok(row.slot);
+    const entry=scriptEntry(rom,row.type,event);
+    const {steps,end}=dialogue(rom,entry,values,answers);
+    assert.equal(end,'finished');
+    return steps;
+  }
+  values[6]=2;
+  const moves=transfers(rom,talk(0x541f,0x86),values,bits);
+  const entry=moves.find(m=>m.event.arg===0x73);
+  assert.deepEqual([entry.address,entry.values[6],entry.values[4]],[0x54f7,3,6]);
+  values.set(entry.values);
+  bits.set(entry.bits);
+  const links=a=>exits(map(a),drawTiles(commands(rom,a),values,rom));
+  assert.equal(map(0x54f7).entries[0].target,0x54a2);
+  assert.equal(links(0x54f7).length,0); // Table only, activation not yet established.
+  for (const [a,event,next,arg,target] of [
+    [0x54a2,0x94,4,0xe2,0x547f],[0x547f,0x93,5],
+    [0x547f,0x92,6,0xde,0x5463],[0x5463,0x91,7,0xda,0x5458],
+    [0x5444,0x90,8]
+  ]) {
+    const steps=talk(a,event,event===0x93 ? [] : [0]);
+    assert.equal(steps.some(s=>s.checkBattle),event!==0x93);
+    for (const s of steps) {
+      if (s.after!=null) values[s.id]=s.after;
+      if (s.bit!=null) bits[s.bit]=1;
+    }
+    assert.equal(values[6],next);
+    if (arg) assert.equal(links(a).find(l=>l.entry.arg===arg).entry.target,target);
+  }
+  for (let state=0;state<16;state++) {
+    values[6]=state;
+    const link=links(0x5458).find(l=>l.entry?.arg===0xd7);
+    assert.deepEqual([link.x,link.y,link.entry.target],[32,39,0x5444]);
+    assert.equal(links(0x5444).filter(l=>!l.entry).length,state<3 ? 3 : 0);
+  }
 });

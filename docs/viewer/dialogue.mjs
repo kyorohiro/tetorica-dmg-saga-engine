@@ -214,6 +214,14 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=1+step.skip;
       continue;
     }
+    if (op===0x37) {
+      // 00:0BFD checks C763. Only the immediately preceding normal return proves zero.
+      const prev=steps.at(-2);
+      if (!prev?.returned || prev.bank!==bank || prev.pc+2!==pc) return {steps,end:'battleStatus'};
+      step.checkBattle=true;
+      pc++;
+      continue;
+    }
     if (op===0x09) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
       const id=rom[offset+1];

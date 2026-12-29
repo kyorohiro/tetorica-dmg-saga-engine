@@ -106,7 +106,7 @@ export function transfers(rom, steps, values, bits, {player,saved}={}) {
       const [lo,hi,x,y]=record, address=lo+256*hi;
       const map=mapAt(bank,address);
       player={address,x:x&63,y:y&63,direction:x>>6};
-      result.push({event,...player,saved,values:state.slice(),
+      result.push({event,...player,saved,values:state.slice(),bits:flags.slice(),
         occupants:evaluate(map.rows,state,flags).filter(r=>r.slot)});
     }
   }

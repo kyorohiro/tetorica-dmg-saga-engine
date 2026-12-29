@@ -320,6 +320,20 @@ function transferView(move) {
     }
     panel.append(info);
   }
+  const destination=maps.find(m=>m.address===address);
+  if (destination) {
+    const go=document.createElement('button');
+    go.textContent='移動時の状態・Bit を引き継いで開く';
+    go.onclick=()=>{
+      values.set(move.values);
+      bits.set(move.bits);
+      setReturn(move.saved);
+      $('#filter').value='';
+      selectMap(destination);
+      $('nav .active').scrollIntoView({block:'nearest'});
+    };
+    panel.append(go);
+  }
   panel.ontoggle=()=>{
     if (!panel.open || panel.querySelector('canvas')) return;
     const target=commands(rom,address);
@@ -401,6 +415,7 @@ function previewTalk(first,answers=[]) {
       if (s.threshold!=null) action+=' · '+s.field+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
         ' が '+s.threshold+(s.op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす'+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
       if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
+      if (s.checkBattle) action+=' · 直前の戦闘から復帰（仮定 C763 = 0）→ 続行';
       if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
         (s.record==null ? ' · 状態と乱数で選択' : ' · 表 0D:'+hex(s.record)+' · 参照 0D:'+hex(s.variant))+
         (s.returned ? ' · C763 = 0 と仮定して復帰' : '');
@@ -428,11 +443,11 @@ function previewTalk(first,answers=[]) {
       list.append(item);
     }
     const last=steps.at(-1);
-    const reasons={search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+    const reasons={battleStatus:'戦闘状態 C763 未確定',search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:dialogueLimit+'ステップの上限',fieldLimit:'フィールド処理の上限',restart:'起動処理への移行'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
-    out.append('静的予測 · '+status+'。状態の変更はこの表示内のみ。');
+    out.append('静的予測 · '+status+'。状態の変更は反映操作までこの表示内のみ。');
     if (end==='counter') {
       const form=document.createElement('form');
       const label=document.createElement('label');
@@ -478,7 +493,20 @@ function previewTalk(first,answers=[]) {
     }
     const {x,y}=initialMoves[side];
     const player={address:current.address,x,y,direction:side^1};
-    out.append(...transfers(rom,steps,values,bits,{player,saved:assumedReturn}).map(transferView),trace);
+    const moves=transfers(rom,steps,values,bits,{player,saved:assumedReturn});
+    if (end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null)) {
+      const apply=document.createElement('button');
+      apply.textContent='終了時の状態・Bit を仮入力に反映';
+      apply.onclick=()=>{
+        for (const step of steps) {
+          if (step.after!=null) values[step.id]=step.after;
+          if (step.bit!=null) bits[step.bit]=1;
+        }
+        selectMap(current);
+      };
+      out.append(apply);
+    }
+    out.append(...moves.map(transferView),trace);
   }
   out.hidden = false;
 }

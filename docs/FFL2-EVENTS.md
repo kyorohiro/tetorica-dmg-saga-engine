@@ -62,6 +62,29 @@ Bananattack の逆アセンブル資料を静的に調べると、**CPU がス�
 
 [置換定義の375行目](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_world.py#L375)に現れる 06 FF は 15 の変数番号と範囲。19 の引数ではない。[前回の11件](FFL2-OPCODES.md)にもこの例外の使用例はなかった。原作のどのタイルやイベントが利用するかは未確認。実行時に照合する際は入口の種類、番号、参照した移動先、移動前後の位置を別々に記録する。
 
+## NPCの配置からAボタンでのイベント選択まで
+
+**話しかける前に、進行状態で配置候補を絞る処理がある。** 同じ場所で台詞が変わっても、会話スクリプトの中で条件分岐したとは限らない。
+
+### 配置候補を選ぶ段階
+
+Taeveril の[地図の読み込み](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_maps.py#L55-L75)では、NPCがある場合に画像番号を最大6件、その後に配置候補を1件6バイトずつ読む。Bananattack の[配置処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L9242-L9294)でも、先頭が FF なら終了し、条件に合わない項目は[残り4バイトを飛ばす](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L9375-L9389)。
+
+| 先頭の値（16進） | 配置時に調べるもの |
+|---|---|
+| 80 | 2バイト目が指定する[個別のビット](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1017-L1050)。セット済みなら候補を飛ばす。 |
+| FF・80 以外 | 先頭の下位5ビットで選ぶ[4ビット変数](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1053-L1093)。2バイト目の上位4ビットを下限、下位4ビットを上限として両端を含める。 |
+
+例えば境界を仮に 4〜4 とすると、変数値4だけが通り、5になると候補から外れる。これは比較条件の説明用で、Mask の配置データを確認した例ではない。[命令15](FFL2-OPCODES.md)にも範囲判定があるが、ここではマップの読み込み処理が直接判定している。
+
+### 配置された相手を選ぶ段階
+
+1. [配置時の転記](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L9308-L9349)では、座標のほかに、候補の5バイト目と6バイト目の下位4ビットが実行時の各枠の +9、+10 に入る。
+2. [Aボタンの処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8663-L8718)には正面のマスを調べ、[座標が合う枠を探す](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8884-L8939)経路がある。座標が合っても追加のビット判定で戻る場合がある。通過すると +9、+10 を読む。
+3. [通常の引き渡し](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L8719-L8755)ではこの組を C442、C443 に保存する。[マップ側の分岐](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10313-L10355)で C43D がゼロかつ種類が 00〜03 なら、[呼び出し元](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L10518-L10531)から [RST](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/rst.asm#L73-L74) を経て [スクリプト入口](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1457-L1492)に到達する。種類によっては途中で別処理に入る。
+
+したがって、配置候補の末尾を一律に台詞のアドレスとは扱えない。初回と再訪で比較する際は、配置に採用された候補、Aボタンで選ばれた種類と番号、実際の読み取り開始位置を別々に記録する。Mask の離脱がこの操作から始まるかも未確認。
+
 ## 事例　Mask の離脱
 
 Taeveril の[変数メモの変数2](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt#L48-L59)では、仲間の進行状態を複数の値で表している。以下の数字は同資料の表記。メモリ番地や命令番号を意味しない。

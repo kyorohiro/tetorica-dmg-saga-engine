@@ -11,7 +11,7 @@
 | 項目 | 魔界塔士Sa・Ga | Sa・Ga2 秘宝伝説 | まだ判断できないこと |
 |---|---|---|---|
 | マップ | 構造。FFLの[部屋別資料](https://towerreversed.neocities.org/fflsaga/maps)があり、[FFLRandomizer](https://github.com/eclipseyy/FFLRandomizer/blob/036e6736cc8a4d1b2702f4b8a573215376ed831f/randomize_ffl.py#L2579-L2586)ではマップを構成する部分のサイズを扱う。 | 構造。[MapManager](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_maps.py)は地図、タイルセット、イベントに関係するタイル、出入口、NPCを区別する。 | 地形データの圧縮方式と互換性。生成ツールの区分だけでは決まらない。 |
-| イベント | [Fledermaus](https://towerreversed.neocities.org/projects)は日英版対応を明示。紹介文だけではイベント命令の仕様は分からない。 | 構造。[スクリプト管理](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_scripts.py)と[変数の調査メモ](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt)がある。 | 実行器の有無・数、命令の幅、分岐、呼び出し。下記参照。 |
+| イベント | [Fledermaus](https://towerreversed.neocities.org/projects)は日英版対応を明示。紹介文だけではイベント命令の仕様は分からない。 | 構造。[スクリプト管理](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_scripts.py)と[変数の調査メモ](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt)がある。 | 実行器の数、命令ごとの長さ、分岐、呼び出し。下記参照。 |
 | 戦闘 | 挙動。[GB版戦闘記事](https://gcgx.games/saga-gb/battle)は先制・不意打ち、攻撃種別によるダメージ処理を扱う。[Legendary Fight](https://towerreversed.neocities.org/projects)は作者独自の変更も含む。 | 構造。[tehtmiのv0.3告知](https://gamefaqs.gamespot.com/boards/585710-final-fantasy-legend-ii/78947151)は戦闘スクリプトの逆アセンブルとアセンブラに言及。[武器資料](https://gcgx.games/saga2/weapon)には攻撃に関わる能力値の分類がある。 | 行動順の決定、乱数の消費順、ダメージ計算のどこまでがスクリプトか。 |
 | 成長 | 挙動。[GB版の種族別解説](https://gcgx.games/saga-gb/chara)では人間はアイテム、エスパーは戦闘後に能力が成長する。 | 挙動。[人間も戦闘で成長](https://rrpg.jp/saga_2/basic.html)し、[成長判定](https://gcgx.games/saga2/lvup)には使った武器・能力や状態異常が関わる。メカは装備で能力が変わる。 | 両作の内部判定の共通性。成長結果だけで判定順までは確定できない。 |
 | 肉による変身 | 挙動。[初代の解説](https://gcgx.games/saga-gb/meat)は種族の決定とレベルに応じた変身先の決定を分けている。 | 挙動。[2の解説](https://gcgx.games/saga2/meat)でも種族とレベルが関わる。同じ姿のままでもHP・使用回数が回復する例がある。 | 食い合わせ表の内部形式、同じ姿になる場合の版差。変身名と回復結果を別々に記録したい。 |
@@ -21,7 +21,7 @@
 
 ## Sa・Ga2のイベントは独自VMか
 
-**スクリプトの存在を支持する資料はある。フィールド用の仮想マシン（VM）がどのように動くかは未確認。** 用途ごとに根拠の強さが違う。
+**英語版の[命令と文字を読み分ける処理](FFL2-EVENTS.md)を静的に確認。フィールド全体への適用範囲は未確認。** 用途ごとに根拠の強さが違う。
 
 | 用途 | 公開資料で確認できたこと | 判断の限界 |
 |---|---|---|

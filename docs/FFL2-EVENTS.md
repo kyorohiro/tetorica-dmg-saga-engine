@@ -4,6 +4,23 @@
 
 2026-12-30。英語版 Final Fantasy Legend II に関する公開資料の調査。ROMや編集ツールは実行していない。日本版との一致は未確認。
 
+## 英語版で確認できる命令と文字の読み分け
+
+Bananattack の逆アセンブル資料を静的に調べると、**CPU がスクリプト用の読み取り位置を持ち、そこから読んだ値で処理を選ぶ**経路がある。以下の名前は解析者によるラベル。原作の開発時の命名は不明。
+
+1. [HRAM の定義](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/ram/hram.asm#L37-L40)に読み取り位置の下位・上位バイトがある。[読み取り処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1232-L1242)はその位置から1バイト取得して位置を1進め、保存する。[RST の転送先](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/rst.asm#L91-L95)でもこの処理を確認できる。
+2. [通常の1ステップ処理](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1245-L1292)は先頭の値を次の3範囲に分ける。表は16進表記。
+
+| 先頭の値 | 静的に追える動作 |
+|---|---|
+| `00–4D` | 値の2倍を[分岐表](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3649-L3727)内の位置として、2バイトのアドレスからCPUの処理先を選ぶ。 |
+| `4E–9D` | 別バンクの表から2バイトを取り、それぞれを文字出力処理へ渡す。 |
+| `9E–FF` | 読んだ値を直接同じ文字出力処理へ渡す。 |
+
+分岐表にはテキストボックス内の位置変更やキャラクター作成と名付けられた処理が含まれる。78枠すべてが異なる有効命令とは限らない。[追加の読み取り例](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2144-L2148)もあり、先頭を1バイト読むことと命令全体の長さは別。将来の表示では、引数の長さが不明な箇所で次の命令位置を推測しない。
+
+ここで確認できたのは文字出力を含む解釈処理。フィールドの全イベントがこの入口を通るか、次の Mask の状態をどこで判定するか、戦闘と命令表を共有するかは未確認。
+
 ## 事例　Mask の離脱
 
 Taeveril の[変数メモの変数2](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt#L48-L59)では、仲間の進行状態を複数の値で表している。以下の数字は同資料の表記。メモリ番地や命令番号を意味しない。

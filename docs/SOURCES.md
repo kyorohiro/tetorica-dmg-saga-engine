@@ -54,3 +54,5 @@
 | Tetorica | [初代の記録](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/SPEC.md#L382-L389)・[2の記録](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/SPEC.md#L290-L310) | Square GB Sound Driver Synthの既存観測。リンク先の対象GBSに限定。 |
 
 2026-12-30 追記。[Mask 離脱の事例](FFL2-EVENTS.md)では上記 Taeveril の固定版と tehtmi の告知を再確認した。参照行は事例内に記載。
+
+2026-12-30 追記。Bananattack [英語版の処理本体](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L1232-L1292)・[RST](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/rst.asm#L91-L95)・[HRAM](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/ram/hram.asm#L37-L40) を照合。[命令と文字の調査記録](FFL2-EVENTS.md)に結果を記載。対象版と利用条件は上記 fflsaga2 の項を参照。コード・文字表の転載なし。

@@ -291,10 +291,15 @@ async function checkLocalRom(page,errors) {
   await transfer.getByText('移動時の状態',{exact:false}).click();
   assert.equal(await page.textContent('#map'),'07:54F7');
   assert.equal(await page.locator('#exit option').count(),5);
+  const surface=page.locator('.surface svg');
+  const size=await surface.boundingBox();
+  await surface.click({position:{x:size.width*45.5/64,y:size.height*10.5/64}});
+  assert.match(await page.textContent('#inspect'),/45, 10.*属性 .C0.*表 #0 → 05:4E.*正面から A.*E0 未満/);
   await page.selectOption('#exit','attr-45-10');
   assert.match(await page.textContent('#linkInfo'),/表 #0.*属性 .C0/);
   await page.click('#follow');
   assert.equal(await page.textContent('#map'),'07:54A2');
+  assert.equal(await page.getAttribute('#inspected','d'),'');
   assert.equal(await progress.inputValue(),'3');
   await page.click('tbody tr:first-child button');
   await page.selectOption('#player','0');

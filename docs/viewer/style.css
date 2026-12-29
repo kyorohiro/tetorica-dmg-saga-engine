@@ -83,3 +83,5 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 .transfer canvas{display:block;width:min(100%,512px);height:auto;margin:6px auto;image-rendering:pixelated}
 #links summary{cursor:pointer;color:#98e9ca;margin-bottom:6px}
 #exit{max-width:100%}
+#inspect{font-size:13px;line-height:1.55}
+.surface svg{cursor:crosshair}

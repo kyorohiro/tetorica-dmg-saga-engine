@@ -2,13 +2,13 @@ import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit, terrainBranch} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
-import {openRom, evaluate, exits, attributeExits, transfers, hex} from './maps.mjs';
+import {openRom, evaluate, exits, attributeExits, inspectCell, transfers, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(256);
 import {movementOptions, occupancy, interaction, scriptEntry} from './movement.mjs';
 import {commands, drawTiles, render as paintMap} from './terrain.mjs';
-let rom, maps, current, selected, terrain;
+let rom, maps, current, selected, terrain, inspected;
 const trace = traceView(values, terrainView);
 function terrainView() {
   const canvas = $('#terrain');
@@ -68,6 +68,7 @@ $('#reset').onclick = () => {
 
 function selectMap(m) {
   if (current !== m) { $('.viewport').scrollTo(0,0); $('#exit').selectedIndex=-1; }
+  if (current !== m) inspected=null;
   current = m;
   terrain = commands(rom,m.address);
   trace.load(terrain, rom);
@@ -123,6 +124,7 @@ function render() {
   const rows = evaluate(current.rows, values, bits);
   const ground = drawTiles(terrain,values,rom);
   renderLinks(ground);
+  renderInspection(ground,rows);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';
   const actors = $('#actors').getContext('2d');
@@ -249,6 +251,37 @@ $('#clearReturn').onclick=()=>{
   setReturn();
   $('#talkResult').hidden=true;
 };
+function renderInspection(ground,rows) {
+  const svg=$('.surface svg'), panel=$('#inspect');
+  svg.onclick=e=>{
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const x=Math.floor(p.x), y=Math.floor(p.y);
+    if (x<0 || y<0 || x>=64 || y>=64) return;
+    inspected=inspected?.x===x && inspected.y===y ? null : {x,y};
+    update();
+  };
+  function update() {
+    if (!inspected) {
+      $('#inspected').setAttribute('d','');
+      panel.textContent='マスをクリックして足元と正面のAボタン処理を比較';
+      return;
+    }
+    const {x,y}=inspected;
+    const {tile,attribute,numbered,foot,front,alternate}=inspectCell(current,ground,rom,terrain.set,rows,x,y);
+    const event=({index,entry})=>'表 #'+index+' → '+(entry ? hex(entry.type)+':'+hex(entry.arg) : '表外');
+    const action=front.kind==='npc' ? 'NPC 候補 '+front.number+' を優先'
+      : front.kind==='numbered' ? '連番マスのため終了'
+      : front.kind==='event' ? event(front) : '属性が $E0 未満のため終了';
+    $('#inspected').setAttribute('d','M'+x+' '+y+'h1v1h-1z');
+    panel.replaceChildren(...[
+      '展開後 ('+x+', '+y+') · 地形 $'+hex(tile)+' · 属性 $'+hex(attribute),
+      '足元の表参照　'+(foot ? (numbered?'連番 ':'属性 ')+event(foot) : 'なし'),
+      '正面から A（状態1F = 0）　'+action,
+      '足元で A（状態1F ≠ 0）　'+(alternate ? 'F0:05 を要求' : '終了')
+    ].map(text=>Object.assign(document.createElement('div'),{textContent:text})));
+  }
+  update();
+}
 function renderLinks(ground) {
   const panel=$('#links'), picker=$('#exit'), facing=$('#facing'), follow=$('#follow');
   const scanned=exits(current,ground).concat(attributeExits(current,ground,rom,terrain.set));

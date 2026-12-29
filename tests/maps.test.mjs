@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inventory, evaluate, openRom, transfers, exits, attributeExits} from '../docs/viewer/maps.mjs';
+import {inventory, evaluate, openRom, transfers, exits, attributeExits, inspectCell} from '../docs/viewer/maps.mjs';
 
 test('Reject wrong size and wrong revision before reading addresses', async () => {
   await assert.rejects(openRom(new Blob([])), /256 KiB/);
@@ -171,4 +171,28 @@ test('Local attribute table lookup and five transfer cells on 54F7',{skip:!exist
     assert.ok(all.every(l=>l.entry));
     assert.deepEqual([all.length,all.filter(l=>l.entry.target).length,all.filter(l=>l.entry.saved).length],[3223,9,110]);
   }
+});
+
+test('Standing and facing select different attribute ranges, with NPC and numbered precedence',()=>{
+  const rom=new Uint8Array(0x20000), map={tileCount:1,entries:[{type:5,arg:78}]};
+  rom.set([0xbf,0xc0,0xdf,0xe0,0xe0,0xff],0x1f000);
+  const read=(x,rows=[])=>inspectCell(map,[0,1,2,3,36,5],rom,0,rows,x,0);
+  assert.equal(read(0).alternate,true);
+  assert.equal(read(1).alternate,false);
+  assert.equal(read(1).foot.entry,map.entries[0]);
+  assert.equal(read(2).foot.index,31);
+  assert.equal(read(2).front.kind,'none');
+  assert.equal(read(3).front.kind,'numbered');
+  assert.equal(read(3).foot.index,0);
+  assert.equal(read(4).foot,null);
+  assert.equal(read(4).front.entry,map.entries[0]);
+  assert.equal(read(5).front.index,31);
+  assert.deepEqual(read(3,[{x:3,y:0,slot:1,number:2}]).front,{kind:'npc',number:2});
+});
+
+test('Japanese Rev 0 initial terrain attributes never reach the forward A threshold',{skip:!existsSync('w/roms/SaGa2.gb')},()=>{
+  const rom=readFileSync('w/roms/SaGa2.gb');
+  const attrs=rom.subarray(0x1f000,0x1f800);
+  assert.equal(attrs.length,64*32);
+  assert.equal(Math.max(...attrs),0xc6);
 });

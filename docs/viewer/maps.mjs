@@ -140,3 +140,21 @@ export function attributeExits(map,cells,rom,set) {
   }
   return links;
 }
+
+// Compare two positions: standing on this cell vs facing it (00:3057–3073).
+// The alternate A path (state 1F != 0) checks the player's own cell instead.
+export function inspectCell(map,cells,rom,set,rows,x,y) {
+  const tile=cells[y*64+x]&31;
+  const attribute=rom[0x1f000+set*32+tile];
+  const numbered=tile>=3 && tile<3+map.tileCount;
+  const occupant=rows.find(r=>r.slot && r.x===x && r.y===y);
+  const match=l=>l.x===x && l.y===y;
+  const foot=numbered ? exits(map,cells).find(match)
+    : (attribute&0xe0)===0xc0 ? {index:attribute&31,entry:map.entries[attribute&31]} : null;
+  // 314D rejects numbered cells. 315B requires E0–FF before 298A.
+  const front=occupant ? {kind:'npc',number:occupant.number}
+    : numbered ? {kind:'numbered'}
+    : attribute>=0xe0 ? {kind:'event',index:attribute&31,entry:map.entries[attribute&31]}
+    : {kind:'none'};
+  return {tile,attribute,numbered,foot,front,alternate:!numbered && attribute<0xc0};
+}

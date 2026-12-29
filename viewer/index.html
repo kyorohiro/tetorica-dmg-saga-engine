@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetorica · Sa・Ga2 NPC 配置</title>
+<link rel="stylesheet" href="style.css">
+<header><strong>Tetorica <span>DMG</span></strong> NPC 配置調査
+<button id="open">ROM を開く</button><input hidden id="rom" type="file" accept=".gb"></header>
+<p id="status" role="status">Sa・Ga2 日本版 Rev 0（256 KiB）を選択してください。ファイルはブラウザー内だけで処理します。</p>
+<main hidden>
+<aside>
+<h2>マップ参照先 <small id="total"></small></h2>
+<input id="filter" type="search" placeholder="番地・移動先（例 05:FA）" aria-label="マップ検索">
+<nav aria-label="マップ一覧"></nav>
+</aside>
+<section>
+<h1 id="map"></h1>
+<p id="refs"></p>
+<div class="tools"><b>仮の進行状態</b><div id="controls"></div><button id="reset">初期化</button></div>
+<div class="panels">
+<article><h2>配置座標 <small>左上 (0, 0) · 64 × 64</small></h2>
+<svg viewBox="-2 -2 68 68" role="group" aria-label="NPC 配置座標">
+<defs><pattern id="grid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8V0H8" fill="none" stroke="#374947" stroke-width=".25"/></pattern></defs>
+<rect width="64" height="64" fill="url(#grid)" stroke="#536361" stroke-width=".2"/>
+<g id="points"></g></svg>
+<p>● 採用　○ 条件外・枠上限　<span>● 選択中</span></p>
+<p id="detail"></p></article>
+<article><h2>配置候補 <small id="count"></small></h2>
+<div class="scroll"><table><thead><tr><th>候補</th><th>X, Y</th><th>配置条件</th><th>枠</th><th>種類:番号</th></tr></thead><tbody></tbody></table></div>
+<p>座標・値・枠は10進。番地・状態ID・種類・番号は16進。</p></article>
+</div>
+</section>
+</main>
+<script type="module" src="app.mjs"></script>
+</html>

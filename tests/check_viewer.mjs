@@ -1,0 +1,44 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    const file = url.pathname.slice(1);
+    if (url.host !== 'localhost' || !['index.html','style.css','maps.mjs','app.mjs'].includes(file))
+      return route.abort();
+    return route.fulfill({path:resolve('viewer',file)});
+  });
+  await page.goto('http://localhost/index.html');
+  await page.setInputFiles('#rom', 'w/roms/SaGa2.gb');
+  await page.waitForSelector('tbody tr');
+  assert.equal(await page.locator('nav button').count(),212);
+  assert.equal(await page.locator('circle').count(),18);
+  const slot = n => page.locator('tbody tr').nth(n-1).locator('td').nth(3).textContent();
+  assert.equal(await slot(18),'16');
+  await page.fill('#controls input','14');
+  assert.equal(await slot(18),'枠上限');
+  await page.click('#reset');
+  assert.equal(await slot(5),'条件外');
+  await page.fill('#filter','06:FE');
+  await page.click('nav button');
+  assert.equal(await page.locator('circle').count(),0);
+  await page.fill('#filter','05:FA');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(4) button');
+  assert.match(await page.textContent('#detail'),/候補 4/);
+  for (const width of [390,900,1280]) {
+    await page.setViewportSize({width,height:760});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Viewer OK');
+} finally {
+  await browser.close();
+}

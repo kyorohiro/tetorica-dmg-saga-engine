@@ -1,0 +1,54 @@
+export const baseline = '56b3659210b1dde9e2494281bca2c7fc6141cb1828fe4a1d26a30c8740b3a696';
+export const hex = n => n.toString(16).toUpperCase().padStart(2, '0');
+
+export async function openRom(file) {
+  if (file.size !== 262144) throw Error('256 KiB の .gb ファイルを指定してください。');
+  const data = await file.arrayBuffer();
+  if (!globalThis.crypto?.subtle) throw Error('localhost または HTTPS で開いてください。');
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  if (Array.from(new Uint8Array(digest), hex).join('').toLowerCase() !== baseline)
+    throw Error('調査対象の Sa・Ga2 日本版 Rev 0 と一致しません。');
+  return inventory(new Uint8Array(data, 7 * 0x4000, 0x4000));
+}
+
+export function inventory(bank) {
+  if (bank.length !== 0x4000) throw Error('Expected bank 07');
+  const read = p => {
+    if (p < 0x4000 || p >= 0x8000) throw RangeError('Outside bank 07');
+    return bank[p - 0x4000];
+  };
+  const maps = new Map();
+  for (let i = 0; i < 511; i++) {
+    const address = bank[i*4] + bank[i*4+1]*256;
+    if (!maps.has(address)) {
+      const flags = read(address + 3);
+      const rows = [];
+      if (flags & 128) {
+        let p = address + (flags & 64 ? 6 : 4);
+        p += 1 + read(p)*2;
+        for (let j = 0; j < 6; j++) if (read(p++) === 255) break;
+        for (; read(p) !== 255; p += 6) {
+          const selector = read(p), arg = read(p+1);
+          const condition = selector === 128 ? {bit: arg}
+            : {id: selector & 31, min: arg >> 4, max: arg & 15};
+          rows.push({number: rows.length+1, pc:p, condition,
+            x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
+        }
+      }
+      maps.set(address, {address, rows, refs:[], enabled:Boolean(flags & 128)});
+    }
+    maps.get(address).refs.push((i < 256 ? '05' : '06') + ':' + hex(i & 255));
+  }
+  return [...maps.values()].sort((a,b) => a.address-b.address);
+}
+
+export function evaluate(rows, values, bits) {
+  let used = 0;
+  return rows.map(row => {
+    const c = row.condition;
+    const pass = 'bit' in c ? !bits[c.bit] : values[c.id] >= c.min && values[c.id] <= c.max;
+    if (used === 16) return {...row, reason:'枠上限'};
+    if (!pass) return {...row, reason:'条件外'};
+    return {...row, slot:++used};
+  });
+}

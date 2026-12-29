@@ -60,6 +60,7 @@ function list() {
 }
 $('#filter').oninput = list;
 $('#reset').onclick = () => {
+  setReturn();
   values.fill(0);
   bits.fill(0);
   selectMap(current);
@@ -232,6 +233,16 @@ function describeFieldEvent(e) {
   if (e.writes) text+=' · '+describeWrites(e.writes);
   return text;
 }
+let assumedReturn;
+function setReturn(record) {
+  assumedReturn=record;
+  $('#savedPosition').textContent=record ? '仮の保存位置 C316〜C319 · '+record.map(hex).join(' ') : '';
+  $('#clearReturn').hidden=!record;
+}
+$('#clearReturn').onclick=()=>{
+  setReturn();
+  $('#talkResult').hidden=true;
+};
 function transferView(move) {
   const {event,address,x,y,direction,occupants}=move;
   const label=hex(event.type)+':'+hex(event.arg)+' → ';
@@ -245,8 +256,19 @@ function transferView(move) {
   const title=document.createElement('summary');
   title.textContent=label+'07:'+hex(address)+' · ('+x+', '+y+') '+directions[direction]+'向き · NPC '+occupants.length+'件';
   panel.append(title);
+  if (move.saved) {
+    const info=document.createElement('div');
+    info.textContent=(event.saved ? '読出し（仮定）' : '保存予測')+' C316〜C319 · '+move.saved.map(hex).join(' ')+' ';
+    if (!event.saved) {
+      const pin=document.createElement('button');
+      pin.textContent='別の会話の 06 FF に使う';
+      pin.onclick=()=>setReturn(move.saved);
+      info.append(pin);
+    }
+    panel.append(info);
+  }
   panel.ontoggle=()=>{
-    if (!panel.open || panel.childElementCount>1) return;
+    if (!panel.open || panel.querySelector('canvas')) return;
     const target=commands(rom,address);
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=1024;
@@ -401,7 +423,9 @@ function previewTalk(first,answers=[]) {
       back.onclick=()=>previewTalk(first,answers.slice(0,-1));
       out.append(back);
     }
-    out.append(...transfers(rom,steps,values,bits).map(transferView),trace);
+    const {x,y}=initialMoves[side];
+    const player={address:current.address,x,y,direction:side^1};
+    out.append(...transfers(rom,steps,values,bits,{player,saved:assumedReturn}).map(transferView),trace);
   }
   out.hidden = false;
 }
@@ -483,6 +507,7 @@ function load(data, demo=false, state=0) {
     : 'Sa・Ga2 日本版 Rev 0　·　静的解析　·　状態は仮入力です。ROM は変更しません。';
   $('main').hidden=false;
   $('#filter').value='';
+  setReturn();
   values.fill(0);
   bits.fill(0);
   values[0]=state;

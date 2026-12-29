@@ -63,24 +63,39 @@ export function evaluate(rows, values, bits) {
   });
 }
 
+// 1C2B–1C60, 1C9D. Assume a stationary player and an ordinary transfer.
+function savePosition(player, targetY) {
+  const {address,x,y,direction}=player;
+  return [address&255,address>>8,x|((direction^1)<<6),(y+1)|(targetY&128)];
+}
+
 // Replay only changes preceding each transfer. Later dialogue may change the same flags.
-export function transfers(rom, steps, values, bits) {
+export function transfers(rom, steps, values, bits, {player,saved}={}) {
   const state=values.slice(), flags=bits.slice(), result=[];
   const bank=rom.subarray(7*0x4000,8*0x4000);
   for (const step of steps) {
     if (step.after!=null) state[step.id]=step.after;
     if (step.bit!=null) flags[step.bit]=1;
     for (const event of step.events??[]) {
-      if (event.saved) result.push({event});
-      if (event.destination==null) continue;
-      const p=event.destination-0x4000;
-      if (p<0 || p+4>bank.length || (event.type===14 && event.arg>9)) {
+      if (event.type>=0xf1 && event.type<=0xf6) player=undefined;
+      let record;
+      if (event.saved) {
+        record=saved;
+      } else if (event.destination!=null) {
+        const p=event.destination-0x4000;
+        if (p>=0 && p+4<=bank.length && !(event.type===14 && event.arg>9))
+          record=bank.subarray(p,p+4);
+        saved=record && player ? savePosition(player,record[3]) : undefined;
+      } else continue;
+      if (!record) {
+        player=undefined;
         result.push({event});
         continue;
       }
-      const address=bank[p]+256*bank[p+1], x=bank[p+2], y=bank[p+3];
+      const [lo,hi,x,y]=record, address=lo+256*hi;
       const map=mapAt(bank,address);
-      result.push({event,address,x:x&63,y:y&63,direction:x>>6,values:state.slice(),
+      player={address,x:x&63,y:y&63,direction:x>>6};
+      result.push({event,...player,saved,values:state.slice(),
         occupants:evaluate(map.rows,state,flags).filter(r=>r.slot)});
     }
   }

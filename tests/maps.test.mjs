@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inventory, evaluate, openRom} from '../docs/viewer/maps.mjs';
+import {inventory, evaluate, openRom, transfers} from '../docs/viewer/maps.mjs';
 
 test('Reject wrong size and wrong revision before reading addresses', async () => {
   await assert.rejects(openRom(new Blob([])), /256 KiB/);
@@ -73,4 +73,20 @@ test('One-cell moves finish after signed offsets reach 16, independently of OAM 
     assert.deepEqual(walkState(row,dir,17,16),{x:10+vx,y:20+vy,dx:0,dy:0,frame:1});
     assert.equal(walkState(row,dir,3,32).frame,0);
   }
+});
+
+test('Ordinary transfers replace C316, 06 FF reads it without overwriting it',()=>{
+  const rom=new Uint8Array(8*0x4000);
+  rom.set([0x10,0x48,0x83,0x85,0x20,0x48,0,0],7*0x4000);
+  const go={type:5,destination:0x4000}, back={type:6,arg:255,saved:true};
+  const run=(events,direction)=>transfers(rom,[{events}],[],[],{player:{address:0x4800,x:7,y:63,direction}});
+  for (let i=0;i<4;i++) {
+    const [a,b,c]=run([go,back,back],i);
+    assert.deepEqual(a.saved,[0,0x48,7|((i^1)<<6),0xc0]);
+    for (const r of [b,c]) assert.deepEqual([r.address,r.x,r.y,r.direction],[0x4800,7,0,i^1]);
+  }
+  const [,second,last]=run([go,{type:6,destination:0x4004},back],0);
+  assert.deepEqual(second.saved,[0x10,0x48,0xc3,6]);
+  assert.equal(last.address,0x4810);
+  assert.equal(run([{type:0xf1},go,back],0).at(-1).address,undefined);
 });

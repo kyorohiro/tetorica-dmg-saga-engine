@@ -335,7 +335,7 @@ test('Transfer previews snapshot progress and bit flags without changing the vie
   assert.deepEqual([a.address,a.x,a.y,a.direction],[0x4800,1,2,3]);
   assert.deepEqual([a,b].map(m=>m.occupants.map(r=>r.number)),[[2],[1]]);
   assert.deepEqual([a.values[1],b.values[1],values[1],bits[3]],[0,2,0,0]);
-  assert.deepEqual([c.address,d.address],[undefined,undefined]);
+  assert.deepEqual([c.address,c.x,c.y,c.direction,d.address],[0x4800,1,3,2,undefined]);
 });
 
 test('Local conversation transfers include maps outside the normal inventory',{skip:!existsSync(file)},()=>{

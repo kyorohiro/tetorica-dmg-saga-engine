@@ -12,23 +12,24 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 };
-async function machine(){
+async function machine(bankNumber=1){
   const {createCpu}=await import(cpu);
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
   const call=createCpu(a=>{
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
+    if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
     if(a<0x4000) return rom[a];
     if(a>=0x8000) return ram[a];
     const bank=ram[0x2100];
-    assert.ok(bank===1 || bank===12);
+    assert.ok(bank===bankNumber || bank===12);
     return rom[(bank-1)*0x4000+a];
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
   },0xfffe,0,0);
-  ram[0xff88]=ram[0x2100]=1;
+  ram[0xff88]=ram[0x2100]=bankNumber;
   return {rom,ram,call};
 }
 
@@ -112,5 +113,45 @@ test('Local SM83: menu selection sets halving flags and drops exhausted equipmen
     const left=exempt?worn:worn>>1;
     assert.deepEqual(exchange(3,empty,[id,initial]),[1,id,worn,...empty],id.toString(16));
     assert.deepEqual(swap(),[2,...empty,...(left?[id,left]:empty)],id.toString(16));
+  }
+});
+
+test('Local SM83: battle writeback of depleted slots by member type and item ID',local,async()=>{
+  const {ram,call}=await machine(13);
+  for(const order of [0xe4,0x1b]){
+    ram[0xc2a0]=order;
+    for(const [initial,remaining] of [[1,0],[1,1],[0,0],[254,254]]){
+      for(let base=0;base<256;base+=8){
+        const item=(member,slot)=>(base+member*37+slot)&255;
+        for(let member=0;member<5;member++){
+          const record=0xc200+32*member;
+          ram[record+5]=member%4;
+          ram[record+7]=100;
+          for(let slot=0;slot<8;slot++)
+            ram.set([item(member,slot),initial],record+15+slot*2);
+        }
+        call(0x405b);
+        for(let pos=0;pos<5;pos++){
+          const battle=0xd000+256*pos;
+          const member=pos===4?4:(order>>(2*pos))&3;
+          assert.equal(ram[battle+11],member%4);
+          for(let slot=0;slot<8;slot++){
+            const offset=battle+18+slot*3;
+            assert.deepEqual([...ram.slice(offset,offset+3)],[item(member,slot),0,initial]);
+            // Supply the action result. No battle script or turn is run here.
+            ram[offset+2]=remaining;
+          }
+        }
+        call(0x437e);
+        for(let member=0;member<5;member++){
+          for(let slot=0;slot<8;slot++){
+            const id=item(member,slot), offset=0xc20f+member*32+slot*2;
+            const lost=remaining===0 && member%4<2 && id<128;
+            const expected=lost?[255,255]:[id,remaining];
+            assert.deepEqual([...ram.slice(offset,offset+2)],expected);
+          }
+        }
+      }
+    }
   }
 });

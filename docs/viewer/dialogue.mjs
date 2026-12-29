@@ -2,6 +2,58 @@ import {scriptEntry} from './movement.mjs';
 import {hex} from './maps.mjs';
 import {textRun} from './text.mjs';
 
+export const dialogueLimit=512;
+
+// 388C reads a stream starting at the type byte, independent of text decoding.
+// Keep the event cursor local until the whole stream has a known return point.
+function fieldEvents(rom, step, counters) {
+  const events=step.events=[];
+  let pc=step.pc+1;
+  const base=(step.bank-1)*0x4000;
+  const fits=n=>pc+n<=0x8000 && base+pc+n<=rom.length;
+  for (;;) {
+    if (events.length>=128) return 'fieldLimit';
+    if (!fits(1)) return 'boundary';
+    const type=rom[base+pc];
+    if (type===0xff) {
+      step.terminator=pc++;
+      break;
+    }
+    const size=type===0xf5 || type===0xf6 ? 3 : 2;
+    if (!fits(size)) return 'boundary';
+    const arg=rom[base+pc+1], event={pc,type,arg};
+    events.push(event);
+    if (size===3) event.extra=rom[base+pc+2];
+    pc+=size;
+    if (type===5 || type===6 || type===0x0e) {
+      if (type===6 && arg===255) event.saved=true;
+      else event.destination=(type===5 ? 0x4000 : type===6 ? 0x4400 : 0x6f80)+4*arg;
+    } else if (type===7) {
+      event.writes=arg<0x40 ? [[0xffb0,arg],[0xc31a,arg]] :
+        arg<0x80 ? [[0xffb1,arg-0x40]] : [[0xffb2,arg-0x80]];
+    } else if (type===0x0a) {
+      // 3F4E. Only the 14 two-byte slots cleared at 3FBF are modeled.
+      if (arg>=14) return 'exception';
+      event.slot=0xc2da+2*arg;
+      if (counters.has('C2D9')) counters.set('C2D9',(counters.get('C2D9')+1)&255);
+    } else if (type===0xf7) {
+      event.writes=[[0xc43b,arg&0x30]];
+    } else if (type===0xf0) {
+      if (arg===0x17 || arg===0x18) {
+        const value=arg===0x17 ? 0 : 0x4e;
+        event.writes=[[0xc2d9,value]];
+        counters.set('C2D9',value);
+      }
+      if (arg<4) continue;
+    } else if (type>=0xf1 && type<=0xf6) {
+      continue;
+    } else return 'exception';
+    break;
+  }
+  step.fieldReturn=pc;
+  return null;
+}
+
 // One display block per 0B input wait or 0D window close. No persistent writes.
 const controls=new Map([[5,'advance'],[6,'newline'],[11,'wait'],[13,'close'],[49,'noop']]);
 export function dialogue(rom, entry, values, answers=[]) {
@@ -19,7 +71,7 @@ export function dialogue(rom, entry, values, answers=[]) {
     pc=next.pc;
     return true;
   }
-  for (let i=0;i<128;i++) {
+  for (let i=0;i<dialogueLimit;i++) {
     const offset=(bank-1)*0x4000+pc;
     if (pc<0x4000 || pc>=0x8000 || offset>=rom.length) return {steps,end:'boundary'};
     const op=rom[offset], step={bank,pc,op};
@@ -85,6 +137,13 @@ export function dialogue(rom, entry, values, answers=[]) {
     if (op===0x10) {
       // 0CD3 calls 1909 (333C) and then 068F. Neither consumes a script byte.
       step.control='refresh';
+      pc++;
+      continue;
+    }
+    // 0C28 jumps to 0200 after the input wait, even inside a nested call.
+    if (op===0x4d) return {steps,end:'restart'};
+    if (op===0x3e) {
+      step.control='partyUpdate';
       pc++;
       continue;
     }
@@ -192,10 +251,10 @@ export function dialogue(rom, entry, values, answers=[]) {
     pc+=size;
     if (op===0x19) {
       Object.assign(step,{type:a,event:b});
-      if (a===7) {
-        // 388C starts at the type byte. 3E10 handles one pair, then 14C0 restores PC.
-        step.writes=b<0x40 ? [[0xffb0,b],[0xc31a,b]] :
-          b<0x80 ? [[0xffb1,b-0x40]] : [[0xffb2,b-0x80]];
+      if (a>4) {
+        const stop=fieldEvents(rom,step,counters);
+        if (stop) return {steps,end:stop};
+        pc=step.fieldReturn;
         continue;
       }
       const next=scriptEntry(rom,a,b);

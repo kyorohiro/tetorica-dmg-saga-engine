@@ -59,7 +59,7 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       }
       if (steps.some(s=>s.bit!=null)) withBit++;
       if (steps.some(s=>s.op===0x20)) withPrefix++;
-      if (steps.some(s=>s.type===7 && s.writes)) with07++;
+      if (steps.some(s=>s.events?.some(e=>e.type===7 && e.writes))) with07++;
       if (steps.some(s=>s.run?.unknown)) withUnknown++;
       if (steps.some(s=>s.run)) {
         withText++;
@@ -73,11 +73,11 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       }
     }
   }
-  assert.deepEqual(branches,[{finished:17,exception:4},{finished:6,exception:15}]);
-  assert.deepEqual([withBit,withPrefix],[107,69]);
+  assert.deepEqual(branches,[{finished:21},{finished:21}]);
+  assert.deepEqual([withBit,withPrefix],[117,85]);
   assert.deepEqual([total,checks.size],[48,17]);
-  assert.deepEqual(counts,{search:5,battle:54,choice:35,counter:24,finished:268,exception:44});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[31,110,284,134,193]);
+  assert.deepEqual(counts,{search:5,battle:62,choice:35,counter:24,finished:303,restart:1});
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[46,121,294,142,219]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -89,7 +89,7 @@ test('Field event 07 writes its argument by range and resumes after the pair',()
     rom.set([0x19,7,arg,0x80,0x06],start.pc);
     const {steps,end}=dialogue(rom,start,new Uint8Array(32));
     assert.equal(end,'finished');
-    assert.deepEqual(steps[0].writes,writes);
+    assert.deepEqual(steps[0].events[0].writes,writes);
     assert.equal(steps[1].pc,start.pc+3);
     assert.equal(steps[1].run.text,'0');
   }
@@ -262,4 +262,64 @@ test('11 wraps zero and 38, 46 and 4A have no inline arguments',()=>{
   assert.equal(steps[2].nameAddress,0x664c);
   assert.equal(steps[3].order,0xe4);
   assert.deepEqual(steps[4].writes,[[0xc765,3],[0xc31b,6]]);
+});
+
+test('Field stream has two- and three-byte events, then consumes exactly one FF',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x19,0xf0,3,0xf1,0xff,0xf2,0,0xf5,1,255,0xf6,2,3,255,0x80,0],start.pc);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'finished');
+  const first=steps[0];
+  assert.deepEqual(first.events.map(e=>e.pc-start.pc),[1,3,5,7,10]);
+  assert.deepEqual(first.events.slice(-2).map(e=>e.extra),[255,3]);
+  assert.equal(first.terminator,start.pc+13);
+  assert.equal(first.fieldReturn,start.pc+14);
+  assert.equal(steps[1].pc,first.fieldReturn);
+  assert.deepEqual(dialogueBlocks(steps),['0']);
+});
+
+test('F0 04, F7 and map transfers end the stream without consuming dialogue bytes',()=>{
+  const rom=new Uint8Array(0x8000);
+  for (const [type,arg,expected] of [
+    [5,1,{destination:0x4004}],[6,1,{destination:0x4404}],[6,255,{saved:true}],
+    [14,2,{destination:0x6f88}],[0xf0,4,{}],[0xf7,0xab,{writes:[[0xc43b,0x20]]}]
+  ]) {
+    rom.set([0x19,0xf1,0,type,arg,0x80,0],start.pc);
+    const {steps,end}=dialogue(rom,start,[]);
+    assert.equal(end,'finished');
+    assert.deepEqual(steps[0].events[1],{pc:start.pc+3,type,arg,...expected});
+    assert.equal(steps[1].pc,start.pc+5);
+  }
+});
+
+test('0A increments a known C2D9 with wrap and keeps unknown values symbolic',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x19,10,3,0x1a,0,0,0,0,0,0],start.pc);
+  assert.equal(dialogue(rom,start,[]).end,'counter');
+  rom.set([0x19,0xf0,0x17,0x19,10,3,0x1a,0,0,0,0,0,0],start.pc);
+  const {steps}=dialogue(rom,start,[]);
+  assert.equal(steps[1].events[0].slot,0xc2e0);
+  assert.equal(steps[2].counter,1);
+  assert.equal(steps[2].skip,4);
+  rom.set([0x1a,0,0,0,0,0,0x19,10,13,0x1a,0,0],start.pc);
+  assert.equal(dialogue(rom,start,[],[255]).steps[2].counter,0);
+});
+
+test('Field streams stop at boundaries, unknown events and limits, 4D does not resume',()=>{
+  const rom=new Uint8Array(0xc000);
+  for (const bytes of [[0x19,0xf6,1],[0x19,0xf1,2],[0x19,0xf1,2,0xf5,0]]) {
+    const pc=0x8000-bytes.length;
+    rom.set(bytes,pc);
+    assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
+  }
+  for (const bytes of [[0x19,10,14],[0x19,0xf1,0,0x30,0]]) {
+    rom.set(bytes,start.pc);
+    assert.equal(dialogue(rom,start,[]).end,'exception');
+  }
+  rom.fill(0xf1,start.pc+1);
+  assert.equal(dialogue(rom,start,[]).end,'fieldLimit');
+  rom.set([0x3e,0x4d,0x80,0],start.pc);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'restart');
+  assert.deepEqual(steps.map(s=>s.op),[0x3e,0x4d]);
 });

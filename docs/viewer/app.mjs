@@ -1,6 +1,6 @@
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
-import {dialogue, dialogueBlocks} from './dialogue.mjs';
+import {dialogue, dialogueBlocks, dialogueLimit} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
 import {openRom, evaluate, hex} from './maps.mjs';
 
@@ -220,6 +220,18 @@ function selectWalker(row, facing = row?.direction) {
   }));
   drawWalk();
 }
+function describeWrites(writes) {
+  return writes.map(([addr,n])=>hex(addr)+' ← $'+hex(n)).join('、');
+}
+function describeFieldEvent(e) {
+  let text=hex(e.pc)+' · '+hex(e.type)+' '+hex(e.arg);
+  if (e.extra!=null) text+=' '+hex(e.extra);
+  if (e.destination!=null) text+=' · 移動先表 07:'+hex(e.destination);
+  if (e.saved) text+=' · 保存位置 C316';
+  if (e.slot!=null) text+=' · '+hex(e.slot)+' と C2D9 を各+1 · '+hex(e.slot+1)+' ← 0C:'+hex(0x7f80+e.arg);
+  if (e.writes) text+=' · '+describeWrites(e.writes);
+  return text;
+}
 function previewTalk(first,answers=[]) {
   const side = $('#player').selectedIndex-1;
   const result = interaction(rom, first, initialMoves[side], side, values[31]);
@@ -255,7 +267,7 @@ function previewTalk(first,answers=[]) {
       const item=document.createElement('li');
       const label=hex(s.bank)+':'+hex(s.pc)+' · ';
       let action='命令 '+hex(s.op);
-      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行',refresh:'表示更新（1909 → 068F）'})[s.control];
+      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行',refresh:'表示更新（1909 → 068F）',partyUpdate:'パーティー更新（01:501E）'})[s.control];
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;
@@ -280,14 +292,25 @@ function previewTalk(first,answers=[]) {
         (s.run.unknown ? ' · 未確定 '+s.run.unknown+'字' : '');
       if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
         (s.op===0x15 ? '（'+s.min+'〜'+s.max+'）'+(s.pass?'範囲内 → 続行':'範囲外 → 4バイト飛ばす') : ' → '+s.after);
-      if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
-      if (s.writes) action+=' → '+s.writes.map(([addr,n])=>hex(addr)+' ← $'+hex(n)).join('、')+' → 続行';
+      if (s.events) action+=' · フィールド処理';
+      else if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
+      if (s.writes) action+=' → '+describeWrites(s.writes)+' → 続行';
+      if (s.op===0x4d) action+=' · 入力待ち後に 00:0200 へ';
       item.textContent=label+action;
+      if (s.events) {
+        for (const event of s.events) {
+          const line=document.createElement('div');
+          line.textContent=describeFieldEvent(event);
+          item.append(line);
+        }
+        if (s.terminator!=null) item.append(hex(s.terminator)+' · FF 終端 ');
+        if (s.fieldReturn!=null) item.append('復帰 → '+hex(s.bank)+':'+hex(s.fieldReturn));
+      }
       list.append(item);
     }
     const last=steps.at(-1);
     const reasons={search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
-      invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:'128ステップの上限'};
+      invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:dialogueLimit+'ステップの上限',fieldLimit:'フィールド処理の上限',restart:'起動処理への移行'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
     out.append('静的予測 · '+status+'。状態の変更はこの表示内のみ。');

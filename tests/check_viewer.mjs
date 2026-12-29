@@ -177,7 +177,7 @@ async function checkLocalRom(page,errors) {
       assert.ok(await page.isHidden('#talkResult ol'));
       await page.click('#talkResult summary');
       assert.ok(await page.isVisible('#talkResult ol'));
-      assert.match(await page.textContent('#talkResult ol'),value===0 ? /範囲内.*0A:51CB.*FFB0 ← .08.*0A:51CE.*文字出力.*5779.*復帰 → 0A:51DB.*入力待ち/ : /範囲外.*0A:5249.*0A:5250.*文字出力.*526E.*2行進む.*5281.*Bit 81.*0F:4BC0.*復帰 → 0A:5283.*0B:4A53.*終了/);
+      assert.match(await page.textContent('#talkResult ol'),value===0 ? /範囲内.*0A:51CB.*FFB0 ← .08.*0A:51CE.*文字出力.*5779.*復帰 → 0A:51DB.*入力待ち.*0A:5202.*0A 03.*C2E0.*復帰 → 0A:5205/ : /範囲外.*0A:5249.*0A:5250.*文字出力.*526E.*2行進む.*5281.*Bit 81.*0F:4BC0.*復帰 → 0A:5283.*0B:4A53.*終了/);
     }
   }
   for (const [map,paths] of [['4977',['4480','4484']],['48D5',['441E']]]) {

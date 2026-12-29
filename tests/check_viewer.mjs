@@ -314,6 +314,14 @@ async function checkLocalRom(page,errors) {
   await page.getByText('終了時の状態・Bit').click();
   assert.equal(await progress.inputValue(),'4');
   await page.click('#reset');
+  await page.fill('#filter','59E8');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(3) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  await page.getByRole('button',{name:'0 で続行',exact:true}).click();
+  assert.match(await page.textContent('#talkResult ol'),/1000 ケロ.*乗車枠 1.*C2A9.*07:44B4/);
+  assert.match(await page.textContent('#talkResult'),/07:5A5E/);
   await page.fill('#filter','4807');
   await page.click('nav button');
   await page.uncheck('#npc');

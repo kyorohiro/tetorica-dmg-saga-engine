@@ -235,6 +235,7 @@ function describeFieldEvent(e) {
   let text=hex(e.pc)+' · '+hex(e.type)+' '+hex(e.arg);
   if (e.extra!=null) text+=' '+hex(e.extra);
   if (e.destination!=null) text+=' · 移動先表 07:'+hex(e.destination);
+  if (e.vehicle) text+=' · 乗車枠 '+e.vehicle+'（降りた位置の保存先 '+hex(e.record)+'）';
   if (e.saved) text+=' · 保存位置 C316';
   if (e.slot!=null) text+=' · '+hex(e.slot)+' と C2D9 を各+1 · '+hex(e.slot+1)+' ← 0C:'+hex(0x7f80+e.arg);
   if (e.writes) text+=' · '+describeWrites(e.writes);
@@ -478,6 +479,7 @@ function previewTalk(first,answers=[]) {
         (s.run.unknown ? ' · 未確定 '+s.run.unknown+'字' : '');
       if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
         (s.op===0x15 ? '（'+s.min+'〜'+s.max+'）'+(s.pass?'範囲内 → 続行':'範囲外 → 4バイト飛ばす') : ' → '+s.after);
+      if (s.price!=null) action+=' · 所持金から '+s.price+' ケロを引く（下限0）';
       if (s.events) action+=' · フィールド処理';
       else if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
       if (s.writes) action+=' → '+describeWrites(s.writes)+' → 続行';

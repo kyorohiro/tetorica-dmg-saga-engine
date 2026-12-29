@@ -415,3 +415,33 @@ test('Local state 06 progression and the D7 return path',{skip:!existsSync(file)
     assert.equal(links(0x5444).filter(l=>!l.entry).length,state<3 ? 3 : 0);
   }
 });
+
+test('33 reads a little-endian price and stops at a truncated operand',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x33,0,1,0],start.pc);
+  assert.equal(dialogue(rom,start,[]).steps[0].price,256);
+  rom[0x7ffe]=0x33;
+  assert.equal(dialogue(rom,{bank:1,pc:0x7ffe},[]).end,'boundary');
+});
+
+test('Local dragon choices set distinct riding slots before the same race transfer',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file);
+  const lobby=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===0x59e8);
+  const state=new Uint8Array(32), bits=new Uint8Array(256);
+  for (let i=0;i<4;i++) {
+    const row=lobby.rows[2+3*i], entry=scriptEntry(rom,row.type,row.event);
+    assert.deepEqual([row.x,row.y],[5+i*8,10]);
+    const {steps,end}=dialogue(rom,entry,state,[0]);
+    assert.equal(end,'finished');
+    assert.equal(steps.find(s=>s.price!=null)?.price,[1000,800,600,undefined][i]);
+    const mount=steps.flatMap(s=>s.events??[]).find(e=>e.vehicle);
+    assert.deepEqual([mount.arg,mount.record,mount.writes.at(-1)[1]],[8+i,0xc2a9+4*i,8>>i]);
+    const moves=transfers(rom,steps,state,bits);
+    assert.equal(moves.length,1);
+    const [move]=moves;
+    assert.deepEqual([move.address,move.x,move.y,move.values[19],move.values[31]],[0x5a5e,3,55,i+1,i+1]);
+    const declined=dialogue(rom,entry,state,[1]);
+    assert.ok(!declined.steps.some(s=>s.price!=null || s.after!=null || s.events));
+    assert.equal(state[31],0);
+  }
+});

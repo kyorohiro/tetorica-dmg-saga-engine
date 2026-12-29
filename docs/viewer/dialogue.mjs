@@ -39,6 +39,12 @@ function fieldEvents(rom, step, counters) {
     } else if (type===0xf7) {
       event.writes=[[0xc43b,arg&0x30]];
     } else if (type===0xf0) {
+      if (arg>=8 && arg<=11) {
+        event.vehicle=arg-7;
+        event.record=0xc2a9+4*(arg-8);
+        const mask=8>>(arg-8);
+        event.writes=[[0xc430,1],[0xc43e,mask],[0xc43f,mask]];
+      }
       if (arg===0x17 || arg===0x18) {
         const value=arg===0x17 ? 0 : 0x4e;
         event.writes=[[0xc2d9,value]];
@@ -236,6 +242,14 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=2;
       continue;
     }
+    // 00:0F83 subtracts a zero-extended price, clamping at zero.
+    // The balance is not needed to determine the continuation.
+    if (op===0x33) {
+      if (pc+3>0x8000 || offset+3>rom.length) return {steps,end:'boundary'};
+      step.price=rom[offset+1]+256*rom[offset+2];
+      pc+=3;
+      continue;
+    }
     if (op===0x18 || op===0x4b) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
       const arg=rom[offset+1];
@@ -262,6 +276,11 @@ export function dialogue(rom, entry, values, answers=[]) {
       if (a>4) {
         const stop=fieldEvents(rom,step,counters);
         if (stop) return {steps,end:stop};
+        const mount=step.events.find(e=>e.vehicle);
+        if (mount) {
+          Object.assign(step,{id:31,value:state[31],after:mount.vehicle});
+          state[31]=mount.vehicle;
+        }
         pc=step.fieldReturn;
         continue;
       }

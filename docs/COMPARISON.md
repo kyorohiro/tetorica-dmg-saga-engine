@@ -25,8 +25,8 @@
 
 | 用途 | 公開資料で確認できたこと | 判断の限界 |
 |---|---|---|
-| フィールド | Taeverilの[ScriptManager](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_scripts.py#L5-L83)ではバンクとIDでスクリプトを編集する。[変数メモ](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt)に場面の再実行を防ぐ状態や、機械語側で設定しスクリプト側で参照する変数の記述がある。 | IDは編集上の識別子。実行時の命令位置や条件分岐の方式は不明。 |
-| メニュー | [tehtmiの告知](https://gamefaqs.gamespot.com/boards/585710-final-fantasy-legend-ii/78947151)でSaga2Edit v0.2にメニュースクリプト編集が加わったと確認。 | 画面配置用データと処理命令の境界は不明。 |
+| フィールド | Taeverilの[ScriptManager](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2R_manager_scripts.py#L5-L83)ではバンクとIDでスクリプトを編集する。[変数メモ](https://github.com/Taeveril/FFL2-Randomizer/blob/525289c219dbd6d55d357531447a72282b84c99a/FFL2_variables.txt)に場面の再実行を防ぐ状態や、機械語側で設定しスクリプト側で参照する変数の記述がある。 | IDは編集上の識別子。[読み取り位置と条件分岐の一部](FFL2-OPCODES.md)は静的に確認した。個々の場面での実行経路は未確認。 |
+| メニュー | [tehtmiの告知](https://gamefaqs.gamespot.com/boards/585710-final-fantasy-legend-ii/78947151)でSaga2Edit v0.2にメニュースクリプト編集が加わったと確認。 | [Start・Select の入口](FFL2-EVENTS.md)まで確認。内部で会話と同じ命令を使うかは不明。 |
 | 戦闘 | 同じ告知のv0.3では、CPUの機械語と戦闘スクリプトを別々に扱う。作者は先行解析者としてAlex Jacksonを挙げている。 | 戦闘全体がスクリプトで動くとは限らない。フィールドとの命令共有も不明。 |
 
 ### 次の確認で区別したいこと

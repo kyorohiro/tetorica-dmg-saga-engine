@@ -2,7 +2,7 @@ import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
 import {ferry} from './ferry.mjs';
 import {maxBytes,parseProject} from './project.mjs';
-import {start,input,firstDifference} from './field.mjs';
+import {start,input,firstDifference,actors,actorKey,facingActor} from './field.mjs';
 import {display,walkPose} from './draw.mjs';
 
 let world=ferry,s=start(world);
@@ -81,7 +81,13 @@ function paint(previous){
   tick(startTime);
 }
 function compare(npc){
-  const history=s.comparisons[npc.script];
+  if(!npc){
+    $('#actor').textContent='人物なし';
+    $('#branch').textContent='';
+    $('#paths').replaceChildren();
+    return;
+  }
+  const history=s.comparisons[actorKey(s.map,npc)];
   const diff=firstDifference(history);
   const row=diff?.before??history?.first.branches[0];
   $('#actor').textContent=npc.name;
@@ -100,7 +106,9 @@ function compare(npc){
 function render(previous=s){
   const map=world.maps[s.map], pass=s.items.includes('pass');
   paint(previous);
-  compare(map.npc);
+  const npc=facingActor(map,s)??s.lastActor??actors(map)[0];
+  compare(npc);
+  const speaker=s.event?.speaker??map.name;
   $('#map').textContent=map.name;
   $('#pos').textContent='X '+s.x+'  Y '+s.y;
   $('#pass').textContent=pass?'所持 × 1':'なし';
@@ -111,9 +119,9 @@ function render(previous=s){
     s.flags.report?'渡し場に帰還。初回と再訪の比較で通行証の確認を振り返れます。':
     s.flags.light?'灯台に明かりがともった。渡し守にもう一度話してみよう。':
     s.map==='river'?'橋を渡り、右端の矢印から灯台へ。':'灯台の右にいる灯台守に話しかけよう。';
-  $('#speech').textContent=s.dialogue?map.npc.name+(s.paused?' · Step で次へ':' · A で次へ'):
-    s.event?'イベントを実行中。Step で次へ。':s.hint||(world===ferry?goal:map.name+' · '+map.npc.name);
-  ctx.canvas.setAttribute('aria-label',s.dialogue?map.npc.name+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人');
+  $('#speech').textContent=s.dialogue?speaker+(s.paused?' · Step で次へ':' · A で次へ'):
+    s.event?'イベントを実行中。Step で次へ。':s.hint||(world===ferry?goal:map.name+' · NPC '+actors(map).length+' 人');
+  ctx.canvas.setAttribute('aria-label',s.dialogue?speaker+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人');
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;
@@ -169,6 +177,17 @@ function replaceWorld(next,name){
   $('#project').textContent=name+(world===ferry?' · 標準データ':' · 読み込み完了');
   render();
 }
+$('#shore').onclick=async()=>{
+  const id=++request;
+  try {
+    const response=await fetch(new URL('./shore.json',import.meta.url));
+    if(!response.ok) throw Error(response.statusText);
+    const text=await response.text();
+    if(id===request) replaceWorld(parseProject(text),'shore.json');
+  } catch(e){
+    if(id===request) $('#project').textContent=fileName+' を継続中。読込失敗　'+e.message;
+  }
+};
 $('#open').onclick=()=>$('#file').click();
 $('#file').onchange=async event=>{
   const file=event.target.files[0];

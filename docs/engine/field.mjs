@@ -1,5 +1,14 @@
 export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 
+// The original two-map JSON used a single npc and one common exit.
+export const actors=m=>m.npcs??(m.npc?[m.npc]:[]);
+export const exitFor=(m,t)=>m.exits?.[t]??m.exit;
+export function facingActor(m,s){
+  const [dx,dy]=directions[s.facing];
+  return actors(m).find(n=>n.x===s.x+dx && n.y===s.y+dy);
+}
+export const actorKey=(map,n)=>map+'/'+n.x+','+n.y;
+
 export function start(world) {
   return {...world.start, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
@@ -11,9 +20,10 @@ export function tileAt(world,s,x,y) {
 }
 
 // Keep the first conversation of each entry separate from the rolling log.
-function recordBranch(s,script,branch) {
-  const visit=s.visits[s.map];
-  const history=s.comparisons[script]??={first:{visit,branches:[]}};
+function recordBranch(s,branch) {
+  const {actor,visit}=s.event;
+  if(!actor) return;
+  const history=s.comparisons[actor]??={first:{visit,branches:[]}};
   if (history.first.visit!==visit && history.latest?.visit!==visit)
     history.latest={visit,branches:[]};
   const current=history.latest??history.first;
@@ -38,7 +48,7 @@ function execute(world,s) {
     case 'IF': {
       const yes=op==='HAS' ? s.items.includes(a) : !!s.flags[a];
       if (yes) next=b;
-      recordBranch(s,script,{pc,op,key:a,value:Number(yes),next});
+      recordBranch(s,{pc,op,key:a,value:Number(yes),next});
       result=a+' '+Number(yes)+' → '+next;
       break;
     }
@@ -48,11 +58,11 @@ function execute(world,s) {
       result=a; break;
     case 'SET': s.flags[a]=true; result=a+' = 1'; break;
     case 'WARP':
-      s.map=a; s.x=b; s.y=c;
+      s.lastActor=null; s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
     case 'END': {
-      const history=s.comparisons[script];
+      const history=s.comparisons[s.event.actor];
       if (history) (history.latest??history.first).complete=true;
       next=null;
       break;
@@ -61,24 +71,27 @@ function execute(world,s) {
   }
   s.trace.unshift({script,pc,op,result,next});
   s.trace.length=Math.min(10,s.trace.length);
-  s.event=next===null ? null : {script,pc:next};
+  s.event=next===null ? null : {...s.event,pc:next};
 }
 
 function interact(world,s,key) {
-  const {npc,exit}=world.maps[s.map];
+  const m=world.maps[s.map];
   const talk=key==='action';
   if (!talk) s.facing=key;
   const [dx,dy]=directions[s.facing];
   const x=s.x+dx,y=s.y+dy;
-  const person=x===npc.x && y===npc.y;
+  const npc=facingActor(m,s);
   s.hint='';
   if (talk) {
-    if (person) s.event={script:npc.script,pc:0};
+    if (npc) {
+      s.lastActor=npc;
+      s.event={script:npc.script,pc:0,actor:actorKey(s.map,npc),visit:s.visits[s.map],speaker:npc.name};
+    }
     else s.hint='話したい人の方を向いてください。';
-  } else if (person) s.hint=npc.name+'に話すには A を押します。';
+  } else if (npc) s.hint=npc.name+'に話すには A を押します。';
   else {
     const tile=tileAt(world,s,x,y);
-    if (tile==='>' || tile==='<') s.event={script:exit,pc:0};
+    if (tile==='>' || tile==='<') s.event={script:exitFor(m,tile),pc:0};
     else if (['.',':','f','='].includes(tile)) {s.x=x; s.y=y;}
     else s.hint='ここは通れません。';
   }

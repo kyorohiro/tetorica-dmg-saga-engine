@@ -61,17 +61,17 @@ test('talking twice before departure checks the pass without a second GIVE',()=>
 test('retain first divergence across log eviction, repeated talks and reset',()=>{
   const [s,run]=setup();
   run('action','action','action','action','action');
-  assert.equal(s.comparisons.guard.latest,undefined);
+  assert.equal(s.comparisons['river/5,4'].latest,undefined);
   run(...repeat('right',19),'up','action','action',...repeat('left',19),'up','pause','action');
-  assert.equal(firstDifference(s.comparisons.guard),null);
+  assert.equal(firstDifference(s.comparisons['river/5,4']),null);
   run('step');
   const expected={
     before:{pc:0,op:'HAS',key:'pass',value:0,next:1},
     after:{pc:0,op:'HAS',key:'pass',value:1,next:5}
   };
-  assert.deepEqual(firstDifference(s.comparisons.guard),expected);
+  assert.deepEqual(firstDifference(s.comparisons['river/5,4']),expected);
   run('pause','action',...repeat('action',6));
   assert.equal(s.trace.length,10);
-  assert.deepEqual(firstDifference(s.comparisons.guard),expected);
+  assert.deepEqual(firstDifference(s.comparisons['river/5,4']),expected);
   assert.deepEqual(start(ferry).comparisons,{});
 });

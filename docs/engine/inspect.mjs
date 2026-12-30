@@ -53,7 +53,7 @@ export function inspector(){
       if(!oy) continue;
       const row=document.createElement('tr');
       if(offsets.includes(p)) row.className='selected';
-      for(const value of [p/4,ox-8,oy-16,hex(id),hex(flags),p<16?'主人公':p<32?'NPC':'印'])
+      for(const value of [p/4,ox-8,oy-16,hex(id),hex(flags),p<16?'主人公':(p/4-4)%6<4?'NPC':'印'])
         row.insertCell().textContent=value;
       rows.push(row);
     }

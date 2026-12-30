@@ -1,4 +1,4 @@
-/* Standalone renderer for the two trusted ferry maps. */
+/* Standalone renderer for validated field maps. */
 #include "field.h"
 #include "video.h"
 #include <stdio.h>
@@ -16,9 +16,10 @@ typedef struct { int first,count; } Brush;
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
-static uint8_t project[4+2*164+16*64*4+64*70];
-static const char *grid[2][10];
-static Map maps[2];
+enum { MAP_HEADER=3+3*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
+static uint8_t project[4+MAX_MAPS*MAP_SIZE+16*64*4+64*70];
+static const char *grid[MAX_MAPS][10];
+static Map maps[MAX_MAPS];
 static Instruction code[16][64];
 static const Instruction *scripts[16];
 static const uint8_t *messages[64];
@@ -31,9 +32,11 @@ EMSCRIPTEN_KEEPALIVE uint8_t *ferry_data(unsigned size) {
 EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
     world=(World){maps,scripts,project[0],project[1],project[2],project[3],0};
     const uint8_t *p=project+4;
-    for(int i=0;i<2;i++,p+=164){
-        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],p[3]};
-        for(int y=0;y<10;y++) grid[i][y]=(const char *)(p+4+y*16);
+    for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
+        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0,0,0}}};
+        for(int j=0;j<MAX_ACTORS;j++)
+            maps[i].actors[j]=(Actor){p[3+j*3],p[4+j*3],p[5+j*3]};
+        for(int y=0;y<10;y++) grid[i][y]=(const char *)(p+MAP_HEADER+y*16);
     }
     for(int i=0;i<16;i++){
         scripts[i]=code[i];
@@ -146,17 +149,19 @@ static uint8_t pixels[FIELD_WIDTH*FIELD_HEIGHT];
 
 static void compose(const Field *s,int x,int y,int pose) {
     const Map *m=&world.maps[s->map];
-    int nx=m->npc_x*16,ny=m->npc_y*16;
     video.scx=scroll(x,m->width,FIELD_WIDTH);
     video.scy=scroll(y,m->height,FIELD_HEIGHT);
     memset(video.oam,0,sizeof video.oam);
     for(int i=0;i<4;i++){
         int dx=i%2*8,dy=i/2*8;
         object(i,x+dx,y+dy,ids[1+3*s->facing+pose][i]);
-        object(4+i,nx+dx,ny+dy,ids[0][i]);
     }
-    object(8,nx+4,ny-11,sign_tiles[0]);
-    object(9,nx+4,ny-3,sign_tiles[1]);
+    for(int j=0;j<m->count;j++){
+        int slot=4+j*6,nx=m->actors[j].x*16,ny=m->actors[j].y*16;
+        for(int i=0;i<4;i++) object(slot+i,nx+i%2*8,ny+i/2*8,ids[0][i]);
+        object(slot+4,nx+4,ny-11,sign_tiles[0]);
+        object(slot+5,nx+4,ny-3,sign_tiles[1]);
+    }
     field_raster(&video,pixels);
 }
 
@@ -203,15 +208,16 @@ API const uint8_t *ferry_frame(int progress) {
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_vram(void) { return video.vram; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_oam(void) { return video.oam; }
 EMSCRIPTEN_KEEPALIVE const int *ferry_state(void) {
-    static int state[18+3*TRACE_SIZE];
+    static int state[16+3*TRACE_SIZE+MAX_MAPS];
     int values[]={game.map,game.x,game.y,game.facing,game.items,game.flags,
-        game.visits[0],game.visits[1],game.paused,game.dialogue,game.script,
+        game.paused,game.dialogue,game.script,
         game.script==NO_SCRIPT?-1:game.pc,video.scx,video.scy,video.wy,used,revision,game.count};
     memcpy(state,values,sizeof values);
+    for(int i=0;i<MAX_MAPS;i++) state[16+3*TRACE_SIZE+i]=game.visits[i];
     for(int i=0;i<game.count;i++){
-        state[18+3*i]=game.trace[i].script;
-        state[19+3*i]=game.trace[i].pc;
-        state[20+3*i]=game.trace[i].next;
+        state[16+3*i]=game.trace[i].script;
+        state[17+3*i]=game.trace[i].pc;
+        state[18+3*i]=game.trace[i].next;
     }
     return state;
 }

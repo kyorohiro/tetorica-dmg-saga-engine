@@ -1,7 +1,11 @@
 import {layout,glyphs,marks} from './kana.mjs';
+import {actors,exitFor} from './field.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
+export const maxMaps=16;
+const maxActors=6, mapSize=3+3*maxActors+160, codeStart=4+maxMaps*mapSize;
+const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END'];
 const facing=['up','down','left','right'];
 const bits=['pass','light','report'];
@@ -20,14 +24,23 @@ export function parseProject(text){
   check(fields(w,['format','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
   const names=Object.keys(w.scripts);
-  check(names.length<=16 && names.every(k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype)),'scripts');
-  check(Object.keys(w.maps).sort().join() === 'cape,river' && w.maps.cape && w.maps.river,'maps');
+  check(names.length<=16 && names.every(validId),'scripts');
+  const ids=Object.keys(w.maps);
+  check(ids.length>=1 && ids.length<=maxMaps && ids.every(validId),'maps');
   for(const [key,m] of Object.entries(w.maps)){
-    check(fields(m,['name','rows','npc','exit'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
+    check(fields(m,['name','rows','npc','npcs','exit','exits'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
       m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL]{16}$/.test(r)),key+' の地図（16 × 10）');
-    const n=m.npc;
-    check(fields(n,['name','x','y','script']) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script),key+'.npc');
-    check(names.includes(m.exit),key+'.exit');
+    check(!('npc' in m && 'npcs' in m) && (!('npcs' in m)||Array.isArray(m.npcs)) &&
+      (!('npc' in m)||record(m.npc)) && actors(m).length<=maxActors,key+'.npcs');
+    const occupied=new Set();
+    actors(m).forEach((n,i)=>{
+      check(fields(n,['name','x','y','script']) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script)
+        && !occupied.has(n.y*16+n.x),key+'.npcs['+i+']');
+      occupied.add(n.y*16+n.x);
+    });
+    check(!('exit' in m && 'exits' in m) && (!('exit' in m)||names.includes(m.exit)) &&
+      (!('exits' in m)||fields(m.exits,['<','>'])&&Object.values(m.exits).every(v=>names.includes(v))),key+'.exit');
+    for(const t of '<>') if(m.rows.some(r=>r.includes(t))) check(names.includes(exitFor(m,t)),key+' '+t);
     const covered=new Set();
     m.rows.forEach((row,y)=>[...row].forEach((t,x)=>{
       if(!['H','L'].includes(t)||covered.has(y*16+x)) return;
@@ -41,7 +54,7 @@ export function parseProject(text){
   function destination(map,x,y){
     if(!Object.keys(w.maps).includes(map)) return false;
     const m=w.maps[map];
-    return point(m,x,y)&&(x!==m.npc.x||y!==m.npc.y);
+    return point(m,x,y)&&!actors(m).some(n=>x===n.x&&y===n.y);
   }
   const {map,x,y}=w.start;
   check(destination(map,x,y)&&facing.includes(w.start.facing),'start');
@@ -76,12 +89,13 @@ export function parseProject(text){
 export function encodeProject(w){
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
-  const bytes=new Uint8Array(4+2*164+16*64*4+64*70);
+  const bytes=new Uint8Array(codeStart+16*64*4+64*70);
   bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing)]);
   maps.forEach((key,i)=>{
-    const {npc,exit,rows}=w.maps[key];
-    bytes.set([npc.x,npc.y,scripts.indexOf(npc.script),scripts.indexOf(exit),
-      ...[...rows.join('')].map(c=>c.charCodeAt(0))],4+i*164);
+    const m=w.maps[key],offset=4+i*mapSize,npcs=actors(m);
+    bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
+      ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script)])],offset);
+    bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);
   });
   let count=0;
   scripts.forEach((name,i)=>w.scripts[name].forEach(([op,a,b=0,c=0],pc)=>{
@@ -89,9 +103,9 @@ export function encodeProject(w){
     if(op==='SAY'){
       arg=count++;
       const chars=[...a.replaceAll(' ','　').normalize('NFD')];
-      bytes.set([...chars.map(ch=>ch==='\n'?254:font.indexOf(ch)),255],332+4096+arg*70);
+      bytes.set([...chars.map(ch=>ch==='\n'?254:font.indexOf(ch)),255],codeStart+4096+arg*70);
     }
-    bytes.set([ops.indexOf(op),arg,b,c],332+(i*64+pc)*4);
+    bytes.set([ops.indexOf(op),arg,b,c],codeStart+(i*64+pc)*4);
   }));
   return bytes;
 }

@@ -1,4 +1,4 @@
-// Interpreter for the trusted two-map ferry fixture.
+// Interpreter for the validated field data.
 #include "field.h"
 #include <string.h>
 
@@ -36,9 +36,10 @@ static void interact(const World *w, Field *s, enum Key key) {
     const Map *m=&w->maps[s->map];
     if (key!=ACTION) s->facing=key;
     int x=s->x+dx[s->facing], y=s->y+dy[s->facing];
-    if (x==m->npc_x && y==m->npc_y) {
+    for(int i=0;i<m->count;i++) {
+        if(x!=m->actors[i].x || y!=m->actors[i].y) continue;
         if (key==ACTION) {
-            s->script=m->npc;
+            s->script=m->actors[i].script;
             s->pc=0;
         }
         return;
@@ -46,7 +47,7 @@ static void interact(const World *w, Field *s, enum Key key) {
     if (key==ACTION || x<0 || y<0 || x>=m->width || y>=m->height) return;
     char t=m->rows[y][x];
     if (t=='<' || t=='>') {
-        s->script=m->exit;
+        s->script=t=='<'?m->left:m->right;
         s->pc=0;
     } else if (strchr(".:f",t) || (t=='=' && (s->items & (1u<<w->bridge_item)))) {
         s->x=x;

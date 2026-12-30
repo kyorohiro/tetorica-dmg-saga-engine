@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {actors,exitFor} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
 import {ground,building,person,marker} from '../docs/engine/art.mjs';
@@ -16,7 +17,6 @@ export function id(list,name){
 export function fixture(art=false,world=ferry){
   const maps=Object.keys(world.maps),scripts=Object.keys(world.scripts);
   const rows=['#ifndef __EMSCRIPTEN__'],texts=[];
-  assert.equal(maps.length,2);
   for(const [i,name] of maps.entries()){
     const m=world.maps[name];
     assert.ok(m.rows.every(r=>r.length===m.rows[0].length));
@@ -24,8 +24,10 @@ export function fixture(art=false,world=ferry){
   }
   rows.push('static const Map maps[]={');
   maps.forEach((name,i)=>{
-    const {rows:grid,npc,exit}=world.maps[name];
-    rows.push('{rows'+i+','+[grid[0].length,grid.length,npc.x,npc.y,id(scripts,npc.script),id(scripts,exit)].join()+'},');
+    const m=world.maps[name],npcs=actors(m);
+    const people=npcs.map(n=>'{'+[n.x,n.y,id(scripts,n.script)].join()+'}').join()||'{0,0,0}';
+    const exits=['<','>'].map(t=>scripts.indexOf(exitFor(m,t)));
+    rows.push('{rows'+i+','+[16,10,npcs.length,...exits].join()+',{'+people+'}},');
   });
   rows.push('};');
   scripts.forEach((name,i)=>{
@@ -36,7 +38,7 @@ export function fixture(art=false,world=ferry){
     }
     rows.push('};');
   });
-  rows.push('static const Instruction *scripts[]={'+scripts.map((_,i)=>'code'+i).join()+'};');
+  rows.push('static const Instruction *scripts[]={'+(scripts.map((_,i)=>'code'+i).join()||'0')+'};');
   const {map,x,y,facing}=world.start;
   rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),id(bits,'pass')].join()+'};');
   rows.push('#endif');

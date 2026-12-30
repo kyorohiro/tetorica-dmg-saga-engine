@@ -1,7 +1,7 @@
 import {ground,building,person,marker} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
-import {tileAt} from './field.mjs';
+import {actors,tileAt} from './field.mjs';
 
 // Distance in whole pixels along one adjacent-cell move.
 export function walkPose(previous,current,pixels,foot){
@@ -72,14 +72,16 @@ export function renderer(world){
     const origin=camera(map,player);
     v.scx=origin.x;
     v.scy=origin.y;
-    const x=map.npc.x*16-origin.x,y=map.npc.y*16-origin.y;
     for(let i=0;i<4;i++){
       const dx=i%2*8,dy=(i>>1)*8;
       v.object(i,player.x-origin.x+dx,player.y-origin.y+dy,hero[s.facing][player.stride??0][i]);
-      v.object(i+4,x+dx,y+dy,npc[i]);
     }
-    v.object(8,x+4,y-11,icon[0]);
-    v.object(9,x+4,y-3,icon[1]);
+    actors(map).forEach((n,index)=>{
+      const slot=4+6*index,x=n.x*16-origin.x,y=n.y*16-origin.y;
+      for(let i=0;i<4;i++) v.object(slot+i,x+(i%2)*8,y+(i>>1)*8,npc[i]);
+      v.object(slot+4,x+4,y-11,icon[0]);
+      v.object(slot+5,x+4,y-3,icon[1]);
+    });
     return v;
   };
 }

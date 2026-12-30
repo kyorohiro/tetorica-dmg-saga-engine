@@ -149,6 +149,21 @@ try {
   await page.click('#restore');
   assert.equal(await read('map'),'西岸の渡し場');
   await switchTo('wasm');
+  await page.click('#shore');
+  await page.waitForFunction(()=>document.querySelector('#project').textContent.includes('shore.json'));
+  for(let i=0;i<3;i++) await press('a');
+  for(const key of ['ArrowRight','ArrowRight','ArrowUp','a']) await press(key);
+  assert.equal(await read('actor'),'船乗り');
+  assert.match(await read('speech'),/船乗り/);
+  await switchTo('js');
+  await press('a');
+  for(let i=0;i<8;i++) await press('ArrowRight');
+  assert.equal(await read('map'),'白砂の浜');
+  assert.equal(await read('actor'),'人物なし');
+  await switchTo('wasm');
+  await press('ArrowLeft');
+  assert.equal(await read('map'),'西岸の渡し場');
+  await page.click('#restore');
   let release;
   const wait=new Promise(resolve=>{release=resolve;});
   await page.route('**/ferry.wasm',async route=>{

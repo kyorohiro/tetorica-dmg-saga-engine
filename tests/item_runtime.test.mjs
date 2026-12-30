@@ -719,3 +719,15 @@ test('Local SM83: 06:FF restores the departure map but keeps current state 06',l
   }
   assert.equal(pairs,29);
 });
+
+test('Local SM83: dialogue 44 compares FFB0 and skips exactly four bytes on mismatch',local,async()=>{
+  const {rom,ram,call}=await machine(11);
+  const handler=rom.readUInt16LE(0x13d7+2*0x44);
+  assert.equal(handler,0x0c08);
+  for(let value=0;value<256;value++){
+    ram.set([0x3d,0x47],0xffa2); // operand of 0B:473C
+    ram[0xffb0]=value;
+    call(handler);
+    assert.equal(ram[0xffa2]+256*ram[0xffa3],value===9?0x473e:0x4742);
+  }
+});

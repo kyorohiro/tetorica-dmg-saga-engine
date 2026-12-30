@@ -323,6 +323,16 @@ async function checkLocalRom(page,errors) {
   assert.match(await fastest.innerText(),/— → [$]86/);
   await page.click('#reset');
   await page.click('#race summary');
+  await page.fill('#filter','5366');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(3) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  await page.getByRole('button',{name:'非ゼロで4バイト飛ばす'}).click();
+  assert.match(await page.textContent('#talkResult form'),/FFB0.*9 と異なる/);
+  await page.fill('#talkResult form input','9');
+  await page.click('#talkResult form button');
+  assert.match(await page.textContent('#talkResult ol'),/0B:474C/);
   await page.fill('#filter','59E8');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(3) button');

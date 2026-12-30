@@ -196,6 +196,18 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=2+step.skip;
       continue;
     }
+    if (op===0x44) {
+      // 00:0C08 reads FF B0 anew. Zero is a comparison operand too.
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      step.field='FFB0';
+      step.threshold=rom[offset+1];
+      const value=answers[decision++];
+      if (!Number.isInteger(value) || value<0 || value>255) return {steps,end:'counter'};
+      step.counter=value;
+      step.skip=value===step.threshold ? 0 : 4;
+      pc+=2+step.skip;
+      continue;
+    }
     if (op===0x1a || op===0x45) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
       // 0BE7 increments B before CP B. 0C10 compares directly and skips on carry.

@@ -444,6 +444,10 @@ function transferView(move) {
   };
   return panel;
 }
+function comparison(op){
+  if(op===0x44) return ' と異なる場合は4バイト飛ばす';
+  return (op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす';
+}
 function previewTalk(first,answers=[]) {
   const side = $('#player').selectedIndex-1;
   const result = interaction(rom, first, initialMoves[side], side, values[31]);
@@ -492,7 +496,7 @@ function previewTalk(first,answers=[]) {
       if (s.search!=null) action+=' · '+s.members+'人分と C2B9 から $'+hex(s.search)+' を検索'+
         (s.skip==null ? '' : s.skip ? ' · 一致なし → 4バイト飛ばす' : ' · 一致 → 続行');
       if (s.threshold!=null) action+=' · '+s.field+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
-        ' が '+s.threshold+(s.op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす'+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
+        ' が '+s.threshold+comparison(s.op)+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
       if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
       if (s.checkBattle) action+=' · 直前の戦闘から復帰（仮定 C763 = 0）→ 続行';
       if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
@@ -537,7 +541,7 @@ function previewTalk(first,answers=[]) {
       label.append(input);
       const button=document.createElement('button');
       button.textContent='続行';
-      form.append(label,button,' '+last.threshold+(last.op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす');
+      form.append(label,button,' '+last.threshold+comparison(last.op));
       form.onsubmit=event=>{
         event.preventDefault();
         previewTalk(first,[...answers,input.valueAsNumber]);

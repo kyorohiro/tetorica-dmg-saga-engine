@@ -445,3 +445,69 @@ test('Local dragon choices set distinct riding slots before the same race transf
     assert.equal(state[31],0);
   }
 });
+
+test('44 compares zero too and requests a fresh FFB0 on the next read',()=>{
+  const rom=new Uint8Array(0x8000);
+  rom.set([0x44,0,0x44,1,0,0,0,0,0],start.pc);
+  for(const bad of [undefined,-1,256,0.5]) assert.equal(dialogue(rom,start,[],[bad]).end,'counter');
+  assert.equal(dialogue(rom,start,[],[0]).end,'counter');
+  assert.equal(dialogue(rom,start,[],[0,1]).steps.at(-1).pc,start.pc+4);
+  assert.equal(dialogue(rom,start,[],[0,0]).steps.at(-1).pc,start.pc+8);
+  assert.equal(dialogue(rom,start,[],[1]).steps.at(-1).pc,start.pc+6);
+});
+
+test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file);
+  const maps=inventory(rom.subarray(0x1c000,0x20000));
+  const targets=new Set([0x5444,0x5458,0x5463,0x547f,0x54a2,0x54f7]);
+  const writes=new Set(), routes=new Set(), ends={};
+  for(let n=0;n<16;n++){
+    const state=new Uint8Array(32);
+    state[6]=n;
+    for(const m of maps){
+      const roots=[...evaluate(m.rows,state,[]).filter(row=>row.slot),...m.entries];
+      for(const row of roots){
+        const entry=scriptEntry(rom,row.type,row.event??row.arg);
+        if(entry.kind!=='script') continue;
+        const paths=[[]];
+        while(paths.length){
+          const answers=paths.pop();
+          assert.ok(answers.length<32);
+          const {steps,end}=dialogue(rom,entry,state,answers);
+          const last=steps.at(-1);
+          if(end==='choice'||end==='search'||end==='battle'||end==='counter'){
+            const t=last.threshold;
+            const options=end==='battle'?[0]:end!=='counter'?[0,1]:
+              last.op===0x44?[t,t^1]:[t-1,t];
+            for(const value of options) paths.push([...answers,value]);
+            continue;
+          }
+          const stop=end==='unsupported'?last.op.toString(16):end;
+          ends[stop]=(ends[stop]??0)+1;
+          let progress=n;
+          for(const s of steps){
+            const key=[m.address,row.type,row.event??row.arg,s.bank,s.pc].map(x=>x.toString(16)).join('/');
+            if(s.id===6 && s.after!=null){
+              if(s.after<3) assert.ok(s.value<3,key);
+              progress=s.after;
+              writes.add(key+'='+progress);
+            }
+            for(const e of s.events??[]){
+              if(e.destination==null) continue;
+              const dest=rom.readUInt16LE(0x18000+e.destination);
+              if(targets.has(dest)) routes.add(key+'>'+dest.toString(16)+'='+progress);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(ends,{finished:7588,exception:48,'34':16,'47':147,'40':96,'4c':16});
+  assert.deepEqual(writes,new Set([
+    '5366/0/8/b/474c=1','53ac/0/29/b/4aeb=2','541f/1/86/a/58ba=3',
+    '54a2/1/94/a/5baf=4','547f/1/93/a/5ba7=5','547f/1/92/a/5a45=6',
+    '5463/1/91/a/5a3a=7','5444/1/90/a/59ee=8'
+  ]));
+  assert.deepEqual(routes,new Set(['541f/1/86/a/58df>54f7=3',
+    ...Array.from({length:13},(_,i)=>'5321/0/57/b/561c>5444='+(3+i))]));
+});

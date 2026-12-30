@@ -150,7 +150,7 @@
 | `41` | 部分 | 表から読み取り先を選び改行処理へ | [3181-3204](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3181-L3204) |
 | `42` | 部分 | 条件付きでウィンドウ関連処理を呼ぶ | [3214-3228](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3214-L3228) |
 | `43` | 動作 | 4項目のうち1つでもビット4が0なら4バイト飛ばす | [2122-2140](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2122-L2140) |
-| `44` | 動作 | 値が引数と異なると4バイト飛ばす | [2192-2198](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2192-L2198) |
+| `44` | 動作 | [日本版でも FFB0 が引数と異なると4バイト飛ばす](PHASE-1.md#命令44の再検査) | [2192-2198](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2192-L2198) |
 | `45` | 動作 | 値が引数未満なら4バイト飛ばす | [2201-2207](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2201-L2207) |
 | `46` | 部分 | バンク切り替えを伴う複数の呼び出し | [2765-2777](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2765-L2777) |
 | `47` | 部分 | ウィンドウ処理と別バンク読み取り | [2870-2887](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2870-L2887) |

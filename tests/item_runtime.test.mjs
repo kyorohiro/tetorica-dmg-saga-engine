@@ -838,14 +838,15 @@ test('Local SM83: 19 0B fills the first free slot or retries forced replacement'
   }
 });
 
-async function menuMachine(){
+async function menuMachine(startBank=11,stops=[]){
   const keys=[];
-  const {rom,ram,call}=await machine(11,[],false,(a,r,bank)=>{
+  const {rom,ram,call}=await machine(startBank,stops,false,(a,r,bank)=>{
     // Skip VRAM transfer, frame waits, DMA and scrolling. Inject one key per poll.
     if([0xa4,0x10,0x18,0x1a9,0x1ad].includes(a)) return 0xc9;
     if(a===0x1a7) return 0x3e;
     if(a===0x1a8) { assert.ok(keys.length); return keys.shift(); }
-    if(bank===1 && a>=0x4000 && a<0x8000) return rom[a];
+    if(bank!==startBank && [1,11,13].includes(bank) && a>=0x4000 && a<0x8000)
+      return rom[(bank-1)*0x4000+a];
   },true);
   return {rom,ram,call,keys};
 }
@@ -1112,17 +1113,31 @@ test('Local SM83: 09 fixed encounter flags reach both D844 and CFEA',local,async
 });
 
 test('Local SM83: single ally action checks remaining count after target selection',local,async()=>{
-  // Supply the picker result, not controller input. Test the menu handoff separately.
-  const menu=await machine(1,[0x6aed,0x6b4d]);
-  for(const target of [1,255]){
-    menu.ram[0xff8c]=target;
-    menu.ram[0xd045]=9;
-    menu.ram[0xd140]=0x80;
-    const state=menu.call.save();
+  const menu=await menuMachine(1,[0x6b4d]);
+  for(const target of [0,1,2,3,255]){
+    const {ram,keys,call}=menu;
+    ram.fill(0,0xc000);
+    ram[0xff88]=ram[0x2100]=1;
+    ram[0xff8b]=1;
+    ram[0xc2a0]=0xe4;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set([0,0xc6],0xc779);
+    for(let i=0;i<5;i++){
+      ram.fill(255,0xc200+i*32,0xc205+i*32);
+      ram.set([1,1],0xd000+i*256);
+    }
+    ram[0xd045]=9;
+    ram[0xd101]=0;
+    ram[0xd140]=0x80;
+    keys.push(...Array(target===255?1:target).fill(0x10),target===255?2:1);
+    const state=call.save();
     state.registers[1]=0;
-    menu.call.restore(state);
-    menu.call(0x6bed);
-    assert.equal(menu.ram[0xd045],target===255?9:1);
+    call.restore(state);
+    call(0x6bed);
+    assert.equal(keys.length,0);
+    assert.equal(ram[0xc7ca],4);
+    assert.equal(ram[0xff8c],target);
+    assert.equal(ram[0xd045],target===255?9:target);
   }
   let cure;
   const {ram,call}=await machine(12,[0x20],false,pc=>{
@@ -1165,5 +1180,34 @@ test('Local SM83: battle exit repairs zero HP before next party count initializa
     assert.equal(ram[0xd101],0);
     call(0x405b);
     assert.equal(ram[0xd101],Number(!(status&16)));
+  }
+});
+
+test('Local SM83: party healing skips both empty slots and defeated individuals',local,async()=>{
+  const {ram,call}=await machine(12,[0x20]);
+  for(const id of [0x2f,0xa9]) for(const count of [0,1]) for(const status of [0,128]) for(const hp of [0,1]){
+    ram.fill(0,0xc000);
+    ram[0xff88]=12;
+    ram[0xff8b]=1;
+    ram.set([id,0,8,0],0xd043);
+    ram.set([id,0,5],0xd012);
+    ram[0xd50a]=255;
+    for(const base of [0xd000,0xd100,0xd200]){
+      ram.set([1,1],base);
+      ram.set([100,0,20,20,20,20],base+12);
+      ram[base+0x41]=1;
+    }
+    ram[0xd101]=count;
+    ram[0xd140]=status;
+    ram[0xd141]=hp;
+    const state=call.save();
+    state.registers.set([0x52,0x32],2);
+    call.restore(state);
+    call(0x4000);
+    assert.equal(ram[0xcf13],id);
+    assert.equal(ram[0xd041],100);
+    assert.equal(ram[0xd241],100);
+    assert.equal(ram[0xd101],count);
+    assert.deepEqual([...ram.slice(0xd140,0xd143)],[status,count && !status?100:hp,0]);
   }
 });

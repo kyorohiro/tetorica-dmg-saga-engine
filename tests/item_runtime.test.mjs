@@ -1363,3 +1363,50 @@ test('Local SM83: 7C selects all allies and spends its single use even without c
     assert.deepEqual([...ram.slice(item,item+2)],interrupted?[0x7c,1]:type<2?[255,255]:[0x7c,0]);
   }
 });
+
+test('Local SM83: Goddess joins with one Heart in slot 3 and cannot trade it',local,async()=>{
+  const {rom,ram,call}=await machine(1,[],false,(a,r,bank)=>{
+    if([10,13].includes(bank) && a>=0x4000 && a<0x8000) return rom[(bank-1)*0x4000+a];
+  });
+  // Follow the nested event via the viewer, then run the two state-changing handlers.
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {steps}=dialogue(rom,{bank:10,pc:0x728a},new Uint8Array(32));
+  assert.deepEqual(steps.slice(0,5).map(s=>[s.bank,s.pc,s.op]),[
+    [10,0x728a,0x14],[10,0x728d,0x10],[10,0x728e,0x19],[11,0x47cb,0x14],[11,0x47ce,0x38]
+  ]);
+  const join=steps[4];
+  assert.equal(join.member,0xeb);
+  assert.equal(textRun(rom,15,join.nameAddress,4).text.trim(),'めがみ');
+  ram[0xff88]=ram[0x2100]=10;
+  ram.set([0x8b,0x72],0xffa2);
+  call(rom.readUInt16LE(0x13d7+2*0x14));
+  assert.equal(ram[0xc2f6]>>4,11);
+  call(rom.readUInt16LE(0x13d7+2*0x38));
+  assert.equal(ram[0xc709],4);
+  assert.deepEqual(ram.slice(0xc280,0xc284),Uint8Array.from(rom.subarray(0x3e63c,0x3e640)));
+  assert.deepEqual([...ram.slice(0xc284,0xc286)],[join.member,2]);
+  assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
+  ram[0xff88]=ram[0x2100]=1;
+  ram[0xc350]=2;
+  for(const bag of [[255,255],[0,10]]){
+    ram[0xffb2]=0; ram.set(bag,0xc2b9);
+    call(0x5685);
+    assert.equal(ram[0xffb2],0x13);
+    assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
+    assert.deepEqual([...ram.slice(0xc2b9,0xc2bb)],bag);
+  }
+});
+
+test('Local SM83: synthetic Heart in bag follows ordinary equipment rules',local,async()=>{
+  for(const type of [0,1,2,3]){
+    const {ram,call}=await machine(1,[]);
+    ram[0xc205]=type;
+    ram.set([244,1,244,1,80,80,80,80],0xc207);
+    ram.fill(255,0xc20f,0xc21f);
+    ram.set([0x7c,1],0xc2b9);
+    call(0x5685);
+    assert.equal(ram[0xffb2],type===2?0x13:0x37);
+    assert.deepEqual([...ram.slice(0xc20f,0xc211)],type===2?[255,255]:[0x7c,type===3?0:1]);
+    assert.deepEqual([...ram.slice(0xc2b9,0xc2bb)],type===2?[0x7c,1]:[255,255]);
+  }
+});

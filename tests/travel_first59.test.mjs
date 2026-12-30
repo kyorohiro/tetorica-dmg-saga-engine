@@ -50,10 +50,11 @@ test('秘宝21箱と会話38個の取得で最初の59個を構成する',local,
     assert.deepEqual(ram.slice(0xc2d9,0xc2f6),expected);
   }
   const map=address=>maps.find(m=>m.address===address);
-  function boxes(address,ids){
+  function boxes(address,ids,skip=[]){
     const rows=map(address).rows.filter(r=>r.type===10);
     assert.deepEqual(rows.map(r=>r.event),ids);
     for(const row of rows){
+      if(skip.includes(row.event)) continue;
       place(row,false);
       run(0x3104,[10,row.event,0,0,0xc6,10]);
       gain(row.event);
@@ -115,32 +116,39 @@ test('秘宝21箱と会話38個の取得で最初の59個を構成する',local,
   assert.deepEqual([...expected].filter((_,i)=>i%2),[5,5,5,5,5,5,5,5,0,0,1,0,0,1]);
   boxes(0x5834,[0,1,2,3,5,6]);
   event(0x5671,1,0xa5,[],48);
-  boxes(0x5910,[4,7]);
-  assert.equal(expected[0],50);
-  const before=ram.slice();
-  for(const early of [true,false]){
-    ram.set(before);
-    expected.set(before.subarray(0xc2d9,0xc2f6));
-    if(early) event(0x55ba,1,0x9f,[0],51);
-    event(0x55ba,0,0x2b,early?[...seven,9]:[...seven,9,0],59);
-    assert.equal(expected[0],59);
-    assert.deepEqual([...expected].filter((_,i)=>i%2),[8,7,7,6,7,7,7,7,0,1,1,0,0,1]);
-    event(0x559f,0,0x4a,[],59);
-    const start=ram.slice();
-    for(let v=1;v<=4;v++){
-      ram.set(start);
-      expected.set(start.subarray(0xc2d9,0xc2f6));
-      event(0x5a5e,1,0xc9,v===1?[3]:[],null,v);
-      event(0x5a89,1,0xca,v<=2?[1]:[],null,v);
-      event(0x5ab7,1,0xcb,v<=3?[2]:[],null,v);
-      event(0x5ae5,1,0xcc,[3,1,2,3].slice(0,v),null,v);
-      assert.equal(expected[0],63);
-      event(0x5c45,1,0xd4,[4,5,6,7]);
-      assert.equal(expected[0],67);
-      event(0x5fc9,0,0x84,[...seven,8]);
-      assert.equal(expected[0],75);
-      const counts=[...expected].filter((_,i)=>i%2);
-      assert.deepEqual(counts,[9,v===2?10:9,v===3?10:9,v===2||v===3?7:8,9,9,9,9,1,1,1,0,0,1]);
+  const at48=ram.slice();
+  for(const skip of [[],[4],[7],[4,7]]){
+    ram.set(at48);
+    expected.set(at48.subarray(0xc2d9,0xc2f6));
+    boxes(0x5910,[4,7],skip);
+    assert.equal(expected[0],50-skip.length);
+    for(let i=0;i<skip.length;i++) event(0x55ba,1,0x9f,[0],51);
+    const fourth=7-Number(skip.includes(4)), seventh=7-Number(skip.includes(7));
+    const before=ram.slice();
+    for(const early of [true,false]){
+      ram.set(before);
+      expected.set(before.subarray(0xc2d9,0xc2f6));
+      if(early) event(0x55ba,1,0x9f,[0],51);
+      event(0x55ba,0,0x2b,early?[...seven,9]:[...seven,9,0],59);
+      assert.equal(expected[0],59);
+      assert.deepEqual([...expected].filter((_,i)=>i%2),[8+skip.length,7,7,6,fourth,7,7,seventh,0,1,1,0,0,1]);
+      event(0x559f,0,0x4a,[],59);
+      const start=ram.slice();
+      for(let v=1;v<=4;v++){
+        ram.set(start);
+        expected.set(start.subarray(0xc2d9,0xc2f6));
+        event(0x5a5e,1,0xc9,v===1?[3]:[],null,v);
+        event(0x5a89,1,0xca,v<=2?[1]:[],null,v);
+        event(0x5ab7,1,0xcb,v<=3?[2]:[],null,v);
+        event(0x5ae5,1,0xcc,[3,1,2,3].slice(0,v),null,v);
+        assert.equal(expected[0],63);
+        event(0x5c45,1,0xd4,[4,5,6,7]);
+        assert.equal(expected[0],67);
+        event(0x5fc9,0,0x84,[...seven,8]);
+        assert.equal(expected[0],75);
+        const counts=[...expected].filter((_,i)=>i%2);
+        assert.deepEqual(counts,[9+skip.length,v===2?10:9,v===3?10:9,v===2||v===3?7:8,fourth+2,9,9,seventh+2,1,1,1,0,0,1]);
+      }
     }
   }
 });

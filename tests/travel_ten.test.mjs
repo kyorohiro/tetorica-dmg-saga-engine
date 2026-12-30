@@ -12,7 +12,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={skip:!existsSync(file)?'通常版ROMが必要':!existsSync(cpu)?'TETORICA_SM83を指定':false};
 
 
-test('秘宝01・02の9個と10個を装備欄、戦闘用転記、個数文字列で比較する',local,async()=>{
+test('秘宝00〜02の9〜11個を装備欄、戦闘用転記、個数文字列で比較する',local,async()=>{
   const {createCpu}=await import(cpu);
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
@@ -31,10 +31,11 @@ test('秘宝01・02の9個と10個を装備欄、戦闘用転記、個数文字�
     ram[0xff88]=ram[0x2100]=bank;
     call(pc);
   }
-  for(const v of [1,2,3,4]){
+  for(const v of [1,2,3,4]) for(const skip of [[],[4],[7],[4,7]]){
     // travel_first59 の00:84直後の内訳。
     const counts=[9,v===2?10:9,v===3?10:9,v===2||v===3?7:8,9,9,9,9,1,1,1,0,0,1];
-    for(const id of [1,2]) for(let owner=0;owner<4;owner++){
+    for(const id of skip){ counts[id]--; counts[0]++; }
+    for(const id of [0,1,2]) for(let owner=0;owner<4;owner++){
       ram.fill(0);
       ram[0xc2a0]=0xe4;
       ram[0xc2d9]=75;
@@ -43,13 +44,13 @@ test('秘宝01・02の9個と10個を装備欄、戦闘用転記、個数文字�
       });
       const slot=0xc2da+2*id, field=0xc21f+32*owner;
       const inventory=ram.slice(0xc2d9,0xc2f6);
-      const digit=counts[id]===10?0x80:0x89;
+      const digit=0x80+counts[id]%10;
       function display(index){
         ram.set([0,0xd8],0xffa2);
         ram[0xd800]=index;
         ram.fill(0xee,0xc785,0xc78b);
         run(1,0x1237);
-        assert.deepEqual([...ram.slice(0xc788,0xc78b)],counts[id]===10?[0x81,0x80,0]:[0xff,0x89,0]);
+        assert.deepEqual([...ram.slice(0xc788,0xc78b)],[counts[id]>=10?0x81:0xff,digit,0]);
         assert.deepEqual([...ram.slice(0xc785,0xc787)],[digit,0]);
       }
       run(1,0x60aa);

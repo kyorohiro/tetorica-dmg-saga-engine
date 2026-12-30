@@ -1,3 +1,4 @@
+import {textRun} from './text.mjs';
 import {pickup} from './pickup.mjs';
 import {raceComparison,raceMaps} from './race.mjs';
 import {revisit,revisitView} from './revisit.mjs';
@@ -696,7 +697,11 @@ function previewScript(out,result,player,talk) {
       if (end==='creation') {
         labels=['仲間3人の作成完了と仮定'];
       } else if (end==='search') {
-        actions.append('命令 17 · '+last.members+'人分と C2B9 での $'+hex(last.search)+' の検索結果を仮定 ');
+        const id=last.search;
+        const name=id===255 ? null : textRun(rom,15,0x6640+8*id,8);
+        const label=name?.length===8 && !name.unknown ? name.text.trimEnd() : '';
+        actions.append('命令 17 · $'+hex(id)+(label?'「'+label+'」':'')+
+          ' · '+last.members+'人の装備各8枠と持ち物16枠の検索結果を仮定 ');
         labels=['一致なし（4バイト飛ばす）','一致あり（続行）'];
       } else if (end==='choice') {
         actions.append('命令 16 · 選択してください（B は選び直し） ');

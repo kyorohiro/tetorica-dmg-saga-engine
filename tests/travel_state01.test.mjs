@@ -217,4 +217,30 @@ test('状態01の変更と4A0Aでの会話',local,async()=>{
       assert.deepEqual(transfers,[0x524]);
     }
   }
+  // Carry the item awarded at 0B:49C5 into the search at 0A:4813.
+  enter(14);
+  const before=ram.slice(),cpuBefore=call.save();
+  ram[0xff88]=ram[0x2100]=11;
+  ram.set([0xc5,0x49],0xffa2);
+  call(0x710);
+  assert.equal(ram[0xffa2]+256*ram[0xffa3],0x49c8);
+  const pair=ram.slice(0xc2b9,0xc2bb);
+  assert.deepEqual([...pair],[0x78,rom[0x33ef8]]);
+  ram.set(before);
+  call.restore(cpuBefore);
+  ram.set(pair,0xc2b9);
+  walk('UA');
+  assert.deepEqual(pos(),[0x4f3b,27,11]);
+  // Move the same pair to each of the five equipment lists and the bag.
+  for(const member of [0,1]){
+    for(let slot=0;slot<56;slot++){
+      enter(14);
+      ram[0xc2f6]|=member<<4;
+      const address=slot<40?0xc20f+(slot>>3)*32+(slot%8)*2:0xc2b9+(slot-40)*2;
+      ram.set(pair,address);
+      walk('UA');
+      const match=slot<32 || slot>=40 || member!==0;
+      assert.deepEqual(transfers,match?[0x524,0x54b]:[0x524],address.toString(16));
+    }
+  }
 });

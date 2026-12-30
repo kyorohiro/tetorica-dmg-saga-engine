@@ -172,6 +172,16 @@ async function checkLocalRom(page,errors) {
   assert.ok(await page.locator('#player option[value="3"]').evaluate(el=>el.disabled));
   assert.match(await page.textContent('#routes'),/右 · 候補 3 が占有/);
   await page.click('#reset');
+  await page.fill('#filter','4A0A');
+  await page.click('nav button');
+  await page.locator('#controls label').filter({hasText:'状態 01'}).locator('input').fill('14');
+  await page.click('tbody tr:nth-child(15) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  assert.match(await page.textContent('#talkResult'),/命令 17 · .78「.+」.*4人の装備各8枠と持ち物16枠/);
+  await page.locator('#talkResult').getByText('一致あり（続行）').click();
+  assert.match(await page.textContent('#talkResult'),/05:4B → 07:4F3B/);
+  await page.click('#reset');
   for(const [map,n,label] of [['4A0A',11,/候補 11 → 12/],['5131',3,/配置なし/],['501B',6,/命令15の分岐が変化 · 0B:4A49/]]){
     await page.fill('#filter',map);
     await page.click('nav button');

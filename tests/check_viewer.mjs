@@ -332,6 +332,13 @@ async function checkLocalRom(page,errors) {
   await page.locator('#fieldResult').getByText('一致あり（続行）').click();
   assert.match(await page.textContent('#fieldResult'),/06:CF → 07:4833/);
   await page.click('#fieldScripts summary');
+  await page.fill('#filter','486B');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(3) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  await page.locator('#talkResult').getByText('一致なし（4バイト飛ばす）').click();
+  assert.match(await page.textContent('#talkResult ol'),/0A:43BE.*0B 1D.*満杯.*0C:7E9D.*0A:43C1/);
   await page.fill('#filter','4CC9');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(2) button');

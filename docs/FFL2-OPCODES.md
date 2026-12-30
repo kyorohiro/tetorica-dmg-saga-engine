@@ -107,7 +107,7 @@
 | `16` | 動作 | 判定結果が非ゼロなら4バイト飛ばす | [2210-2223](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2210-L2223) |
 | `17` | 部分 | 複数領域の検索結果に応じて4バイト飛ばす | [2097-2119](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2097-L2119) |
 | `18` | 動作 | 指定ビットを立てる | [2066-2094](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2066-L2094) |
-| `19` | 部分 | 別スクリプト・別バンク処理・可変長の読み取りに分かれる。復帰位置は上記参照 | [3762-3794](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3762-L3794) |
+| `19` | 部分 | 別スクリプト・別バンク処理・可変長の読み取りに分かれる。復帰位置は上記参照。日本語通常版の[種類0Bによる入手](PHASE-1.md#種類0bと持ち物の入れ替え) | [3762-3794](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3762-L3794) |
 | `1A` | 動作 | 比較値に1を加えた8ビット値以上なら4バイト飛ばす | [2163-2170](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2163-L2170) |
 | `1B` | 動作 | 選んだ項目の下位4ビットが0なら4バイト飛ばす | [2173-2181](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2173-L2181) |
 | `1C` | 部分 | 引数で表を参照 | [3026-3042](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3026-L3042) |

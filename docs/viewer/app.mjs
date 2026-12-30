@@ -264,6 +264,9 @@ function describeFieldEvent(e) {
   if (e.destination!=null) text+=' · 移動先表 07:'+hex(e.destination);
   if (e.vehicle) text+=' · 乗車枠 '+e.vehicle+'（降りた位置の保存先 '+hex(e.record)+'）';
   if (e.saved) text+=' · 保存位置 C316';
+  if (e.item) text+=' · '+(e.item.name || 'アイテム $'+hex(e.arg))+
+    ' を入手（仮定） · 最初の空き枠へ。満杯なら入れ替える枠を選ぶまで待機。'+
+    '初期使用回数 '+(e.item.uses===0xfe?'表示なし':e.item.uses)+'（0C:'+hex(e.item.usesAddress)+'）';
   if (e.slot!=null) text+=' · '+hex(e.slot)+' と C2D9 を各+1 · '+hex(e.slot+1)+' ← 0C:'+hex(0x7f80+e.arg);
   if (e.writes) text+=' · '+describeWrites(e.writes);
   return text;

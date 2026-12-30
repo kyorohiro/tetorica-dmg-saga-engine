@@ -36,6 +36,14 @@ function fieldEvents(rom, step, counters) {
       if (arg>=14) return 'exception';
       event.slot=0xc2da+2*arg;
       if (counters.has('C2D9')) counters.set('C2D9',(counters.get('C2D9')+1)&255);
+    } else if (type===0x0b) {
+      // 3F28 retries 01:06 until a slot is freed, then joins 3EF6.
+      // No inventory snapshot here. Only follow the completed handoff.
+      if (arg===0xff) return 'exception';
+      const usesAddress=0x7e80+arg;
+      const at=0x2c000+usesAddress;
+      if (at>=rom.length) return 'boundary';
+      event.item={usesAddress,uses:rom[at],name:textRun(rom,15,0x6640+8*arg,8).text.trimEnd()};
     } else if (type===0xf7) {
       event.writes=[[0xc43b,arg&0x30]];
     } else if (type===0xf0) {

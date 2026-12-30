@@ -802,3 +802,37 @@ test('Local SM83: dialogue 34 revisits party slots and restores the script curso
   assert.deepEqual([...ram.slice(0xffa0,0xffa4)],[1,0,0x96,0x46]);
   assert.equal(ram[0xff88],11);
 });
+
+test('Local SM83: 19 0B fills the first free slot or retries forced replacement',local,async()=>{
+  for(const [bank,pc,id] of [[10,0x43be,0x1d],[11,0x49c5,0x78],[10,0x630f,0x79]]){
+    const messages=[];
+    let choice;
+    const {rom,ram,call}=await machine(bank,[],false,(a,r)=>{
+      if(a!==0x1b66) return;
+      const [, ,d,e]=call.save().registers;
+      messages.push((d<<8)|e);
+      assert.ok(messages.length<=4);
+      if(e===6) r[0xff8c]=messages.length===2 ? 255 : choice;
+      return 0xc9;
+    });
+    const handler=rom.readUInt16LE(0x13d7+2*0x19);
+    for(const full of [false,true]) for(choice=0;choice<16;choice++){
+      messages.length=0;
+      ram[0xc468]=0x70;
+      ram.set([(pc+1)&255,pc>>8],0xffa2);
+      ram.fill(0x55,0xc2b8,0xc2da);
+      if(!full){
+        ram[0xc2b9+choice*2]=255;
+        ram[0xc2d7]=255;
+      }
+      const expected=ram.slice(0xc2b8,0xc2da);
+      expected.set([id,rom[0x33e80+id]],1+choice*2);
+      call(handler);
+      assert.deepEqual(messages,full?[0x104,0x106,0x106,0x107]:[0x107]);
+      assert.deepEqual(ram.slice(0xc2b8,0xc2da),expected);
+      assert.equal(ram[0xc71d],id);
+      assert.equal(ram[0xffa2]+256*ram[0xffa3],pc+3);
+      assert.equal(ram[0xff88],bank);
+    }
+  }
+});

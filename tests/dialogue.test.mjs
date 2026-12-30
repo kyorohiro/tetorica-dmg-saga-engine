@@ -293,6 +293,19 @@ test('F0 04, F7 and map transfers end the stream without consuming dialogue byte
   }
 });
 
+test('19 0B resumes after an item ID and stops on missing counts or unknown FF',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom.set([0x19,11,0x1d,0x80,0],start.pc);
+  rom[0x33e9d]=0xfe;
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'finished');
+  assert.equal(steps[0].events[0].item.uses,0xfe);
+  assert.equal(steps[1].pc,start.pc+3);
+  assert.equal(dialogue(rom.subarray(0,0x33e9d),start,[]).end,'boundary');
+  rom[start.pc+2]=255;
+  assert.equal(dialogue(rom,start,[]).end,'exception');
+});
+
 test('0A increments a known C2D9 with wrap and keeps unknown values symbolic',()=>{
   const rom=new Uint8Array(0x8000);
   rom.set([0x19,10,3,0x1a,0,0,0,0,0,0],start.pc);
@@ -556,6 +569,13 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
               writes.add(key+'='+progress);
             }
             for(const e of s.events??[]){
+              if(e.item){
+                assert.equal(s.fieldReturn,s.pc+3);
+                assert.ok(e.item.name);
+                assert.equal(e.item.uses,rom[0x33e80+e.arg]);
+                const itemSite=key+'='+e.arg.toString(16);
+                sites[itemSite]=(sites[itemSite]??0)+1;
+              }
               if(e.destination==null) continue;
               const dest=rom.readUInt16LE(0x18000+e.destination);
               if(targets.has(dest)) routes.add(key+'>'+dest.toString(16)+'='+progress);
@@ -567,10 +587,11 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
   }
   assert.deepEqual(selections,{'b/4786':147});
   assert.deepEqual(sites,{
+    '486b/1/13/a/43be=1d':16,'4f1d/0/1d/b/49c5=78':16,'5822/1/b6/a/630f=79':16,
     '4cc9/1/44/a/4b3e':32,'4cc9/1/44/a/4b40':32,'4cc9/1/44/a/4b42':32,
     '6010/0/85/b/63e3':64,'634c/0/42/b/680f':16
   });
-  assert.deepEqual(ends,{finished:8032,exception:48});
+  assert.deepEqual(ends,{finished:8080});
   assert.deepEqual(writes,new Set([
     '5366/0/8/b/474c=1','53ac/0/29/b/4aeb=2','541f/1/86/a/58ba=3',
     '54a2/1/94/a/5baf=4','547f/1/93/a/5ba7=5','547f/1/92/a/5a45=6',

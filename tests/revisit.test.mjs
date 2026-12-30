@@ -28,7 +28,7 @@ function survey(check){
         const result=revisit(rom,map,terrain,values,bits,actor,side,steps);
         const type=!result.next?'gone':actor.number!==result.next.number?'swap':
           result.branch?'branch':result.kind;
-        check?.(rom,map,steps,result);
+        check?.(rom,map,steps,result,{actor,side,move,terrain,values,bits});
         totals[type]=(totals[type]??0)+1;
         if(map.address===0x4a0a && actor.number===11){
           assert.equal(result.next.number,12);
@@ -98,4 +98,69 @@ test('Local SM83: replay progress handlers and rebuild the full placement list',
     if(result.steps) replay(result.steps);
   });
   assert.deepEqual(counts,{'12':34,'13':5,'14':68,'15':73,'18':200,'4b':528});
+});
+
+test('Local SM83: A button selects the expected dialogue before and after re-entry',{
+  skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
+},async()=>{
+  const {createCpu}=await import(cpu);
+  let entries=0, absent=0;
+  survey((rom,map,steps,result,{actor,side,move,terrain,values,bits})=>{
+    function visit(state,flags,target,trace){
+      const ram=new Uint8Array(65536);
+      ram.set([0xcb,0,0xc9],0xc0e9);
+      ram.set([0,0xc8],0xc779);
+      ram[0xff88]=ram[0x2100]=7;
+      state.forEach((v,i)=>ram[0xc2f6+(i>>1)]|=v<<(i%2?0:4));
+      flags.forEach((v,i)=>ram[0xc306+(i>>3)]|=v<<(i&7));
+      ram.set(drawTiles(terrain,state,rom),0xd000);
+      const attrs=0x1f000+terrain.set*32;
+      ram.set(rom.subarray(attrs,attrs+32),0xc520);
+      ram.set([move.x-5,move.y-4,80,64],0xc42c);
+      ram[0xc436]=side^1;
+      ram.fill(255,0xc442,0xc444);
+      const stop=Error('first script fetch');
+      let searched=false, slot, entry;
+      const call=createCpu(a=>{
+        if(a===0x710) entry=[ram[0x2100],ram[0xffa2]+256*ram[0xffa3]];
+        if(a===0x711) throw stop; // RST 30 returned the first opcode in A
+        if(a===0x3077){
+          const r=call.save().registers;
+          slot=256*r[4]+r[5]; // HL returned by 3183
+        }
+        if(a===0x3183) searched=true;
+        if(a===0x29e2) return 0xc9; // skip player drawing
+        return a<0x4000 ? rom[a] : a<0x8000 ? rom[(ram[0x2100]-1)*0x4000+a] : ram[a];
+      },(a,v)=>{
+        assert.ok(a>=0xc000 || a===0x2100);
+        ram[a]=v;
+      },0xfffe,0,0);
+      const pc=map.rows[0].pc;
+      const regs=call.save();
+      regs.registers.set([0xc6,0,pc>>8,pc&255],2);
+      call.restore(regs);
+      call(0x339a);
+      call(0x1e6c);
+      call(0x32d8);
+      ram[0xff89]=1;
+      call(0x3039);
+      const label=map.address.toString(16)+' #'+actor.number+' side '+side;
+      assert.equal(searched,!!target,label);
+      if(!target){
+        absent++;
+        return;
+      }
+      assert.deepEqual([ram[0xc442],ram[0xc443]],[target.event,target.type],label);
+      assert.equal(slot,0xc600+(target.slot-1)*16,label);
+      const pose=ram[slot+5];
+      assert.equal((pose>>4)&3,target.pose===3?target.direction:side,label);
+      assert.throws(()=>call(0x391d),e=>e===stop,label);
+      assert.deepEqual(entry,[trace[0].bank,trace[0].pc],label);
+      assert.equal(call.save().registers[7],trace[0].op,label);
+      entries++;
+    }
+    visit(values,bits,actor,steps);
+    visit(result.state,result.flags,result.next,result.steps);
+  });
+  assert.deepEqual({entries,absent},{entries:645,absent:27});
 });

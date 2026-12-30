@@ -45,7 +45,7 @@ test('属性04の通常マスと初期配置候補の隣接を調べる',{skip:!
   assert.deepEqual(hits,[[0x4f1d,41,41,3],[0x4f1d,40,40,3],[0x58cc,22,15,1]]);
 });
 
-test('転送から歩いて固定枠を正面にし、C434別に会話要求を確認する',local,async()=>{
+async function runtime(){
   const rom=fixture();
   const source=readFileSync(cpu,'utf8');
   const extended=source.replace('budget=100000;', 'budget=3000000;');
@@ -81,15 +81,7 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
   const initial=call.save();
   const pos=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255,ram[0xc434]];
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
-  const short='DDDRRR',long='DRRRRRRRUULDDDD';
-  for(const [path,x,y,face,mask] of [
-    [short,40,40,0,1],[long+'LLL',40,40,0,2],
-    [short+'RD',41,41,2,1],[long+'DLL',41,41,2,2],
-    ['UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDR',22,15,1,1],
-    ['UUU',22,15,1,2]
-  ]){
-    const returning=x===22 && mask===2;
-    const [id,type,state]=x===22?[returning?0xe1:0x15,6,1]:[0x6f,5,0];
+  function enter(id,type,state){
     call.restore(initial);
     ram.fill(0);
     ram[0xff44]=0x90;
@@ -106,6 +98,22 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
     ram.set([id,type],0xc442);
     call(0x391d);
 
+  }
+  return {ram,call,events,transfers,walk,pos,map,enter};
+}
+
+test('転送から歩いて固定枠を正面にし、C434別に会話要求を確認する',local,async()=>{
+  const {ram,call,events,transfers,walk,pos,map,enter}=await runtime();
+  const short='DDDRRR',long='DRRRRRRRUULDDDD';
+  for(const [path,x,y,face,mask] of [
+    [short,40,40,0,1],[long+'LLL',40,40,0,2],
+    [short+'RD',41,41,2,1],[long+'DLL',41,41,2,2],
+    ['UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDR',22,15,1,1],
+    ['UUU',22,15,1,2]
+  ]){
+    const returning=x===22 && mask===2;
+    const [id,type,state]=x===22?[returning?0xe1:0x15,6,1]:[0x6f,5,0];
+    enter(id,type,state);
     if(returning){
       // 58EE から南へ出て 06:E2 で 58CC に戻り、00:30 を踏む。
       assert.equal(map(),0x58ee);
@@ -137,4 +145,57 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
     call(0x3039);
     assert.deepEqual([ram[0xc442],ram[0xc443]],state?[0,0]:mask===2?[0x1d,0]:[255,255]);
   }
+});
+
+test('06:15から転送を挟まずに58CCを歩き、固定枠の有無を比較する',local,async()=>{
+  const {ram,call,events,transfers,walk,pos,map,enter}=await runtime();
+  const north='UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRRRRRDDDDDDDDDD';
+  for(const state of [0,1]){
+    enter(0x15,6,state);
+    assert.deepEqual(pos(),[2,22,0]);
+    walk(north);
+    assert.deepEqual(pos(),[22,13,2]);
+    walk('DD');
+    assert.deepEqual(pos(),state?[22,13,2]:[22,15,2]);
+    assert.deepEqual(transfers,[0x615]);
+    assert.deepEqual(events,[]);
+  }
+
+  enter(0x15,6,1);
+  const queue=[],seen=new Set(),target=new Set(),exits=new Set();
+  let triggered=false;
+  function enqueue(){
+    const [x,y,mask]=pos();
+    const key=[x,y,mask,ram[0xc436],ram[0xc43d],...ram.slice(0xc2f6,0xc316)].join(',');
+    if(seen.has(key))return;
+    seen.add(key);
+    if(x===22 && y===15)target.add(mask);
+    queue.push([ram.slice(),call.save()]);
+  }
+  enqueue();
+  while(queue.length){
+    const [memory,cpuState]=queue.shift();
+    for(const k of 'UDLR'){
+      ram.set(memory);
+      call.restore(cpuState);
+      events.length=transfers.length=0;
+      walk(k);
+      if(transfers.length){
+        transfers.forEach(id=>exits.add(id));
+        continue;
+      }
+      assert.equal(map(),0x58cc);
+      assert.equal(ram[0xc2fe]&15,1);
+      if(events.length){
+        triggered=true;
+        assert.deepEqual(events,[0x30]);
+        assert.deepEqual(pos(),[22,18,1]);
+      }
+      enqueue();
+    }
+  }
+  assert.ok(triggered);
+  assert.equal(seen.size,605);
+  assert.deepEqual([...exits],[0x616]);
+  assert.deepEqual([...target],[1]);
 });

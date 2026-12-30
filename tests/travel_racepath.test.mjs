@@ -25,14 +25,16 @@ test('SM83 でレース受付4枠と63個の門への帰路を確認',local,asyn
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
   let gate=false;
-  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x2d00,0x1570]);
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
   const start=new Error("race start");
+  const payment=[];
   const call=createCpu(a=>{
+    if(a===0xf83 || (payment.length===1 && (a===0xf98 || a===0x3a6)))payment.push(a);
     if(a===0x391d && map()===0x5a5e && ram[0xc443]===0xf0 && ram[0xc442]===3) throw start;
-    // 二択を LD A,0 と RET に置き換える。
-    if(a===0x1490) return 0x3e;
-    if(a===0x1491) return 0;
-    if(a===0x1492) return 0xc9;
+    // 二択の入力に「はい」を返す。1490の分岐は実行する。
+    if(gate && [0x14e3,0x4a6,0x1518].includes(a)) return 0xc9;
+    if(a===0x1498)return 0;
+    if(a>=0x18d5 && a<=0x18d7)return [0x3e,0,0xc9][a-0x18d5];
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc442]);
     if(a===0x1ad9) transfers.push(256*ram[0xc443]+ram[0xc442]);
     if(skip.has(a) || a===0x28a1 || (gate && dialogue.has(a))) return 0xc9;
@@ -80,16 +82,29 @@ test('SM83 でレース受付4枠と63個の門への帰路を確認',local,asyn
     assert.deepEqual(transfers,[0x624,0x62b+3*i]);
     gate=true;
     const state=call.save(), memory=ram.slice();
-    ram[0xff89]=1;
-    assert.throws(()=>call(0x1a43),e=>e===start);
-    at(0x5a5e,3,55);
-    assert.deepEqual(events,[0xc2+i]);
-    assert.deepEqual([ram[0xc2ff]&15,ram[0xc305]&15],[i+1,i+1]);
-    assert.equal(ram[0xc2a2]+256*ram[0xc2a3],[0,200,400,1000][i]);
+    const before=transfers.length;
+    const fee=[1000,800,600,0][i];
+    const amounts=new Set([0,Math.max(0,fee-1),fee,fee+1,1000,65535,65536,65536+fee-1]);
+    for(const amount of amounts){
+      call.restore(state);
+      ram.set(memory);
+      events.length=0;
+      transfers.length=before;
+      ram.set([amount,amount>>8,amount>>16],0xc2a2);
+      ram[0xff89]=1;
+      payment.length=0;
+      assert.throws(()=>call(0x1a43),e=>e===start);
+      at(0x5a5e,3,55);
+      assert.deepEqual(events,[0xc2+i]);
+      assert.deepEqual(payment,fee?[0xf83,amount<fee?0xf98:0x3a6]:[]);
+      assert.deepEqual([ram[0xc2ff]&15,ram[0xc305]&15],[i+1,i+1]);
+      assert.equal(ram[0xc2a2]+256*ram[0xc2a3]+65536*ram[0xc2a4],Math.max(0,amount-fee));
+    }
 
     call.restore(state);
     ram.set(memory);
     events.length=0;
+    transfers.length=before;
     gate=false;
     at(0x59e8,x,11);
     walk('DDD');

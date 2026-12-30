@@ -1410,3 +1410,74 @@ test('Local SM83: synthetic Heart in bag follows ordinary equipment rules',local
     assert.deepEqual([...ram.slice(0xc2b9,0xc2bb)],type===2?[0x7c,1]:[255,255]);
   }
 });
+
+test('Local SM83: Goddess Heart availability across battle exits and reinitialization',local,async()=>{
+  const menu=await menuMachine(1,[0x6b9f]);
+  for(const exit of [0x4146,0x4288]) for(const use of [true,false]){
+    let rebuilt=false;
+    const {rom,ram,call}=await machine(13,[0x01e3,0x4217,0x4152],true,(pc,r,bank)=>{
+      if(bank===3 && pc===0xac) return 0xc9; // sprite transfer
+      if(pc===0x28fd){
+        assert.deepEqual(r.slice(0xd000,0xe000),tiles);
+        rebuilt=true;
+        return 0xc9; // display tail
+      }
+      if([1,8,9].includes(bank) && pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
+    });
+    const map=commands(rom,0x5943);
+    const tiles=drawTiles(map,new Uint8Array(32),rom);
+    ram.set([map.offset&255,map.offset>>8,map.set],0xc44e);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram[0xc2f6]=0xb0;
+    ram[0xc2a0]=0xe4;
+    for(let i=0;i<4;i++) ram.set([100,0,100,0],0xc207+32*i);
+    call(0x0f48);
+    ram[0xc0e4]=0x3e;
+    ram[0xc0e6]=0xc3;
+    function enter(){
+      ram.fill(0,0xd000,0xe000);
+      ram[0xff8b]=1;
+      call(0x405b);
+      assert.equal(ram[0xd401],1);
+      assert.deepEqual([...ram.slice(0xd418,0xd41a)],[0x7c,0]);
+      return ram[0xd41a];
+    }
+    function select(available){
+      menu.ram.set(ram.subarray(0xc000,0xe000),0xc000);
+      menu.ram[0xff8b]=1;
+      menu.ram[0xc709]=4;
+      menu.ram.set([0xcb,0,0xc9],0xc0e9);
+      menu.ram.set([0,0xc6],0xc779);
+      menu.ram.fill(255,0xd443,0xd447);
+      menu.ram[0xff9f]=0;
+      menu.ram[0xff8c]=2;
+      menu.reached.length=0;
+      menu.call(0x6bac);
+      const action=menu.ram.slice(0xd443,0xd447);
+      assert.deepEqual([...action],available?[0x7c,0,8,2]:[255,255,255,255]);
+      assert.deepEqual(menu.reached,available?[]:[0x6b9f]);
+      assert.equal(menu.ram[0xff9f],available?0:0x13);
+      return action;
+    }
+    assert.equal(enter(),1);
+    if(use){
+      ram.set(select(true),0xd443);
+      ram[0xd500]=ram[0xd501]=1;
+      ram.set([0,4,255],0xd803);
+      call(0x417b);
+      assert.equal(ram[0xd90c],0x36);
+      assert.equal(ram[0xd41a],0);
+    }
+    assert.equal(ram[0xc294],1);
+    ram[0xd50a]=255; // skip reward selection on the victory path
+    call(exit);
+    assert.ok(rebuilt);
+    assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,Number(!use)]);
+    assert.equal(enter(),Number(!use));
+    select(!use);
+    ram[0xff8b]=0;
+    call(0x0f48);
+    assert.equal(enter(),1);
+    select(true);
+  }
+});

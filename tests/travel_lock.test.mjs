@@ -10,16 +10,16 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false};
 
+async function testCpu(budget){
+  if(!budget) return import(cpu);
+  const source=readFileSync(cpu,'utf8');
+  const extended=source.replace('budget=100000;', 'budget='+budget+';');
+  assert.notEqual(extended,source,'Check the SM83 call budget');
+  return import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
+}
+
 async function machine(keys=[],field=false){
-  let module=cpu;
-  if(field){
-    // One field call also executes the slot previews, checksum, save and menu return.
-    const source=readFileSync(cpu,'utf8');
-    const extended=source.replace('budget=100000;', 'budget=500000;');
-    assert.notEqual(extended,source,'Check the SM83 call budget');
-    module='data:text/javascript;base64,'+Buffer.from(extended).toString('base64');
-  }
-  const {createCpu}=await import(module);
+  const {createCpu}=await testCpu(field?500000:0);
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536), writes=[];
@@ -198,4 +198,81 @@ test('Local SM83: Start permits saving while locked and both cancel paths preser
       }
     }
   }
+});
+
+test('Local SM83: 01:E8 ending keeps the lock until startup clears work RAM',local,async()=>{
+  const {createCpu}=await testCpu(4000000);
+  const rom=readFileSync(file),ram=new Uint8Array(65536);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  // Same field and dialogue boundaries as the post-battle 01:E7 test.
+  const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x20c8,0x3e4c,
+    0x21ea,0x20db,0x1ec2,0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178,
+    0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2]);
+  const reset=new Error('after startup clear'), trace=[],writes=[];
+  let first,last,skipped=0;
+  const call=createCpu(a=>{
+    // Skip the movement wait after dispatch, retaining bank-stack unwinding.
+    if(a===0x38da) skipped++;
+    if(a>=0x38da && a<=0x38dc) return [0xc3,0x10,0x39][a-0x38da];
+    if(skip.has(a)) return 0xc9;
+    if(a===0x710){
+      last=[ram[0x2100],ram[0xffa2]+256*ram[0xffa3]];
+      first??=last;
+    }
+    if(a===0xc28 || (a===0x5036 && ram[0x2100]===1) || a===0x200)
+      trace.push([a,ram[0xc354]]);
+    if(a===0xff44) return 144;
+    if(a===0x23b) throw reset;
+    if(a<0x4000) return rom[a];
+    if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
+    if(a>=0xe000 && a<0xfe00) a-=0x2000;
+    return ram[a];
+  },(a,v)=>{
+    if(a>=0xe000 && a<0xfe00) a-=0x2000;
+    assert.ok(a>=0x8000 || a===0x2100);
+    if(a===0xc354) writes.push([trace.at(-1)?.[0],v]);
+    ram[a]=v;
+  },0xfffe,0,0);
+  const initial=call.save();
+  for(const progress of [0x39,0x3a]){
+    call.restore(initial);
+    ram.fill(0);
+    skip.delete(0x3c93);
+    ram[0xff88]=ram[0x2100]=7;
+    ram[0xc354]=255;
+    ram[0xc2a0]=0xe4;
+    ram[0xc2fc]=progress;
+    ram[0xc2fd]=0xef;
+    ram[0xc2d9]=67;
+    ram[0xc0a9]=38;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram.set([0,0xc8],0xc779);
+    ram.set([0x4c,0x63],0xc2a5);
+    ram.set([27,38,80,64],0xc42c);
+    ram.set([0xbf,6],0xc442);
+    call(0x391d);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x33,0x62]);
+    assert.equal(ram[0xd660]>>7,Number(progress===0x3a));
+    // Place directly south of placement 6. No reachability assumption.
+    ram.set([27,22,80,64],0xc42c);
+    ram[0xc436]=ram[0xc438]=1;
+    skip.add(0x3c93);
+    ram.fill(255,0xc442,0xc444);
+    ram[0xff89]=1;
+    if(progress===0x39){
+      call(0x1a43);
+      ram[0xff89]=0;
+      call(0x1a43);
+      assert.equal(first,undefined);
+      assert.deepEqual(writes,[]);
+      assert.equal(ram[0xc354],255);
+    }else assert.throws(()=>call(0x1a43),e=>e===reset);
+  }
+  assert.ok(skipped>0);
+  assert.deepEqual(first,[10,0x73fe]);
+  assert.deepEqual(last,[10,0x7818]);
+  assert.deepEqual(trace,[[0xc28,255],[0x5036,255],[0x200,255]]);
+  assert.deepEqual(writes,[[0x200,0]]);
+  assert.equal(ram[0xc354],0);
 });

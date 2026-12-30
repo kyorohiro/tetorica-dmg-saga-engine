@@ -3,11 +3,11 @@ import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
-import {person} from './art.mjs';
+import {person,prop} from './art.mjs';
 import {paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
-const tools={npc:'人物',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
+const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
 function options(el,values,current){
   el.replaceChildren(...values.map(v=>new Option(v,v)));
   el.value=current;
@@ -211,7 +211,7 @@ export function editProject(world,map,apply){
       }
     }
     stamp(background(draft,{map:id,items:[draft.state.bridge],flags:{}}),0,0,false);
-    for(const n of actors(m)) stamp(person('down',true),n.x,n.y,true);
+    for(const n of actors(m)) stamp(n.kind&&n.kind!=='npc'?prop(n.kind,false):person('down',true),n.x,n.y,true);
     if(draft.start.map===id) stamp(person(draft.start.facing),draft.start.x,draft.start.y,true);
     ctx.putImageData(image,0,0);
     [...$(picking?'targetCells':'cells').children].forEach((b,i)=>{
@@ -282,7 +282,7 @@ export function editProject(world,map,apply){
         Object.assign(npc,{x,y});
         tool='npc';
       } else {
-        if(actors(m).length>=6) throw Error('人物は各地図6人までです。');
+        if(actors(m).length>=6) throw Error('人物・宝箱・扉は各地図合計6個までです。');
         npc={x,y,name:'村人',script:addScript()};
         editableActors().push(npc);
       }
@@ -299,11 +299,15 @@ export function editProject(world,map,apply){
   function refresh(){
     preview();
     for(const b of $('brushes').children) b.setAttribute('aria-pressed',b.dataset.tool===tool);
-    $('toolHint').textContent=tool==='npc'?'人物を選んで会話を編集。空き地を押すと人物を追加します。':
-      tool==='move'?'人物の移動先を選んでください。':tools[tool]+'を置くマスを選んでください。';
+    $('toolHint').textContent=tool==='npc'?'空き地を押して追加し、下の「種類」で人物・宝箱・扉を選びます。':
+      tool==='move'?'移動先を選んでください。':tools[tool]+'を置くマスを選んでください。';
     $('actorEdit').hidden=!npc;
     if(npc){
       $('npcName').value=npc.name;
+      $('kind').value=npc.kind??'npc';
+      $('appearance').hidden=$('kind').value==='npc';
+      $('openWhen').replaceChildren(new Option('常に閉じる',''),...stateIds(draft).map(id=>new Option(stateName(id),id)));
+      $('openWhen').value=npc.openWhen??'';
       options($('npcScript'),scripts(),npc.script);
     }
     const m=current();
@@ -359,6 +363,18 @@ export function editProject(world,map,apply){
     showScript(npc?.script??scripts()[0]);
   };
   $('mapName').oninput=()=>current().name=$('mapName').value;
+  $('kind').onchange=()=>{
+    const names={npc:'村人',chest:'宝箱',door:'扉'};
+    if(npc.name===names[npc.kind??'npc']) npc.name=names[$('kind').value];
+    npc.kind=$('kind').value;
+    if(npc.kind==='npc') delete npc.openWhen;
+    refresh();
+    showScript(npc.script);
+  };
+  $('openWhen').onchange=()=>{
+    if($('openWhen').value) npc.openWhen=$('openWhen').value;
+    else delete npc.openWhen;
+  };
   $('npcName').oninput=()=>{
     npc.name=$('npcName').value;
     preview();

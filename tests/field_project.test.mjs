@@ -166,3 +166,28 @@ test('last slot can open the bridge, and an item can light the lamp',async()=>{
   assert.equal(tileAt(unbound,start(unbound),8,5),'=');
   assert.equal(lampLit(unbound,s),false);
 });
+
+test('prop visuals use known state IDs and do not change event bindings',async()=>{
+  const {removeState}=await import('../docs/engine/editing.mjs');
+  const w=parseProject(readFileSync('docs/engine/key.json','utf8'));
+  const [door,chest]=w.maps.wood.npcs;
+  assert.throws(()=>removeState(w,'items','key'),/宝箱/);
+  assert.throws(()=>removeState(w,'flags','unlocked'),/森の扉/);
+  const draw=renderer(w),s=start(w);
+  const sprites=()=>draw(s).oam.slice(16,64);
+  const initial=sprites();
+  s.items.push('key');
+  const carrying=sprites();
+  assert.deepEqual(carrying.slice(0,24),initial.slice(0,24));
+  assert.notDeepEqual(carrying.slice(24),initial.slice(24));
+  s.flags.unlocked=true;
+  assert.notDeepEqual(sprites().slice(0,24),initial.slice(0,24));
+  door.openWhen='unknown';
+  assert.throws(()=>parseProject(JSON.stringify(w)));
+  delete door.openWhen;
+  chest.kind='npc';
+  assert.throws(()=>parseProject(JSON.stringify(w)));
+  chest.kind='unknown';
+  delete chest.openWhen;
+  assert.throws(()=>parseProject(JSON.stringify(w)));
+});

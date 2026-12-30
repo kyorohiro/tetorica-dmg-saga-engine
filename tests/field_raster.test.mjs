@@ -118,12 +118,14 @@ test('published WASM follows JS inputs, video memory and pixels',async()=>{
   assert.ok(wasm.check(start(ferry)));
 });
 
-test('Star flower: JS, C99 and WASM agree through bridge repair and delivery',{
+for(const [example,path,goal,count] of [
+  ['seed','aa'+'r'.repeat(7)+'uaa'+'l'.repeat(7)+'uaa','delivered',233],
+  ['key','aa'+'lluaaaa'+'rruaa'+'lua','unlocked',78]
+]) test(example+' story: JS, C99 and WASM agree at every frame',{
   skip:spawnSync(cc,['--version']).error?.code==='ENOENT'?'needs a C compiler':false
 },async()=>{
-  const world=parseProject(readFileSync('docs/engine/seed.json','utf8'));
+  const world=parseProject(readFileSync('docs/engine/'+example+'.json','utf8'));
   const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
-  const path='aa'+'r'.repeat(7)+'uaa'+'l'.repeat(7)+'uaa';
   const dir=mkdtempSync(join(tmpdir(),'seed-'));
   try {
     writeFileSync(join(dir,'ferry.h'),fixture(true,world));
@@ -132,7 +134,7 @@ test('Star flower: JS, C99 and WASM agree through bridge repair and delivery',{
       'engine/field.c','engine/video.c','engine/ferry.c','-o',bin]);
     const frames=execFileSync(bin,['--frames'],{input:path,maxBuffer:8*1024*1024});
     let offset=0;
-    for(const [label,v,progress] of walk(wasm,world,path,'delivered')){
+    for(const [label,v,progress] of walk(wasm,world,path,goal)){
       const {pixels,video}=wasm.frame(progress);
       const rgba=raster(v);
       assert.deepEqual(video.vram,v.vram,label);
@@ -140,7 +142,7 @@ test('Star flower: JS, C99 and WASM agree through bridge repair and delivery',{
       assert.equal(pixels.findIndex((g,i)=>g!==rgba[i*4]||g!==frames[offset+i]),-1,label);
       offset+=pixels.length;
     }
-    assert.equal(offset,233*160*144);
+    assert.equal(offset,count*160*144);
     assert.equal(offset,frames.length);
     wasm.send('reset');
     assert.ok(wasm.check(start(world)));

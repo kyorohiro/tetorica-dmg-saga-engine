@@ -1,7 +1,7 @@
-import {ground,building,person,marker} from './art.mjs';
+import {ground,building,person,marker,prop} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
-import {actors,tileAt,bridgeOpen,lampLit} from './field.mjs';
+import {actors,tileAt,bridgeOpen,lampLit,enabled} from './field.mjs';
 
 // Distance in whole pixels along one adjacent-cell move.
 export function walkPose(previous,current,pixels,foot){
@@ -49,13 +49,17 @@ function scene(world,s){
   const hero={};
   for(const dir of ['up','down','left','right']) hero[dir]=[0,1,2].map(step=>v.upload(person(dir,false,step)));
   const icon=v.upload(marker());
+  const props={};
+  for(const {kind} of actors(world.maps[s.map])){
+    if(kind&&kind!=='npc'&&!props[kind]) props[kind]=[false,true].map(open=>v.upload(prop(kind,open)));
+  }
   if(s.dialogue){
     const windowTiles=tiles(20,6);
     dialogue(windowTiles.box,s.dialogue);
     v.mapTiles(v.win,windowTiles);
     v.wy=100;
   }
-  return {v,npc,hero,icon};
+  return {v,npc,hero,icon,props};
 }
 
 // Rebuild tile data only when map content changes. Walking updates SCX/SCY and OAM.
@@ -68,7 +72,7 @@ export function renderer(world){
       assets=scene(world,s);
       previous=key;
     }
-    const {v,npc,hero,icon}=assets;
+    const {v,npc,hero,icon,props}=assets;
     const origin=camera(map,player);
     v.scx=origin.x;
     v.scy=origin.y;
@@ -78,7 +82,9 @@ export function renderer(world){
     }
     actors(map).forEach((n,index)=>{
       const slot=4+6*index,x=n.x*16-origin.x,y=n.y*16-origin.y;
-      for(let i=0;i<4;i++) v.object(slot+i,x+(i%2)*8,y+(i>>1)*8,npc[i]);
+      const sprite=props[n.kind]?.[n.openWhen&&enabled(s,n.openWhen)?1:0]??npc;
+      for(let i=0;i<4;i++) v.object(slot+i,x+(i%2)*8,y+(i>>1)*8,sprite[i]);
+      if(sprite!==npc) return;
       v.object(slot+4,x+4,y-11,icon[0]);
       v.object(slot+5,x+4,y-3,icon[1]);
     });

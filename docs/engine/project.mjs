@@ -1,10 +1,10 @@
 import {layout,glyphs,marks} from './kana.mjs';
-import {actors,exitFor,stateIds} from './field.mjs';
+import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
 export const maxMaps=16;
-const maxActors=6, mapSize=3+3*maxActors+160, codeStart=6+maxMaps*mapSize;
+const maxActors=6, mapSize=3+5*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END'];
 const facing=['up','down','left','right'];
@@ -55,7 +55,9 @@ export function parseProject(text){
       (!('npc' in m)||record(m.npc)) && actors(m).length<=maxActors,key+'.npcs');
     const occupied=new Set();
     actors(m).forEach((n,i)=>{
-      check(fields(n,['name','x','y','script']) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script)
+      check(fields(n,['name','x','y','script','kind','openWhen']) &&
+        (!('kind' in n)||actorKinds.includes(n.kind)) &&
+        (!('openWhen' in n)||(n.kind&&n.kind!=='npc'&&bits.includes(n.openWhen))) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script)
         && !occupied.has(n.y*16+n.x),key+'.npcs['+i+']');
       occupied.add(n.y*16+n.x);
     });
@@ -121,7 +123,7 @@ export function encodeProject(w){
   maps.forEach((key,i)=>{
     const m=w.maps[key],offset=6+i*mapSize,npcs=actors(m);
     bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
-      ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script)])],offset);
+      ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script),actorKinds.indexOf(n.kind??"npc"),bits.indexOf(n.openWhen)+1])],offset);
     bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);
   });
   let count=0;

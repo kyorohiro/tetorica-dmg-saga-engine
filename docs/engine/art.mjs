@@ -105,3 +105,32 @@ export function marker(){
   mark.box(3,7,2,2,1);
   return mark;
 }
+
+// Four 8x8 object tiles per prop. Shade 0 is transparent on OBJ.
+export function prop(kind,open){
+  const sprite=tiles(2,2),{box}=sprite;
+  if(kind==='chest'){
+    box(1,open?1:4,14,open?14:11,ink);
+    box(2,open?2:5,12,open?5:3,dark);
+    box(3,open?2:5,10,1,light);
+    box(2,10,12,4,dark);
+    for(const x of [3,12]) box(x,10,1,4,light);
+    if(open) box(2,9,12,1,light);
+    else {
+      box(6,8,4,4,ink);
+      box(7,8,2,3,light);
+    }
+  } else {
+    box(1,1,14,15,ink);
+    box(3,2,10,1,light);
+    for(const x of [2,13]) box(x,3,1,13,dark);
+    if(open){
+      for(let i=0;i<3;i++) box(6-i,10+i*2,4+i*2,1,light);
+    } else {
+      for(const x of [4,7,10]) box(x,4,2,11,dark);
+      box(4,8,8,1,ink);
+      box(9,7,2,3,light);
+    }
+  }
+  return sprite;
+}

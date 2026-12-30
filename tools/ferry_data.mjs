@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {actors,exitFor,stateIds} from '../docs/engine/field.mjs';
+import {actors,exitFor,stateIds,actorKinds} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
-import {ground,building,person,marker} from '../docs/engine/art.mjs';
+import {ground,building,person,marker,prop} from '../docs/engine/art.mjs';
 
 export const keys=['up','down','left','right','action','pause','step'];
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
@@ -26,7 +26,7 @@ export function fixture(art=false,world=ferry){
   rows.push('static const Map maps[]={');
   maps.forEach((name,i)=>{
     const m=world.maps[name],npcs=actors(m);
-    const people=npcs.map(n=>'{'+[n.x,n.y,id(scripts,n.script)].join()+'}').join()||'{0,0,0}';
+    const people=npcs.map(n=>'{'+[n.x,n.y,id(scripts,n.script),id(actorKinds,n.kind??'npc'),bits.indexOf(n.openWhen)+1].join()+'}').join()||'{0,0,0,0,0}';
     const exits=['<','>'].map(t=>scripts.indexOf(exitFor(m,t)));
     rows.push('{rows'+i+','+[16,10,npcs.length,...exits].join()+',{'+people+'}},');
   });
@@ -68,6 +68,7 @@ function artData(texts){
     'static const Brush shore[]={'+shore.join()+'}, houses[]={'+houses.join()+'};');
   const sprites=[person('down',true)];
   for(const dir of keys.slice(0,4)) for(let i=0;i<3;i++) sprites.push(person(dir,false,i));
+  for(const kind of actorKinds.slice(1)) sprites.push(prop(kind,false),prop(kind,true));
   rows.push('static const uint8_t sprites[][64]={'+sprites.map(s=>'{'+s.data.join()+'}').join(',\n')+'};',
     'static const uint8_t icon[]={'+marker().data.join()+'};');
   const font={...glyphs,...marks},chars=Object.keys(font);

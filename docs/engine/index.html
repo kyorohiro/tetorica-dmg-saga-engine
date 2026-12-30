@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>灯台の渡し場 · Tetorica DMG</title>
 <link rel="stylesheet" href="style.css">
-<header><a href="../">← Tetorica DMG</a><span>PHASE 04　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
+<header><a href="../">← Tetorica DMG</a><span>PHASE 05　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
 <main>
 <section>
 <div class="heading">
@@ -24,15 +24,16 @@
 <button data-key="down" aria-label="下">↓</button>
 <button data-key="right" aria-label="右">→</button>
 </div>
-<button data-key="action">A　話す / 次へ</button>
+<button data-key="action">A　調べる / 次へ</button>
 </div>
-<p>黒い帽子を矢印キーで移動。相手の方を向いて A または Enter。</p>
+<p>黒い帽子を矢印キーで移動。人物・宝箱・扉の方を向いて A または Enter。</p>
 <div class="project">
 <input type="file" id="file" accept=".json,application/json" hidden>
 <button id="edit">地図・イベント編集</button>
 <button id="open">JSON を開く</button>
 <button id="save">書き出す</button>
 <button id="shore">3地図の例</button>
+<button id="key">森の鍵</button>
 <button id="seed">星の花</button>
 <button id="restore" disabled>標準に戻す</button>
 </div>
@@ -97,8 +98,11 @@
 <p id="toolHint"></p>
 <div class="bar" id="exits"></div>
 <div id="actorEdit" hidden>
-<div class="bar"><label>人物 <input id="npcName" maxlength="40"></label><label>イベント <select id="npcScript"></select></label></div>
-<div class="bar"><button id="moveNpc">人物を移す</button><button id="deleteNpc">人物を削除</button></div>
+<div class="bar"><label>種類 <select id="kind"><option value="npc">人物</option><option value="chest">宝箱</option><option value="door">扉</option></select></label>
+<label>名前 <input id="npcName" maxlength="40"></label><label>イベント <select id="npcScript"></select></label></div>
+<div id="appearance" hidden><label>開いた絵に切り替える条件 <select id="openWhen"></select></label>
+<p>見た目だけが変わります。入手や解錠、移動はイベントで指定します。</p></div>
+<div class="bar"><button id="moveNpc">移す</button><button id="deleteNpc">削除</button></div>
 </div>
 </section>
 <section>
@@ -121,7 +125,7 @@
 <dialog id="target" aria-labelledby="targetTitle">
 <div class="bar"><h2 id="targetTitle">移動先のマスを選択</h2><button id="cancelTarget">戻る</button></div>
 <select id="targetMap" aria-label="移動先の地図"></select>
-<p>人物のいない地面・道・花を選んでください。同じ地図の同じ向きの出口は移動先を共有します。</p>
+<p>何も置いていない地面・道・花を選んでください。同じ地図の同じ向きの出口は移動先を共有します。</p>
 <p id="targetNotice"></p>
 <div class="board"><canvas id="targetPreview" width="256" height="160" aria-hidden="true"></canvas><div id="targetCells"></div></div>
 </dialog>

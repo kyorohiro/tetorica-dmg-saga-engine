@@ -1,0 +1,73 @@
+{
+  "format": "tetorica-field-1",
+  "title": "森の鍵",
+  "state": {
+    "items": {"key":"森の鍵"},
+    "flags": {"unlocked":"扉の解錠"}
+  },
+  "hints": [
+    {"map":"spring","text":"泉に着いた！ 左端の矢印から森に戻れる。"},
+    {"when":"unlocked","text":"解錠した扉を調べると、もう一度泉に行ける。"},
+    {"when":"key","text":"森の鍵を持って扉を調べよう。"},
+    {"text":"正面の扉と、左にある宝箱を A で調べよう。"}
+  ],
+  "start": {"map":"wood","x":5,"y":5,"facing":"up"},
+  "maps": {
+    "wood": {
+      "name":"森の入口",
+      "rows":[
+        "TTTTTTTTTTTTTTTT",
+        "TTTTTTTT..f..TTT",
+        "TTT..TTT....TTTT",
+        "TT..TTT...TTTTTT",
+        "TT..T.T..f..TTTT",
+        "T..:::::....f.TT",
+        "T.f..:...T...TTT",
+        "TT...:..TT..TTTT",
+        "TTT..:...TTTTTTT",
+        "TTTTTTTTTTTTTTTT"
+      ],
+      "npcs":[
+        {"name":"森の扉","kind":"door","openWhen":"unlocked","x":5,"y":4,"script":"door"},
+        {"name":"宝箱","kind":"chest","openWhen":"key","x":3,"y":4,"script":"chest"}
+      ]
+    },
+    "spring": {
+      "name":"星の泉",
+      "rows":[
+        "TTTTTTTTTTTTTTTT",
+        "T..f...TT...f..T",
+        "T....~~~~~...f.T",
+        "T.f.~~~~~~~....T",
+        "T....~~~~~..f..T",
+        "<::::..f...::..T",
+        "T..f:::..:::...T",
+        "TT...f....f...TT",
+        "TTT...TT....TTTT",
+        "TTTTTTTTTTTTTTTT"
+      ],
+      "exits":{"<":"back"}
+    }
+  },
+  "scripts": {
+    "chest":[
+      ["HAS","key",4],
+      ["GIVE","key"],
+      ["SAY","もりの かぎを てにいれた！"],
+      ["END"],
+      ["SAY","たからばこは からっぽだ。"],
+      ["END"]
+    ],
+    "door":[
+      ["IF","unlocked",6],
+      ["HAS","key",4],
+      ["SAY","かぎが かかっている。"],
+      ["END"],
+      ["SET","unlocked"],
+      ["SAY","かちり！ とびらが ひらいた。"],
+      ["WARP","spring",1,5],
+      ["END"]
+    ],
+    "back":[["WARP","wood",5,5],["END"]]
+  }
+}

@@ -12,7 +12,7 @@ const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
 let renderField=display(ctx,world);
-const inspect=inspector();
+const inspect=inspector(()=>actors(world.maps[s.map]));
 const image=ctx.createImageData(160,144);
 let wasm,active=false,pending=[];
 function selectEngine(useWasm){
@@ -95,7 +95,7 @@ function compare(npc){
   $('#actor').textContent=npc.name;
   $('#branch').textContent=row?
     npc.script+' · PC '+row.pc+' · '+row.op+' '+row.key+(diff?'　最初の分岐差':''):
-    '話しかけると、命令が読んだ値と進み先を記録します。';
+    '調べると、命令が読んだ値と進み先を記録します。';
   const describe=(label,entry,b)=>{
     const line=document.createElement('span');
     line.textContent=b?label+'（入場 '+entry.visit+'）　'+b.value+' → PC '+b.next:label+'　未記録';
@@ -119,10 +119,10 @@ function render(previous=s){
     $('#state-'+id).textContent=id===world.state.lamp?(s.flags[id]?'点灯':'消灯'):(s.flags[id]?'ON':'OFF');
   if($('#bridge')) $('#bridge').textContent=bridgeOpen(world,s)?'開通':'未開通';
   $('#visits').textContent=s.visits[s.map]+' 回目';
-  const goal=objective(world,s)??(map.name+' · NPC '+actors(map).length+' 人');
+  const goal=objective(world,s)??(map.name+' · 調べられる場所 '+actors(map).length);
   $('#speech').textContent=s.dialogue?speaker+(s.paused?' · Step で次へ':' · A で次へ'):
     s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
-  ctx.canvas.setAttribute('aria-label',s.dialogue?speaker+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人');
+  ctx.canvas.setAttribute('aria-label',s.dialogue?speaker+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人。宝箱と扉は A で調べる');
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;
@@ -175,7 +175,7 @@ function describeIssue(t){
     return t.script+' · PC '+t.pc+' · '+t.op+' '+t.id+'　'+reason[t.outcome];
   }
   if(t.kind==='map') return t.map+' · '+t.name+'　移動できません';
-  return t.map+' ('+t.x+', '+t.y+') · '+(t.kind==='exit'?'出口 '+t.name+' に進めません':t.name+' に話しかけられません');
+  return t.map+' ('+t.x+', '+t.y+') · '+(t.kind==='exit'?'出口 '+t.name+' に進めません':t.name+(t.kind==='npc'?' に話しかけられません':' を調べられません'));
 }
 function setupPanel(){
   const report=analyze(world);
@@ -217,7 +217,7 @@ function replaceWorld(next,name){
   $('#project').textContent=name+(world===ferry?' · 標準データ':' · 読み込み完了');
   render();
 }
-for(const name of ['shore','seed']) $('#'+name).onclick=async()=>{
+for(const name of ['shore','seed','key']) $('#'+name).onclick=async()=>{
   const id=++request;
   try {
     const response=await fetch(new URL('./'+name+'.json',import.meta.url));

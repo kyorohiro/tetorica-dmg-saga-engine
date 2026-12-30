@@ -14,7 +14,7 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
       targets.push(t);
       lookup.set(cell(x,y),t);
     }
-    for(const n of actors(m)) add(n.x,n.y,'npc',n.name,n.script);
+    for(const n of actors(m)) add(n.x,n.y,n.kind??'npc',n.name,n.script);
     m.rows.forEach((row,y)=>[...row].forEach((t,x)=>{
       if(t==='<'||t==='>') add(x,y,'exit',t,exitFor(m,t));
     }));

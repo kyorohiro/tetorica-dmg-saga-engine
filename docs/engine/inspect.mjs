@@ -3,7 +3,7 @@ import {pixel,scanline} from './video.mjs';
 const hex=n=>'$'+n.toString(16).toUpperCase().padStart(2,'0');
 const $=id=>document.getElementById(id);
 
-export function inspector(){
+export function inspector(getActors){
   const canvas=$('atlas'),ctx=canvas.getContext('2d');
   const tabs=document.querySelectorAll('[data-view]');
   let v,view='events',cache,source,cell=0;
@@ -53,7 +53,9 @@ export function inspector(){
       if(!oy) continue;
       const row=document.createElement('tr');
       if(offsets.includes(p)) row.className='selected';
-      for(const value of [p/4,ox-8,oy-16,hex(id),hex(flags),p<16?'主人公':(p/4-4)%6<4?'NPC':'印'])
+      const slot=p/4-4;
+      const label=slot<0?'主人公':slot%6>=4?'印':getActors()[Math.floor(slot/6)]?.name;
+      for(const value of [p/4,ox-8,oy-16,hex(id),hex(flags),label])
         row.insertCell().textContent=value;
       rows.push(row);
     }

@@ -6,8 +6,8 @@ import {analyze} from '../docs/engine/reach.mjs';
 
 const example=name=>parseProject(readFileSync('docs/engine/'+name+'.json','utf8'));
 
-test('all three stories allow every target and both outcomes on revisits',()=>{
-  for(const name of ['ferry','shore','seed']){
+test('all stories allow every target and both outcomes on revisits',()=>{
+  for(const name of ['ferry','shore','seed','key']){
     const w=example(name), copy=structuredClone(w);
     const result=analyze(w);
     assert.ok(result.complete);

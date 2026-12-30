@@ -16,7 +16,7 @@ typedef struct { int first,count; } Brush;
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
-enum { MAP_HEADER=3+3*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
+enum { MAP_HEADER=3+5*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
 static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
@@ -33,9 +33,9 @@ EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
     world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5]};
     const uint8_t *p=project+6;
     for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
-        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0,0,0}}};
+        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0}}};
         for(int j=0;j<MAX_ACTORS;j++)
-            maps[i].actors[j]=(Actor){p[3+j*3],p[4+j*3],p[5+j*3]};
+            maps[i].actors[j]=(Actor){p[3+j*5],p[4+j*5],p[5+j*5],p[6+j*5],p[7+j*5]};
         for(int y=0;y<10;y++) grid[i][y]=(const char *)(p+MAP_HEADER+y*16);
     }
     for(int i=0;i<16;i++){
@@ -120,7 +120,7 @@ static void dialogue(const uint8_t *text) {
     map_tiles(0x1c00,6);
 }
 
-static uint8_t ids[13][4], sign_tiles[2];
+static uint8_t ids[17][4], sign_tiles[2];
 
 static void scene(const Field *s) {
     memset(&video,0,sizeof video);
@@ -129,6 +129,13 @@ static void scene(const Field *s) {
     background(&world.maps[s->map],field_bridge(&world,s),field_enabled(s,world.lamp));
     for(int i=0;i<13;i++) for(int j=0;j<4;j++) ids[i][j]=upload(sprites[i]+16*j);
     for(int i=0;i<2;i++) sign_tiles[i]=upload(icon+16*i);
+    const Map *m=&world.maps[s->map];
+    for(int j=0;j<m->count;j++){
+        int kind=m->actors[j].kind;
+        if(!kind) continue;
+        int first=13+2*(kind-1);
+        for(int i=first;i<first+2;i++) for(int k=0;k<4;k++) ids[i][k]=upload(sprites[i]+16*k);
+    }
     if(s->dialogue) dialogue(messages[world.scripts[s->script][s->pc-1].a]);
 }
 
@@ -158,7 +165,10 @@ static void compose(const Field *s,int x,int y,int pose) {
     }
     for(int j=0;j<m->count;j++){
         int slot=4+j*6,nx=m->actors[j].x*16,ny=m->actors[j].y*16;
-        for(int i=0;i<4;i++) object(slot+i,nx+i%2*8,ny+i/2*8,ids[0][i]);
+        Actor actor=m->actors[j];
+        int sprite=actor.kind ? 13+2*(actor.kind-1)+field_enabled(s,actor.open_when) : 0;
+        for(int i=0;i<4;i++) object(slot+i,nx+i%2*8,ny+i/2*8,ids[sprite][i]);
+        if(actor.kind) continue;
         object(slot+4,nx+4,ny-11,sign_tiles[0]);
         object(slot+5,nx+4,ny-3,sign_tiles[1]);
     }

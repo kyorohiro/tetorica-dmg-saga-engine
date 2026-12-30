@@ -120,7 +120,40 @@ test('05:4Bから7個を集めて05:B0で帰還し、25個で05:42まで歩く',
     check();
   }
   at(0x4f3b,30,58);
-  walk('LLUUUUUUUUUUURUUURUUUUUUUUUULUUUUUUUURUUUUULULLUUUUUUUULLUUUUURURU');
+  walk('LLUUUUUUUUUUURUUURUUUUUUUUUULUUUUUUUURUUUUULULLUUUUUUUULLUUUUURUR');
+  // 00:1E 直前から合計、内訳、6室の状態を独立に変更する。
+  at(0x4f3b,27,6);
+  {
+    const start=ram.slice(),before=call.save(),e=events.length,t=transfers.length;
+    const restore=()=>{
+      ram.set(start);call.restore(before);
+      events.length=e;transfers.length=t;
+    };
+    assert.deepEqual([...start.slice(0xc2ff,0xc304)],[1,0x11,0x11,0,0x10]);
+    const enter=open=>{
+      walk('U');
+      assert.deepEqual(events.slice(e),[0x1e]);
+      if(open)at(0x4fc6,26,41);
+      else at(0x4f3b,27,7);
+    };
+    for(let total=0;total<256;total++){
+      restore();
+      ram[0xc2d9]=total;
+      enter(total>=24);
+    }
+    for(let mask=0;mask<64;mask++)for(const total of [23,24]){
+      restore();
+      for(const [i,offset] of [0,1,1,2,2,4].entries()){
+        if(mask&(1<<i))ram[0xc2ff+offset]&=~(i%2?0x10:1);
+      }
+      const adjusted=counts.slice();
+      adjusted[7]-=24-total;
+      ram.set(inventory(adjusted),0xc2d9);
+      enter(total===24);
+    }
+    restore();
+  }
+  walk('U');
   at(0x4fc6,26,41);
   walk('UUUUUUUUUUULLUUUUURUUULLLLLUUUUUURRDDDDRRRRU');
   at(0x4fc6,26,19);

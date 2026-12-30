@@ -2759,21 +2759,39 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,0x34,0]);
     assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
     assert.equal(ram[0xc302],via?0xf0:0xe0);
-    // Copy the save region, supply the test item, and stop before charging it.
+    // Enter the item menu with the recruited party. Keep selection and transfer on one CPU.
     for(const item of [0x77,0xf3]){
-      const menu=await menuMachine(1,[0x5caa]);
+      const keys=[...Array(15).fill(0x10),1],reads=[];
+      let selection;
+      const arrival=Error("before VRAM update");
+      const menu=await routeMachine((pc,r,bank)=>{
+        if(reads.length===4 && pc===0x21c9)throw arrival;
+        if([0x5eb1,0xa4,0x18,0x1a9,0x1ad,0x191b,0x2d00,0x1a6f,0x3249,0x212c,0x2178].includes(pc) || dialogue.has(pc)) return 0xc9;
+        if(pc===0x1a7) return 0x3e;
+        if(pc===0x1a8){assert.ok(keys.length);return keys.shift();}
+        if(bank===1 && pc===0x5caa) selection=[r[0xc7ca],r[0xff8c]];
+        if(bank===7 && pc>=0x6fc0 && pc<0x7000) reads.push(pc);
+      },true,true);
+      menu.ram[0xff88]=menu.ram[0x2100]=1;
+      menu.ram.set(rom.subarray(0xe6,0xef),0xc0e0);
       menu.ram.set(ram.subarray(0xc200,0xc380),0xc200);
       menu.ram.set([0,0xc8],0xc779);
       menu.ram.set([0xcb,0,0xc9],0xc0e9);
       menu.ram.set([0x3e,0,0xc3],0xc0e4);
       menu.ram[0xc207]=100;
       menu.ram[0xc20f]=menu.ram[0xcff0]=item;
-      menu.ram[0xc210]=3;
-      menu.keys.push(...Array(15).fill(0x10),1);
-      menu.call(0x5bc6);
-      assert.equal(menu.reached.pop(),0x5caa);
-      assert.equal(menu.ram[0xc7ca],via?16:15);
-      assert.equal(menu.ram[0xff8c],via?15:14);
+      const count=rom[0x33e80+item];
+      menu.ram[0xc210]=count;
+      assert.throws(()=>menu.call(0x5bc6),e=>e===arrival);
+      assert.equal(keys.length,0);
+      assert.deepEqual(selection,via?[16,15]:[15,14]);
+      const entry=via?0x6ffc:0x6ff8;
+      assert.deepEqual(reads,[entry,entry+1,entry+2,entry+3]);
+      const r=menu.ram;
+      assert.equal(r[0xc210],count-1);
+      assert.deepEqual([r[0xc2a5]+256*r[0xc2a6],r[0xc42c]+5,r[0xc42d]+4],
+        via?[0x61fe,32,34]:[0x5ff9,25,20]);
+      assert.deepEqual([r[0xc2f6]>>4,r[0xc2fc],r[0xc293],r[0xc294]],[11,0x34,0x7c,1]);
     }
     talking=false;
   }

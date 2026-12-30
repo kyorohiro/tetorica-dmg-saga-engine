@@ -90,6 +90,7 @@ async function runtime(){
       menu.writes.push(a);
     }
     assert.ok(a>=0xc000 || a===0x2100 || (menu && a>=0x9800 && a<0xa000));
+    if(menu && a===0xc2a0) menu.orderWrites.push(v);
     ram[a]=v;
   },bootSP,0,0);
   function walk(path){
@@ -104,7 +105,7 @@ async function runtime(){
   const initial=call.save();
   const pos=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255,ram[0xc434]];
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
-  function enter(id,type,state){
+  function enter(id,type,state,order=0xe4){
     call.restore(initial);
     ram.fill(0);
     ram[0xff44]=0x90;
@@ -113,7 +114,7 @@ async function runtime(){
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
     seedDialogueStack(ram);
-    ram[0xc2a0]=0xe4;
+    ram[0xc2a0]=order;
     ram[0xc2fd]=0xff;
     ram.fill(255,0xc2b9,0xc2d9);
 
@@ -123,7 +124,7 @@ async function runtime(){
 
   }
   function openMenu(button,keys){
-    menu={trace:[],writes:[],keys};
+    menu={trace:[],writes:[],orderWrites:[],keys};
     ram[0xff89]=button;
     call(0x1a43);
     ram[0xff89]=0;
@@ -262,6 +263,12 @@ test('06:15から58CCを歩き、途中のA入力と固定枠の有無を比較�
   assert.deepEqual([...target],[1]);
 });
 
+const menuRoutes=[
+  [0x15,'UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDRU',15,1,1,2],
+  [0x15,'UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRRRRRDDDDDDDDDDDA',13,2,0,0x52],
+  [0xe1,'DDRRRUURUUUU',15,2,1,2]
+];
+
 // 初期隊列 E4 から1組だけ交換。最初のケースは Start → B の対照。
 for(const [i,j,expected] of [
   [0,0,0xe4],[0,1,0xe1],[0,2,0xc6],[0,3,0x27],[1,2,0xd8],[1,3,0x6c],[2,3,0xb4]
@@ -269,11 +276,7 @@ for(const [i,j,expected] of [
   const action=j ? `隊列変更（${i+1}番と${j+1}番）` : 'StartからBで復帰';
   test(`58CCで${action}後の固定枠の占有と会話を確かめる`,local,async()=>{
     const {ram,events,transfers,walk,pos,map,enter,openMenu}=await runtime();
-    for(const [id,path,y,mask,face,pose] of [
-      [0x15,'UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDRU',15,1,1,2],
-      [0x15,'UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRRRRRDDDDDDDDDDDA',13,2,0,0x52],
-      [0xe1,'DDRRRUURUUUU',15,2,1,2]
-    ]){
+    for(const [id,path,y,mask,face,pose] of menuRoutes){
       enter(id,6,1);
       walk(path);
       const before=[22,y,mask];
@@ -303,3 +306,52 @@ for(const [i,j,expected] of [
     }
   });
 }
+
+test('58CCで初期隊列24通りからSelectを閉じずに2回続けて交換',local,async()=>{
+  const {ram,call,events,transfers,walk,pos,map,enter,openMenu}=await runtime();
+  const orders=[],swaps=[];
+  for(let order=0;order<256;order++){
+    const members=[0,2,4,6].map(shift=>(order>>shift)&3);
+    if(new Set(members).size===4) orders.push(order);
+  }
+  assert.equal(orders.length,24);
+  for(let i=0;i<3;i++)for(let j=i+1;j<4;j++){
+    const keys=[...Array(i).fill(128),1,...Array(j-i).fill(128),1];
+    const swap=order=>{
+      const delta=((order>>(2*i))^(order>>(2*j)))&3;
+      return order^(delta<<(2*i))^(delta<<(2*j));
+    };
+    swaps.push({keys,swap});
+  }
+  const exhaustive=process.env.TETORICA_CROSSNPC_ORDERS==='1';
+  for(const [id,path,y,mask,face,pose] of menuRoutes)for(const [index,order] of orders.entries()){
+    enter(id,6,1,order);
+    walk(path);
+    const before=ram.slice(),cpuState=call.save();
+    const perLoop=y===13?[0xc607,0xc617,0xc627]:[0xc607,0xc627];
+    assert.deepEqual(pos(),[22,y,mask]);
+    assert.equal(ram[0xc2a0],order);
+    // 通常は初回の交換を隊列ごとに振り分け、経路ごとに全36組を4回ずつ通す。
+    const initialSwaps=exhaustive?swaps:[swaps[index%swaps.length]];
+    for(const first of initialSwaps)for(const second of swaps){
+      ram.set(before);
+      call.restore(cpuState);
+      events.length=transfers.length=0;
+      const {writes,orderWrites}=openMenu(4,[...first.keys,...second.keys,2]);
+      const midway=first.swap(order),after=second.swap(midway);
+      assert.equal(orderWrites.length,4);
+      assert.deepEqual([orderWrites[1],orderWrites[3],ram[0xc2a0]],[midway,after,after]);
+      assert.deepEqual(writes,[...perLoop,...perLoop]);
+      assert.deepEqual(ram.slice(0xc600,0xc630),before.subarray(0xc600,0xc630));
+      assert.equal(ram[0xc436],face);
+      assert.equal(ram[0xc605],pose);
+      assert.deepEqual(pos(),[22,y,mask]);
+      assert.deepEqual(events,[]);
+      walk(y===13?'DDA':'UA');
+      assert.deepEqual(pos(),[22,y,mask]);
+      assert.deepEqual(events,[0]);
+      assert.deepEqual(transfers,[]);
+      assert.equal(map(),0x58cc);
+    }
+  }
+});

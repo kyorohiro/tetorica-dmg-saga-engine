@@ -840,7 +840,7 @@ test('Local SM83: 19 0B fills the first free slot or retries forced replacement'
 
 async function menuMachine(startBank=11,stops=[]){
   const keys=[];
-  const {rom,ram,call}=await machine(startBank,stops,false,(a,r,bank)=>{
+  const {rom,ram,call,reached}=await machine(startBank,stops,false,(a,r,bank)=>{
     // Skip VRAM transfer, frame waits, DMA and scrolling. Inject one key per poll.
     if([0xa4,0x10,0x18,0x1a9,0x1ad].includes(a)) return 0xc9;
     if(a===0x1a7) return 0x3e;
@@ -848,7 +848,7 @@ async function menuMachine(startBank=11,stops=[]){
     if(bank!==startBank && [1,11,13].includes(bank) && a>=0x4000 && a<0x8000)
       return rom[(bank-1)*0x4000+a];
   },true);
-  return {rom,ram,call,keys};
+  return {rom,ram,call,keys,reached};
 }
 
 test('Local SM83: 47 menu and 44 comparison',local,async()=>{
@@ -1303,5 +1303,63 @@ test('Local SM83: revival before a queued action preserves it, but skipped turns
     assert.equal(ram[actor+0x43],id);
     call(0x4579);
     assert.deepEqual([...ram.slice(actor+0x43,actor+0x45)],[255,0]);
+  }
+});
+
+test('Local SM83: 7C selects all allies and spends its single use even without casualties',local,async()=>{
+  const menu=await menuMachine(1,[0x6b81]);
+  const {rom,ram,call,reached}=await machine(13,[0x01e3,0x4217],true);
+  const uses=rom[0x33e80+0x7c];
+  assert.equal(uses,1);
+  assert.equal(rom[0x32f80+8*0x7c],0x11);
+  for(let type=0;type<4;type++) for(let slot=0;slot<8;slot++) for(const scenario of ['healthy','fallen','interrupted']){
+    const interrupted=scenario==='interrupted';
+    ram.fill(0,0xc000,0xe000);
+    ram[0xc0e4]=0x3e;
+    ram[0xc0e6]=0xc3;
+    ram[0xff8b]=1;
+    ram[0xc2a0]=0xe4;
+    ram[0xc205]=type;
+    ram.fill(255,0xc20f,0xc21f);
+    const item=0xc20f+2*slot;
+    ram.set([0x7c,uses],item);
+    for(let i=0;i<5;i++) ram.set([100,0,100,0],0xc207+32*i);
+    call(0x405b);
+    ram[0xd500]=ram[0xd501]=1;
+    if(scenario==='fallen'){
+      ram[0xd101]=0;
+      ram.set([128,0,0],0xd140);
+    }
+    // Supply only the equipment cursor keys. The menu builds the entire action.
+    menu.ram.set(ram.subarray(0xc000,0xe000),0xc000);
+    menu.ram[0xff8b]=1;
+    menu.ram.set([0xcb,0,0xc9],0xc0e9);
+    menu.ram.set([0,0xc6],0xc779);
+    menu.keys.push(...Array(slot).fill(0x10),1);
+    menu.call(0x6b53);
+    assert.equal(menu.keys.length,0);
+    assert.deepEqual([...menu.ram.slice(0xd043,0xd047)],[0x7c,0,8,slot]);
+    const count=0xd014+3*slot;
+    assert.equal(menu.ram[count],1);
+    ram.set(menu.ram.subarray(0xd043,0xd047),0xd043);
+    ram.set([0,0,255],0xd803);
+    if(interrupted){
+      ram[0xd001]=0;
+      ram.set([128,0,0],0xd040);
+    }
+    reached.length=0;
+    call(0x417b);
+    assert.equal(reached.at(-1),0x4217);
+    assert.equal(ram[0xd90c],interrupted?0:0x36);
+    assert.equal(ram[0xd101],1);
+    assert.equal(ram[0xd141],100);
+    assert.equal(ram[count],interrupted?1:0);
+    if(!interrupted){
+      menu.ram.set(ram.subarray(0xd000,0xd100),0xd000);
+      menu.call(0x6b53);
+      assert.deepEqual(menu.reached.splice(0),[0x6b81]);
+    }
+    call(0x437e);
+    assert.deepEqual([...ram.slice(item,item+2)],interrupted?[0x7c,1]:type<2?[255,255]:[0x7c,0]);
   }
 });

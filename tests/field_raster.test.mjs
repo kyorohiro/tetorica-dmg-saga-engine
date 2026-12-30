@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {ferry} from '../docs/engine/ferry.mjs';
@@ -9,22 +9,27 @@ import {start,input} from '../docs/engine/field.mjs';
 import {renderer,walkPose} from '../docs/engine/draw.mjs';
 import {video,raster} from '../docs/engine/video.mjs';
 
+import {createFerry} from '../docs/engine/wasm.mjs';
 import {fixture} from '../tools/ferry_data.mjs';
 
 const route='aaaaadu'+'r'.repeat(19)+'uaaaa'+'l'.repeat(19)+'uaa';
 const controls={u:'up',d:'down',l:'left',r:'right',a:'action',p:'pause',s:'step'};
-function* walk(){
+function* walk(wasm){
   const s=start(ferry),draw=renderer(ferry);
   yield ['start',draw(s)];
   let foot=0;
   for(const [i,key] of [...route].entries()){
     const {map,x,y}=s;
     input(ferry,s,controls[key]);
+    if(wasm){
+      wasm.send(controls[key]);
+      assert.ok(wasm.check(s),'WASM state after input '+i);
+    }
     const label=i+' '+key+' '+s.map;
     if(s.map===map && (x!==s.x || y!==s.y)){
       foot=1-foot;
       for(let p=1;p<16;p++){
-        yield [label+' +'+p,draw(s,walkPose({x,y},s,p,foot))];
+        yield [label+' +'+p,draw(s,walkPose({x,y},s,p,foot)),p];
       }
     }
     yield [label,draw(s)];
@@ -93,4 +98,21 @@ test('C99 raster matches JS at every field pixel',{
     assert.ok(pgm.subarray(header.length).equals(output.subarray(pixels,2*pixels)));
     t.diagnostic(fieldCount+' field frames, '+(frames.length-fieldCount)+' edge cases, '+size+' pixels');
   } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('published WASM follows JS inputs, video memory and pixels',async()=>{
+  const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'));
+  let count=0;
+  for(const [label,v,progress] of walk(wasm)){
+    const {video,pixels}=wasm.frame(progress);
+    for(const k of ['scx','scy','wy','tileCount']) assert.equal(video[k],v[k],label+' '+k);
+    for(const k of ['vram','oam']) assert.ok(Buffer.from(v[k]).equals(video[k]),label+' '+k);
+    const rgba=raster(v);
+    const diff=pixels.findIndex((g,i)=>rgba[i*4]!==g);
+    assert.equal(diff,-1,label+' first different pixel');
+    count++;
+  }
+  assert.equal(count,624);
+  wasm.send('reset');
+  assert.ok(wasm.check(start(ferry)));
 });

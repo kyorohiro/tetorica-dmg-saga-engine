@@ -55,3 +55,8 @@ nav button,[data-key=reset]{font-size:13px;padding:5px 7px}
 #sprites th{width:auto}
 #sprites tr:not(.selected){color:inherit;background:none}
 #sprites .selected{color:#a1e8cc;background:#23383c}
+.heading{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:10px}
+.heading h1{margin-bottom:0;font-size:22px}
+.heading button{padding:4px 7px;font-size:12px;border-radius:6px 0 0 6px}
+.heading #wasm{border-radius:0 6px 6px 0;min-width:76px}
+#warning{color:#ffc577;font-size:13px}

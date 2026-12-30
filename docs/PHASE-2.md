@@ -121,3 +121,19 @@ printf 'a' | w/build/ferry > w/build/first.pgm
 - C 側で所持品とフラグから地形を選び、タイルの重複排除、カメラ、足の切り替え、OAM、Window と濁点の配置を計算する。描画テストの往復624画面、14,376,960画素で JavaScript 版と一致。人工的な重なりなどの6条件は前節の共通 VRAM 試験だけに含む。
 
 対象は同梱の2地図。対話式のウィンドウや実機向けの転送処理は含まない。
+
+### ブラウザーで JavaScript と C / WASM を切り替える
+
+[操作画面](engine/)の見出し右側で切り替える。最初は JavaScript。WASM の読み込み中に行った操作も、準備ができた時点で C 側に渡す。歩行の途中で切り替えると着地点を表示する。会話、Pause、入場回数、所持品はそのまま引き継ぐ。
+
+- 両実装は同じ入力を受け取る。入力ごとにマップ、位置、向き、所持品、フラグ、入場数、会話待ち、停止、イベントと PC、直近10命令の遷移を[照合する](engine/wasm.mjs)。読み込み失敗や状態の不一致は画面に表示し、JavaScript で続行する。
+- 画素と VRAM・BG・Window・OAM は選択側から取得する。内部状態タブの説明文、操作案内と初回・再訪の比較表示は JavaScript が担当する。全画素の比較は自動テストで行う。
+- 同梱の [ferry.wasm](engine/ferry.wasm) は HTTP 配信で使える。C ソースや地図・絵・台詞を変更したら、Node.js と Emscripten（確認版 6.0.6）でリポジトリ直下から再生成する。
+
+```sh
+sh tools/build_ferry_wasm.sh
+node --test tests/field*.test.mjs tests/visits.test.mjs
+node tests/check_engine.mjs
+```
+
+最後のブラウザー検査には Playwright と Chromium が必要。WASM の624画面で VRAM・OAM・使用タイル数・スクロール・WY・画素が JavaScript と一致した。ブラウザーでも会話中と手動実行中の切り替え、解析パネル、通信の遅延と失敗を検査した。

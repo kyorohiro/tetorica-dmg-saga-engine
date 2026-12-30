@@ -10,7 +10,7 @@ try {
   page.setDefaultTimeout(3000);
   await page.route('**/*', route=>{
     const path=new URL(route.request().url()).pathname;
-    if(!/^\/engine\/(?:[a-z]+\.(?:mjs|css))?$/.test(path)) return route.abort();
+    if(!/^\/engine\/(?:[a-z]+\.(?:mjs|css|wasm))?$/.test(path)) return route.abort();
     return route.fulfill({path:resolve('docs',path.slice(1)+(path.endsWith('/')?'index.html':''))});
   });
   await page.goto('http://localhost/engine/');
@@ -43,10 +43,20 @@ try {
     return Array.from(image.data.filter((_,i)=>i%4===0));
   });
   const ground=await windowPixels();
+  const switchTo=async id=>{
+    const picture=()=>page.locator('.screen canvas').evaluate(c=>c.toDataURL());
+    const before=await picture();
+    await page.click('#'+id);
+    assert.equal(await page.getAttribute('#'+id,'aria-pressed'),'true');
+    assert.equal(await picture(),before);
+    assert.equal(await read('warning'),'');
+  };
+  await switchTo('wasm');
   await click('pause');
   await press('a');
   await click('step');
   await click('step');
+  await switchTo('js');
   const dialogue=await windowPixels();
   assert.deepEqual([...new Set(dialogue)].sort(),[0,255]);
   assert.match(await page.locator('.screen canvas').getAttribute('aria-label'),/ひがしの とうだい/);
@@ -56,6 +66,7 @@ try {
   await click('step');
   assert.deepEqual(await windowPixels(),ground);
   assert.equal(await read('bridge'),'開通');
+  await switchTo('wasm');
   await click('pause');
   await press('a');
   // The left rail of the bridge moves from x=120 to x=104 after one step.
@@ -70,6 +81,7 @@ try {
   await click('up');
   await click('action');
   assert.equal(await read('light'),'点灯');
+  await switchTo('js');
   await checkShades();
   await click('action');
   for(let i=0;i<19;i++) await press('ArrowLeft');
@@ -88,6 +100,7 @@ try {
   assert.match(await read('paths'),/初回　未記録再訪　未記録/);
   assert.equal(await page.locator('#events tbody tr').count(),0);
   const view=name=>page.click('[data-view="'+name+'"]');
+  await switchTo('wasm');
   await view('tiles');
   assert.equal(await page.locator('#atlas').evaluate(c=>c.width),128);
   await page.locator('#atlas').hover({position:{x:1,y:1}});
@@ -112,6 +125,24 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await view('events');
   assert.ok(await page.isVisible('#bridge'));
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  await page.route('**/ferry.wasm',async route=>{
+    await wait;
+    await route.fallback();
+  },{times:1});
+  await page.reload({waitUntil:'domcontentloaded'});
+  assert.ok(await page.isDisabled('#wasm'));
+  await press('a');
+  assert.deepEqual(await windowPixels(),dialogue);
+  release();
+  await switchTo('wasm');
+  await page.route('**/ferry.wasm',route=>route.abort());
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#warning').textContent.length>0);
+  assert.ok(await page.isDisabled('#wasm'));
+  await press('a');
+  assert.match(await page.getAttribute('.screen canvas','aria-label'),/ひがしの とうだい/);
   assert.deepEqual(errors,[]);
   console.log('Field browser checks passed');
 } finally {await browser.close();}

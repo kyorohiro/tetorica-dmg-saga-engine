@@ -7,7 +7,11 @@
 <header><a href="../">← Tetorica DMG</a><span>PHASE 02　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
 <main>
 <section>
+<div class="heading">
 <h1>灯台の渡し場 <small>自作デモ · 160 × 144</small></h1>
+<div role="group" aria-label="描画エンジン"><button id="js" aria-pressed="true">JavaScript</button><button id="wasm" disabled aria-pressed="false">読込中…</button></div>
+</div>
+<div id="warning" role="alert"></div>
 <div class="screen">
 <div class="bar"><b id="map"></b><code id="pos"></code></div>
 <canvas width="160" height="144" aria-label="黒い帽子が主人公、「！」の人物が話せる人"></canvas>

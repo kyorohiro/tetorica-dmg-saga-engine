@@ -36,7 +36,7 @@ static void paint(int x,int y,Brush brush) {
 
 static uint8_t upload(const uint8_t *tile) {
     for(int i=0;i<used;i++) if(!memcmp(video.vram+16*i,tile,16)) return i;
-    if(used>=256){ fputs("Tile capacity exceeded\n",stderr); exit(1); }
+    if(used>=256) abort();
     memcpy(video.vram+16*used,tile,16);
     return used++;
 }
@@ -111,7 +111,9 @@ static void object(int slot,int x,int y,int tile) {
     p[0]=y+16; p[1]=x+8; p[2]=tile;
 }
 
-static void render(const Field *s,int x,int y,int pose,bool raw) {
+static uint8_t pixels[FIELD_WIDTH*FIELD_HEIGHT];
+
+static void compose(const Field *s,int x,int y,int pose) {
     const Map *m=&world.maps[s->map];
     int nx=m->npc_x*16,ny=m->npc_y*16;
     video.scx=scroll(x,m->width,FIELD_WIDTH);
@@ -124,10 +126,68 @@ static void render(const Field *s,int x,int y,int pose,bool raw) {
     }
     object(8,nx+4,ny-11,sign_tiles[0]);
     object(9,nx+4,ny-3,sign_tiles[1]);
-    uint8_t pixels[FIELD_WIDTH*FIELD_HEIGHT];
     field_raster(&video,pixels);
-    if(!raw) printf("P5\n%d %d\n255\n",FIELD_WIDTH,FIELD_HEIGHT);
-    if(!fwrite(pixels,sizeof pixels,1,stdout)) exit(1);
+}
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#define API EMSCRIPTEN_KEEPALIVE
+#else
+#define API static
+#endif
+
+static Field game;
+static int dx,dy,foot;
+static unsigned revision;
+
+API void ferry_reset(void) {
+    field_start(&world,&game);
+    dx=dy=foot=0;
+    scene(&game);
+    revision++;
+}
+
+API void ferry_input(int key) {
+    if(key<UP || key>STEP) return;
+    Field before=game;
+    field_input(&world,&game,(enum Key)key);
+    if(before.map!=game.map || before.items!=game.items || before.flags!=game.flags ||
+       before.dialogue || game.dialogue){
+        scene(&game);
+        revision++;
+    }
+    dx=game.x-before.x;
+    dy=game.y-before.y;
+    if(before.map!=game.map || abs(dx)+abs(dy)!=1) dx=dy=0;
+    else foot^=1;
+}
+
+API const uint8_t *ferry_frame(int progress) {
+    if(progress<0 || progress>16) progress=16;
+    int pose=(dx||dy) && progress>=2 && progress<14 ? foot+1 : 0;
+    compose(&game,game.x*16-dx*(16-progress),game.y*16-dy*(16-progress),pose);
+    return pixels;
+}
+
+#ifdef __EMSCRIPTEN__
+EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_vram(void) { return video.vram; }
+EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_oam(void) { return video.oam; }
+EMSCRIPTEN_KEEPALIVE const int *ferry_state(void) {
+    static int state[18+3*TRACE_SIZE];
+    int values[]={game.map,game.x,game.y,game.facing,game.items,game.flags,
+        game.visits[0],game.visits[1],game.paused,game.dialogue,game.script,
+        game.script==NO_SCRIPT?-1:game.pc,video.scx,video.scy,video.wy,used,revision,game.count};
+    memcpy(state,values,sizeof values);
+    for(int i=0;i<game.count;i++){
+        state[18+3*i]=game.trace[i].script;
+        state[19+3*i]=game.trace[i].pc;
+        state[20+3*i]=game.trace[i].next;
+    }
+    return state;
+}
+#else
+static void output(int progress) {
+    if(!fwrite(ferry_frame(progress),sizeof pixels,1,stdout)) exit(1);
 }
 
 int main(int argc,char **argv) {
@@ -136,27 +196,23 @@ int main(int argc,char **argv) {
 #endif
     bool raw=argc==2 && !strcmp(argv[1],"--frames");
     if(argc!=1 && !raw) return 2;
-    Field s;
-    field_start(&world,&s);
-    int key,foot=0;
-    if(raw){ scene(&s); render(&s,s.x*16,s.y*16,0,true); }
+    ferry_reset();
+    int key;
+    if(raw) output(16);
     while((key=getchar())!=EOF){
         if(strchr(" \r\n\t",key)) continue;
         const char *keys="udlraps", *k=strchr(keys,key);
         if(!k || !key){ fputs("Expected u d l r a p s\n",stderr); return 2; }
-        Field before=s;
-        field_input(&world,&s,(enum Key)(k-keys));
-        if(!raw) continue;
-        if(before.map!=s.map || before.items!=s.items || before.flags!=s.flags ||
-           before.dialogue || s.dialogue) scene(&s);
-        int dx=s.x-before.x,dy=s.y-before.y;
-        if(before.map==s.map && abs(dx)+abs(dy)==1){
-            foot^=1;
-            for(int i=1;i<16;i++)
-                render(&s,before.x*16+dx*i,before.y*16+dy*i,i>=2 && i<14?1+foot:0,true);
+        ferry_input((int)(k-keys));
+        if(raw){
+            if(dx||dy) for(int i=1;i<16;i++) output(i);
+            output(16);
         }
-        render(&s,s.x*16,s.y*16,0,true);
     }
-    if(!raw){ scene(&s); render(&s,s.x*16,s.y*16,0,false); }
+    if(!raw){
+        printf("P5\n%d %d\n255\n",FIELD_WIDTH,FIELD_HEIGHT);
+        output(16);
+    }
     return ferror(stdin) || fflush(stdout) ? 1 : 0;
 }
+#endif

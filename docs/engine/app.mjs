@@ -1,3 +1,4 @@
+import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
 import {ferry as world} from './ferry.mjs';
 import {start,input,firstDifference} from './field.mjs';
@@ -9,22 +10,70 @@ const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
 const renderField=display(ctx,world);
 const inspect=inspector();
-function draw(state,player){inspect(renderField(state,player));}
+const image=ctx.createImageData(160,144);
+let wasm,active=false,pending=[];
+function selectEngine(useWasm){
+  active=useWasm;
+  $('#js').setAttribute('aria-pressed',!active);
+  $('#wasm').setAttribute('aria-pressed',active);
+  paint(s);
+}
+$('#js').onclick=()=>selectEngine(false);
+$('#wasm').onclick=()=>selectEngine(true);
+
+function unavailable(error){
+  console.error(error);
+  wasm=pending=null;
+  $('#wasm').disabled=true;
+  $('#wasm').textContent='C / WASM';
+  $('#warning').textContent=error.message+'　JavaScript で続行します。';
+  selectEngine(false);
+}
+async function load(){
+  try {
+    const response=await fetch(new URL('./ferry.wasm',import.meta.url));
+    if(!response.ok) throw Error(response.statusText);
+    wasm=await createFerry(await response.arrayBuffer());
+    for(const key of pending) wasm.send(key);
+    pending=null;
+  } catch {
+    unavailable(Error('WASM を読み込めませんでした。'));
+    return;
+  }
+  if(!wasm.check(s)) return unavailable(Error('C と JS の内部状態が一致しません。'));
+  $('#wasm').textContent='C / WASM';
+  $('#wasm').disabled=false;
+}
+function draw(previous,progress=16){
+  if(!active){
+    inspect(renderField(s,progress===16?undefined:walkPose(previous,s,progress,foot)));
+    return;
+  }
+  const {pixels,video}=wasm.frame(progress);
+  for(let i=0;i<pixels.length;i++){
+    const j=4*i;
+    image.data[j]=image.data[j+1]=image.data[j+2]=pixels[i];
+    image.data[j+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  inspect(video);
+}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let frame,foot=0;
 function paint(previous){
   cancelAnimationFrame(frame);
   const dx=s.x-previous.x, dy=s.y-previous.y;
-  if(previous.map!==s.map || Math.abs(dx)+Math.abs(dy)!==1 || reducedMotion.matches){
+  if(previous.map!==s.map || Math.abs(dx)+Math.abs(dy)!==1){
     draw(s);
     return;
   }
   // Animation never delays inputs or advances event state.
   foot=1-foot;
+  if(reducedMotion.matches) return draw(s);
   const startTime=performance.now();
   function tick(now){
     const pixels=Math.max(0,Math.min(16,Math.round((now-startTime)*16/100)));
-    draw(s,walkPose(previous,s,pixels,foot));
+    draw(previous,pixels);
     if(pixels<16) frame=requestAnimationFrame(tick);
   }
   tick(startTime);
@@ -86,6 +135,11 @@ function send(key){
   const previous={map:s.map,x:s.x,y:s.y};
   if(key==='reset'){s=start(world);foot=0;}
   else input(world,s,key);
+  if(pending) pending.push(key);
+  if(wasm){
+    wasm.send(key);
+    if(!wasm.check(s)) unavailable(Error('C と JS の内部状態が一致しません。'));
+  }
   render(key==='reset'?s:previous);
 }
 for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
@@ -101,3 +155,4 @@ document.addEventListener('keydown',event=>{
   if(!event.repeat||key!=='action') send(key);
 });
 render();
+load();

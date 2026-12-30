@@ -650,7 +650,7 @@ test('Local Goddess joins before 06:4D but leaves before the recovery in event 0
   const state=new Uint8Array(32), flags=new Uint8Array(flagCount);
   state[13]=3;
   const hall=maps.find(m=>m.address===0x6233);
-  const row=evaluate(hall.rows,state,flags).find(r=>r.number===8);
+  const row=evaluate(hall.rows,state,flags).find(r=>r.slot && r.number===8);
   assert.deepEqual([row.type,row.event],[1,0xe6]);
   const join=dialogue(rom,scriptEntry(rom,row.type,row.event),state,Array(20).fill(0));
   assert.equal(join.end,'finished');
@@ -675,6 +675,31 @@ test('Local Goddess joins before 06:4D but leaves before the recovery in event 0
     .map(s=>[s.bank,s.pc,s.op,s.after??s.returned??s.includeFifth]),[
       [11,0x6810,0x14,0],[11,0x686e,9,true],[11,0x6886,0x3e,false]
     ]);
+
+  // Replay the same branch in order, including the intermediate placements
+  // during the battle script. Only the last pair remains after it returns.
+  const room=maps.find(m=>m.address===door.target);
+  const speakers=()=>evaluate(room.rows,state,flags)
+    .filter(r=>r.slot && r.type===1 && r.event===0xe7).map(r=>r.number);
+  assert.deepEqual(speakers(),[]);
+  const changes=[];
+  for(const step of result.steps){
+    applyStep(step,state,flags);
+    if(step.after!=null && [0,13].includes(step.id))
+      changes.push([step.pc,state[0],state[13],speakers()]);
+  }
+  assert.deepEqual(changes,[
+    [0x6810,0,4,[]],[0x6813,0,7,[1]],[0x6874,0,8,[2]],[0x6891,0,9,[3,4]]
+  ]);
+  const passage=()=>evaluate(hall.rows,state,flags)
+    .filter(r=>r.slot && (r.number===6 || r.number===11)).map(r=>r.number);
+  assert.deepEqual(passage(),[11]);
+  const after=dialogue(rom,scriptEntry(rom,1,0xe7),state,[]);
+  assert.equal(after.end,'finished');
+  assert.deepEqual(after.steps.filter(s=>s.after!=null).map(s=>[s.bank,s.pc,s.id,s.after]),
+    [[10,0x73f9,13,10]]);
+  for(const step of after.steps) applyStep(step,state,flags);
+  assert.deepEqual([state[0],state[13],passage()],[0,10,[6]]);
 });
 
 test('Local return route 06:C4 to 06:AF meets the 00:04 direction switch before 06:AB',{skip:!existsSync(file)},()=>{

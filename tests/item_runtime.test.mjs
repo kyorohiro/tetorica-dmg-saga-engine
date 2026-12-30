@@ -2431,3 +2431,54 @@ test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occup
     }
   }
 });
+
+test('Local SM83: post-battle 01:E7 removes the hall blocker on return without restoring the Goddess',local,async()=>{
+  const trace=[];
+  const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,
+    0xe06,0x1045,0xcc2,0x3c93]);
+  const {ram,call}=await routeMachine((pc,r,bank)=>{
+    if(skip.has(pc)) return 0xc9;
+    if(pc===0x391d) trace.push([r[0xc443],r[0xc442]]);
+    if(pc===0x710 && bank===10){
+      const at=r[0xffa2]+256*r[0xffa3];
+      if(at===0x73f9 || at===0x73fc) trace.push([at,r[0xc2f6]>>4,r[0xc2fc]]);
+    }
+  },true);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  ram.set([0,0xc8],0xc779);
+  ram[0xc2a0]=0xe4;
+  ram[0xc2fc]=0x39; // 00:42 success branch, state 00 remains zero
+  ram[0xc2fd]=0xef;
+  ram[0xc2d9]=67;
+  ram[0xc0a9]=38;
+  ram.set([0x33,0x62],0xc2a5);
+  ram.set([27,38,80,64],0xc42c);
+  ram.set([0x4d,6],0xc442);
+  call(0x391d);
+  assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x4c,0x63]);
+  const before=ram.slice(), cpu=call.save();
+  for(const talk of [false,true]){
+    ram.set(before);
+    call.restore(cpu);
+    trace.length=0;
+    if(talk){
+      // Place the party just south of placement 4, facing north.
+      const x=ram[0xc42c]+5, y=(ram[0xc42d]+4)&255;
+      ram[0xd000+y*64+x]&=127;
+      ram[0xd020+7*64]|=128;
+      ram.set([27,3,80,64],0xc42c);
+      ram[0xc436]=ram[0xc438]=1;
+      ram.fill(255,0xc442,0xc444);
+      ram[0xff89]=1;
+      call(0x1a43);
+      ram[0xff89]=0;
+      assert.deepEqual(trace,[[1,0xe7],[0x73f9,0,0x39],[0x73fc,0,0x3a]]);
+    }
+    ram.set([0xbf,6],0xc442);
+    call(0x391d);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x33,0x62]);
+    assert.equal(ram[0xc2f6]>>4,0);
+    assert.equal(ram[0xd8a0],talk?0x41:0xc1);
+    assert.equal(ram[0xd660]>>7,Number(talk));
+  }
+});

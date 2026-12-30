@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -75,7 +75,7 @@ test('07:5F24 逃走までの乱数消費と次回の通常遭遇',local,async()
   r.set(rom.subarray(0xe6,0xef),0xc0e0);
   for(let i=0;i<4;i++) r.set([100,0,100,0,90,90,90,90],0xc207+32*i);
   r[0xff88]=r[0x2100]=7;
-  r.set([0,0xc8],0xc779);
+  seedDialogueStack(r);
   r.set([0xcb,0,0xc9],0xc0e9);
   r[0xc2a0]=0xe4;
   r[0xc2f6]=0xb0;

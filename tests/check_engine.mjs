@@ -44,11 +44,18 @@ try {
   await click('action');
   assert.equal(await read('light'),'点灯');
   await checkShades();
+  await click('action');
+  for(let i=0;i<19;i++) await press('ArrowLeft');
+  await press('ArrowUp');
+  await press('a');
+  assert.match(await read('branch'),/PC 0 · HAS pass/);
+  assert.match(await read('paths'),/0 → PC 1.*1 → PC 5/);
   if(process.env.FIELD_SCREENSHOT) await page.screenshot({path:process.env.FIELD_SCREENSHOT});
   await page.setViewportSize({width:360,height:760});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await click('reset');
   assert.equal(await read('pass'),'なし');
+  assert.match(await read('paths'),/初回　未記録再訪　未記録/);
   assert.equal(await page.locator('tbody tr').count(),0);
   assert.deepEqual(errors,[]);
   console.log('Field browser checks passed');

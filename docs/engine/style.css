@@ -33,3 +33,7 @@ th:first-child{width:76px}th:nth-child(2){width:36px}th:nth-child(3){width:58px}
 tbody tr:first-child{color:#ffc577;background:#312e25}
 #next{color:#a1e8cc}
 @media(max-width:800px){main{grid-template-columns:1fr}header span{display:none}.pad{gap:4px}.controls{font-size:13px}.controls button{padding:5px}}
+#compare{padding:10px 0;margin-bottom:12px;border-block:1px solid #405353}
+#compare h2{font-size:15px}
+#branch{margin:4px 0;color:#ffc577}
+#paths{display:flex;flex-wrap:wrap;gap:4px 16px;font:13px/1.6 monospace}

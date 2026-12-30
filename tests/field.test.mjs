@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ferry} from '../docs/engine/ferry.mjs';
-import {start,input,tileAt} from '../docs/engine/field.mjs';
+import {start,input,tileAt,firstDifference} from '../docs/engine/field.mjs';
 
 function setup(){
   const s=start(ferry);
@@ -56,4 +56,22 @@ test('talking twice before departure checks the pass without a second GIVE',()=>
   assert.deepEqual(s.trace.slice(0,3).map(t=>t.pc),[6,5,0]);
   assert.equal(s.trace.filter(t=>t.op==='GIVE').length,1);
   assert.equal(s.flags.report,undefined);
+});
+
+test('retain first divergence across log eviction, repeated talks and reset',()=>{
+  const [s,run]=setup();
+  run('action','action','action','action','action');
+  assert.equal(s.comparisons.guard.latest,undefined);
+  run(...repeat('right',19),'up','action','action',...repeat('left',19),'up','pause','action');
+  assert.equal(firstDifference(s.comparisons.guard),null);
+  run('step');
+  const expected={
+    before:{pc:0,op:'HAS',key:'pass',value:0,next:1},
+    after:{pc:0,op:'HAS',key:'pass',value:1,next:5}
+  };
+  assert.deepEqual(firstDifference(s.comparisons.guard),expected);
+  run('pause','action',...repeat('action',6));
+  assert.equal(s.trace.length,10);
+  assert.deepEqual(firstDifference(s.comparisons.guard),expected);
+  assert.deepEqual(start(ferry).comparisons,{});
 });

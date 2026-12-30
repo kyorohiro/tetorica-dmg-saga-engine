@@ -2,12 +2,31 @@ export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 
 export function start(world) {
   return {...world.start, items:[], flags:{}, visits:{[world.start.map]:1},
-    event:null, dialogue:null, trace:[], paused:false, hint:''};
+    event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 
 export function tileAt(world,s,x,y) {
   const tile=world.maps[s.map].rows[y]?.[x];
   return tile==='=' && !s.items.includes('pass') ? '~' : tile;
+}
+
+// Keep the first conversation of each entry separate from the rolling log.
+function recordBranch(s,script,branch) {
+  const visit=s.visits[s.map];
+  const history=s.comparisons[script]??={first:{visit,branches:[]}};
+  if (history.first.visit!==visit && history.latest?.visit!==visit)
+    history.latest={visit,branches:[]};
+  const current=history.latest??history.first;
+  if (!current.complete) current.branches.push(branch);
+}
+
+export function firstDifference(history) {
+  if (!history?.latest) return null;
+  for (const before of history.first.branches) {
+    const after=history.latest.branches.find(row=>row.pc===before.pc);
+    if (after && before.next!==after.next) return {before,after};
+  }
+  return null;
 }
 
 function execute(world,s) {
@@ -19,6 +38,7 @@ function execute(world,s) {
     case 'IF': {
       const yes=op==='HAS' ? s.items.includes(a) : !!s.flags[a];
       if (yes) next=b;
+      recordBranch(s,script,{pc,op,key:a,value:Number(yes),next});
       result=a+' '+Number(yes)+' → '+next;
       break;
     }
@@ -31,10 +51,15 @@ function execute(world,s) {
       s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
-    case 'END': next=null; break;
+    case 'END': {
+      const history=s.comparisons[script];
+      if (history) (history.latest??history.first).complete=true;
+      next=null;
+      break;
+    }
     default: throw Error('Unknown instruction '+op);
   }
-  s.trace.unshift({script,pc,op,result});
+  s.trace.unshift({script,pc,op,result,next});
   s.trace.length=Math.min(10,s.trace.length);
   s.event=next===null ? null : {script,pc:next};
 }

@@ -1,14 +1,32 @@
 import {ferry as world} from './ferry.mjs';
-import {start,input} from './field.mjs';
+import {start,input,firstDifference} from './field.mjs';
 import {draw} from './draw.mjs';
 
 let s=start(world);
 const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
+function compare(npc){
+  const history=s.comparisons[npc.script];
+  const diff=firstDifference(history);
+  const row=diff?.before??history?.first.branches[0];
+  $('#actor').textContent=npc.name;
+  $('#branch').textContent=row?
+    npc.script+' · PC '+row.pc+' · '+row.op+' '+row.key+(diff?'　最初の分岐差':''):
+    '話しかけると、命令が読んだ値と進み先を記録します。';
+  const describe=(label,entry,b)=>{
+    const line=document.createElement('span');
+    line.textContent=b?label+'（入場 '+entry.visit+'）　'+b.value+' → PC '+b.next:label+'　未記録';
+    return line;
+  };
+  $('#paths').replaceChildren(
+    describe('初回',history?.first,row),
+    describe('再訪',history?.latest,diff?.after??history?.latest?.branches[0]));
+}
 function render(){
   const map=world.maps[s.map], pass=s.items.includes('pass');
   draw(ctx,world,s);
+  compare(map.npc);
   $('#map').textContent=map.name;
   $('#pos').textContent='X '+s.x+'  Y '+s.y;
   $('#pass').textContent=pass?'所持 × 1':'なし';
@@ -16,7 +34,7 @@ function render(){
   $('#light').textContent=s.flags.light?'点灯':'消灯';
   $('#visits').textContent=s.visits[s.map]+' 回目';
   const goal=!pass?'目の前の渡し守に話しかけよう。':
-    s.flags.report?'渡し場に帰還。命令履歴で通行証の確認を振り返れます。':
+    s.flags.report?'渡し場に帰還。初回と再訪の比較で通行証の確認を振り返れます。':
     s.flags.light?'灯台に明かりがともった。渡し守にもう一度話してみよう。':
     s.map==='river'?'橋を渡り、右端の矢印から灯台へ。':'灯台の右にいる灯台守に話しかけよう。';
   $('#speech').textContent=s.dialogue?map.npc.name+'「'+s.dialogue+'」':

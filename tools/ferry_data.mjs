@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import {ferry} from '../docs/engine/ferry.mjs';
+import {glyphs,marks} from '../docs/engine/kana.mjs';
+import {ground,building,person,marker} from '../docs/engine/art.mjs';
+
+export const keys=['up','down','left','right','action','pause','step'];
+export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
+export const bits=['pass','light','report'];
+export function id(list,name){
+  const index=list.indexOf(name);
+  assert.notEqual(index,-1,name);
+  return index;
+}
+
+// Generate data only. Neither implementation supplies the other's control flow.
+export function fixture(art=false){
+  const rows=[],texts=[];
+  assert.equal(maps.length,2);
+  for(const [i,name] of maps.entries()){
+    const m=ferry.maps[name];
+    assert.ok(m.rows.every(r=>r.length===m.rows[0].length));
+    rows.push('static const char *rows'+i+'[]={'+m.rows.map(r=>JSON.stringify(r)).join()+'};');
+  }
+  rows.push('static const Map maps[]={');
+  maps.forEach((name,i)=>{
+    const {rows:grid,npc,exit}=ferry.maps[name];
+    rows.push('{rows'+i+','+[grid[0].length,grid.length,npc.x,npc.y,id(scripts,npc.script),id(scripts,exit)].join()+'},');
+  });
+  rows.push('};');
+  scripts.forEach((name,i)=>{
+    rows.push('static const Instruction code'+i+'[]={');
+    for(const [op,a,b=0,c=0] of ferry.scripts[name]){
+      const arg=op==='WARP'?id(maps,a):op==='SAY'?texts.push(a)-1:op==='END'?0:id(bits,a);
+      rows.push('{'+[op==='IF'?'IF_FLAG':op,arg,b,c].join()+'},');
+    }
+    rows.push('};');
+  });
+  rows.push('static const Instruction *scripts[]={'+scripts.map((_,i)=>'code'+i).join()+'};');
+  const {map,x,y,facing}=ferry.start;
+  rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),id(bits,'pass')].join()+'};');
+  if(art) rows.push(artData(texts));
+  return rows.join('\n');
+}
+
+// Static brush strokes for each type of terrain, never a rendered map.
+function artData(texts){
+  const rows=[],strokes=[];
+  function brush(paint){
+    const start=strokes.length;
+    paint((...rect)=>strokes.push('{'+rect.join()+'}'));
+    return '{'+start+','+(strokes.length-start)+'}';
+  }
+  const land=[];
+  for(const t of '.~Tf:<>='){
+    const variants=Array.from({length:11},(_,seed)=>brush(box=>ground(box,0,0,t,seed,false)));
+    land.push("['"+t+"']={"+variants.join()+'}');
+  }
+  const shore=Array.from({length:11},(_,seed)=>brush(box=>ground(box,0,0,'~',seed,true)));
+  const houses=['H','L','L'].map((t,i)=>brush(box=>building(box,0,0,t,i===2)));
+  rows.push('static const Rect strokes[]={'+strokes.join(',\n')+'};',
+    'static const Brush land[128][11]={'+land.join(',\n')+'};',
+    'static const Brush shore[]={'+shore.join()+'}, houses[]={'+houses.join()+'};');
+  const sprites=[person('down',true)];
+  for(const dir of keys.slice(0,4)) for(let i=0;i<3;i++) sprites.push(person(dir,false,i));
+  rows.push('static const uint8_t sprites[][64]={'+sprites.map(s=>'{'+s.data.join()+'}').join(',\n')+'};',
+    'static const uint8_t icon[]={'+marker().data.join()+'};');
+  const font={...glyphs,...marks},chars=Object.keys(font);
+  rows.push('static const uint8_t glyph[][8]={'+Object.values(font).map(bits=>
+    '{'+bits.match(/../g).map(pair=>parseInt(pair,16)).join()+'}').join(',\n')+'};',
+    'enum { FIRST_MARK='+Object.keys(glyphs).length+', LIGHT_BIT='+id(bits,'light')+' };');
+  const lines=texts.map(text=>{
+    const bytes=[...text.replaceAll(' ','　').normalize('NFD')].map(c=>c==='\n'?254:id(chars,c));
+    return '(const uint8_t[]){'+bytes.join()+',255}';
+  });
+  rows.push('static const uint8_t *const messages[]={'+lines.join(',\n')+'};');
+  return rows.join('\n');
+}

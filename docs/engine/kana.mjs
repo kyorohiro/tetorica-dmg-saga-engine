@@ -1,6 +1,6 @@
 // Original glyphs. Seven ink columns and seven rows in an 8x8 cell.
 // Each hex pair is one row, with bit 6 on the left.
-const glyphs={
+export const glyphs={
   あ:'107e143e555922', い:'00404241495120', う:'1c003c42020418',
   え:'1c007c08183446', お:'10744438545224',
   か:'10127a29294912', き:'087c043e201c00', く:'02040810080402',
@@ -23,7 +23,7 @@ const glyphs={
   ょ:'00000407041c1a', '！':'08080808080008', '？':'1c220204080008',
   '。':'00000000304830', '　':'00000000000000', 'ー':'0000007f000000'
 };
-const marks={'\u3099':'00000000000a0500','\u309a':'00000000060a0c00'};
+export const marks={'\u3099':'00000000000a0500','\u309a':'00000000060a0c00'};
 
 export function layout(text){
   const lines=text.normalize('NFC').split('\n');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {ferry} from '../docs/engine/ferry.mjs';
@@ -9,16 +9,17 @@ import {start,input} from '../docs/engine/field.mjs';
 import {renderer,walkPose} from '../docs/engine/draw.mjs';
 import {video,raster} from '../docs/engine/video.mjs';
 
+import {fixture} from '../tools/ferry_data.mjs';
+
+const route='aaaaadu'+'r'.repeat(19)+'uaaaa'+'l'.repeat(19)+'uaa';
+const controls={u:'up',d:'down',l:'left',r:'right',a:'action',p:'pause',s:'step'};
 function* walk(){
   const s=start(ferry),draw=renderer(ferry);
   yield ['start',draw(s)];
-  const repeat=(k,n)=>Array(n).fill(k);
-  const route=[...repeat('action',5),'down','up',...repeat('right',19),'up',
-    ...repeat('action',4),...repeat('left',19),'up','action','action'];
   let foot=0;
-  for(const [i,key] of route.entries()){
+  for(const [i,key] of [...route].entries()){
     const {map,x,y}=s;
-    input(ferry,s,key);
+    input(ferry,s,controls[key]);
     const label=i+' '+key+' '+s.map;
     if(s.map===map && (x!==s.x || y!==s.y)){
       foot=1-foot;
@@ -74,6 +75,22 @@ test('C99 raster matches JS at every field pixel',{
           assert.fail(label+' at ('+p%160+','+Math.floor(p/160)+') C='+c+' JS='+rgba.slice(j,j+4));
       }
     });
+    // A second executable receives only the input keys at runtime.
+    writeFileSync(join(dir,'ferry.h'),fixture(true));
+    const demo=join(dir,'ferry');
+    execFileSync(cc,['-std=c99','-Wall','-Wextra','-Werror','-Iengine','-I'+dir,
+      'engine/field.c','engine/video.c','engine/ferry.c','-o',demo]);
+    const native=execFileSync(demo,['--frames'],{input:route,maxBuffer:size});
+    assert.equal(native.length,fieldCount*pixels);
+    for(let i=0;i<native.length;i++) if(native[i]!==output[i]){
+      const frame=Math.floor(i/pixels), p=i%pixels;
+      assert.fail(frames[frame].label+' at ('+p%160+','+Math.floor(p/160)+') standalone='+native[i]+' expected='+output[i]);
+    }
+    const header=Buffer.from('P5\n160 144\n255\n');
+    const pgm=execFileSync(demo,[],{input:'p a s s'});
+    assert.deepEqual(pgm.subarray(0,header.length),header);
+    // Pause, talk, step HAS, step SAY = the first automatic dialogue.
+    assert.ok(pgm.subarray(header.length).equals(output.subarray(pixels,2*pixels)));
     t.diagnostic(fieldCount+' field frames, '+(frames.length-fieldCount)+' edge cases, '+size+' pixels');
   } finally {rmSync(dir,{recursive:true,force:true});}
 });

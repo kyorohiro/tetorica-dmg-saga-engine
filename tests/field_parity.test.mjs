@@ -7,43 +7,7 @@ import {join} from 'node:path';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {start,input} from '../docs/engine/field.mjs';
 
-const keys=['up','down','left','right','action','pause','step'];
-const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
-const bits=['pass','light','report'];
-function id(list,name){
-  const index=list.indexOf(name);
-  assert.notEqual(index,-1,name);
-  return index;
-}
-
-// Generate data only. Neither implementation supplies the other's control flow.
-function fixture(){
-  const rows=[];
-  assert.equal(maps.length,2);
-  for(const [i,name] of maps.entries()){
-    const m=ferry.maps[name];
-    assert.ok(m.rows.every(r=>r.length===m.rows[0].length));
-    rows.push('static const char *rows'+i+'[]={'+m.rows.map(r=>JSON.stringify(r)).join()+'};');
-  }
-  rows.push('static const Map maps[]={');
-  maps.forEach((name,i)=>{
-    const {rows:grid,npc,exit}=ferry.maps[name];
-    rows.push('{rows'+i+','+[grid[0].length,grid.length,npc.x,npc.y,id(scripts,npc.script),id(scripts,exit)].join()+'},');
-  });
-  rows.push('};');
-  scripts.forEach((name,i)=>{
-    rows.push('static const Instruction code'+i+'[]={');
-    for(const [op,a,b=0,c=0] of ferry.scripts[name]){
-      const arg=op==='WARP'?id(maps,a):['END','SAY'].includes(op)?0:id(bits,a);
-      rows.push('{'+[op==='IF'?'IF_FLAG':op,arg,b,c].join()+'},');
-    }
-    rows.push('};');
-  });
-  rows.push('static const Instruction *scripts[]={'+scripts.map((_,i)=>'code'+i).join()+'};');
-  const {map,x,y,facing}=ferry.start;
-  rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),id(bits,'pass')].join()+'};');
-  return rows.join('\n');
-}
+import {keys,id,maps,bits,scripts,fixture} from '../tools/ferry_data.mjs';
 
 const mask=names=>names.reduce((m,k)=>m|(1<<id(bits,k)),0);
 function snapshot(s){

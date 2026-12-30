@@ -1,3 +1,4 @@
+import {route40} from './route_40.mjs';
 import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -65,20 +66,6 @@ test('SM83 で状態06の4戦をつなぎ秘宝36個から40個で00:48の門を
     if(a>=0xc2da && a<0xc2ea && !(a&1)) gains.push([(a-0xc2da)/2,v,battles.length]);
     ram[a]=v;
   },bootSP,0,0);
-  const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
-  const y=()=>(ram[0xc42d]+4)&255;
-  const at=(id,x,row)=>assert.deepEqual([map(),ram[0xc42c]+5,y()],[id,x,row]);
-  function walk(path){
-    for(const part of path.match(/[UDLR]\d+/g)){
-      for(let n=0;n<Number(part.slice(1));n++){
-        ram[0xff89]={U:64,D:128,L:32,R:16}[part[0]];
-        call(0x1a43);
-        ram[0xff89]=0;
-        for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
-        call(0x1a43);
-      }
-    }
-  }
   const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),
     ...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
   const initial=call.save();
@@ -95,56 +82,11 @@ test('SM83 で状態06の4戦をつなぎ秘宝36個から40個で00:48の門を
     ram[0xc2fd]=0xff;
     ram.fill(255,0xc2b9,0xc2d9);
     ram[0xc2f9]=state<<4;
-    const counts=[4,4,5,4,4,4,5,4,0,0,1,0,0,1];
-    ram.set(inventory(counts),0xc2d9);
+    const initialCounts=[4,4,5,4,4,4,5,4,0,0,1,0,0,1];
+    ram.set(inventory(initialCounts),0xc2d9);
     ram[0xc0a9]=38;
     ram.set([0xfe,0x61],0xc2a5);
-    ram.set([0x4e,5],0xc442);
-    call(0x391d);
-
-    function talk(id,after,relic){
-      ram[0xff89]=1;
-      call(0x1a43);
-      ram[0xff89]=0;
-      assert.equal(events.at(-1),id);
-      assert.equal(ram[0xc2f9]>>4,after);
-      if(relic!=null) counts[relic]++;
-      assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(counts));
-    }
-    at(0x54a2,10,10);
-    walk('L1D5R3D1R2U2');
-    if(state===4){
-      at(0x54a2,14,14);
-      assert.equal(ram[0xc600]&128,128);
-      walk('U2');
-    }else{
-      at(0x54a2,14,15);
-      talk(0x194,4,0);
-      walk('U3');
-    }
-    at(0x547f,14,14);
-    talk(0x193,5);
-    walk('U5');
-    at(0x547f,14,10);
-    talk(0x192,6,1);
-    walk('U2');
-    at(0x5463,10,5);
-    walk('U2L3D1L2U2');
-    at(0x5463,5,3);
-    talk(0x191,7,3);
-    walk('U2');
-    at(0x5458,26,28);
-    walk('L1D6R6D1R1D4');
-    at(0x5444,38,21);
-    walk('L2U1L3U7L4U4L1U1');
-    at(0x5444,28,9);
-    talk(0x190,8,4);
-    walk('U1');
-    at(0x5321,32,61);
-    walk('U59');
-    at(0x5321,32,2);
-    walk('D2R6U1R1U1R1U1');
-    at(0x61fe,32,20);
+    const counts=route40({ram,call,events,inventory});
     const omit=Number(state===4);
     assert.deepEqual(events,[0x194,0x193,0x192,0x191,0x190,0x32,4,4,4,4,0x48].slice(omit));
     assert.deepEqual(changes,[4,5,6,7,8].slice(omit));

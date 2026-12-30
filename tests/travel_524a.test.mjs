@@ -1,3 +1,4 @@
+import {collect25,to501B} from './route_prior25.mjs';
 import {to5131} from './route_prior26.mjs';
 import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
@@ -130,9 +131,9 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
   const initial=call.save();
   for(const [recruit,state05,start] of [
     [false,1,'direct'],[true,0,'direct'],[true,1,'direct'],
-    [true,1,'town'],[true,1,'approach'],[true,1,'gate']
+    [true,1,'eighteen'],[true,1,'town'],[true,1,'approach'],[true,1,'gate']
   ]){
-    const fromTown=start==='town';
+    const fromTown=start==='town'||start==='eighteen';
     const from26=start!=='direct';
     ram.fill(0);
     ram[0xff44]=0x90;
@@ -155,15 +156,26 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       if(fromTown){
         const prior=before.slice();
         prior[3]--;
-        ram.set(inventory(prior),0xc2d9);
-        ram.set([0x7c,5],0xc442);
-        call(0x391d);
-        walk(to5131.join(''));
+        if(start==='eighteen'){
+          const env={ram,call,walk,at,inventory,events,transfers,battles};
+          collect25(env);
+          to501B(env);
+          assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(prior));
+          // Keep the machine intact, reset only the observation logs.
+          events.length=changes.length=battles.length=gains.length=0;
+          transfers.splice(0,transfers.length-1);
+          walk(to5131.slice(1).join(''));
+        }else{
+          ram.set(inventory(prior),0xc2d9);
+          ram.set([0x7c,5],0xc442);
+          call(0x391d);
+          walk(to5131.join(''));
+        }
         assert.deepEqual(events,[0x27,0x52]);
-        assert.deepEqual(transfers,[0x57c,0x585,0x6ff,0x596,0x598,0x59a,0x59c,0x59e]);
+        assert.deepEqual(transfers,[...(start==='eighteen'?[]:[0x57c]),0x585,0x6ff,0x596,0x598,0x59a,0x59c,0x59e]);
         assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(before));
         events.length=0;
-        transfers.splice(0,7);
+        transfers.splice(0,transfers.length-1);
       }else{
         ram.set(inventory(before),0xc2d9);
         ram[0xc2f8]=0x10;

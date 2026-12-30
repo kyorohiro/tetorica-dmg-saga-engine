@@ -263,6 +263,8 @@ function describeWrites(writes) {
 function describeFieldEvent(e) {
   let text=hex(e.pc)+' · '+hex(e.type)+' '+hex(e.arg);
   if (e.extra!=null) text+=' '+hex(e.extra);
+  if (e.type===0xf0 && e.arg<4) text+=' · プレイヤーを'+directions[e.arg]+'へ1マス強制移動';
+  if (e.type===0xf0 && e.arg===0x0d) text+=' · 現在の状態で地形を再展開（00:2232）';
   if (e.type===0xf1 || e.type===0xf6) {
     const steps=e.arg>>4;
     text+=' · '+(e.type===0xf1?'プレイヤー':'NPC 枠 '+((e.extra&15)+1));

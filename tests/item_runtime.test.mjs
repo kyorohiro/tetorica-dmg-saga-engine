@@ -1646,3 +1646,89 @@ test('Local SM83: compare forced movement preview for all attributes 80–BF',lo
     assert.deepEqual([...ram.slice(0xc42c,0xc42e)],[[32,33],[32,31],[31,32],[33,32]][forced.direction]);
   }
 });
+
+test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,async()=>{
+  const rebuilds=[], refresh=[];
+  const {rom,ram,call}=await machine(7,[],false,(pc,r,bank)=>{
+    if(pc===0x3b1f) refresh.push(r[0xc2fd]&15);
+    if(pc===0x2232) rebuilds.push(r[0xc2fd]&15);
+    // Skip video transfers, waits and drawing. Keep event dispatch and scrolling counters.
+    if([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
+        0x2104,0x2155,0x29e2].includes(pc)) return 0xc9;
+    if(pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
+  });
+  const terrain=commands(rom,0x6097);
+  for(let n=0;n<16;n++){
+    ram.fill(0,0xc000,0xe000);
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set([0,0xc8],0xc779);
+    ram[0xc2f6]=0xb0;
+    ram[0xc2fc]=4;
+    ram[0xc2fd]=n;
+    ram.set([0xfe,0x61],0xc2a5);
+    ram.set([28,33,80,64],0xc42c);
+    function event(type,arg){
+      ram.set([arg,type],0xc442);
+      call(0x391d);
+    }
+    function check(v){
+      const state=new Uint8Array(32);
+      state[0]=11;
+      state[13]=4;
+      state[15]=v;
+      const cells=drawTiles(terrain,state,rom);
+      for(let y=7;y<=57;y++) assert.equal(ram[0xd020+64*y]&31,cells[32+64*y]&31);
+    }
+    refresh.length=rebuilds.length=0;
+    event(6,0xaf);
+    assert.equal(ram[0xc2fd],n);
+    assert.deepEqual(rebuilds,[n]);
+    check(n);
+    assert.deepEqual([...ram.slice(0xc42c,0xc430)],[27,254,80,64]);
+    function step(y,expected=y===6 || y===58?[4,0]:[0,0xf0]){
+      assert.equal((ram[0xc42d]+4)&255,y);
+      call(0x27d2);
+      assert.deepEqual([...ram.slice(0xc442,0xc444)],expected);
+      call(0x391d);
+      for(let i=0;i<16 && ram[0xc43d];i++) call(0x391d);
+      assert.equal(ram[0xc43d],0);
+      return (ram[0xc42d]+4)&255;
+    }
+    // Supply ordinary walking between events without simulating joypad input.
+    function place(y){
+      ram[0xd020+64*((ram[0xc42d]+4)&255)]&=127;
+      ram[0xc42d]=y-4;
+      ram[0xd020+64*y]|=128;
+    }
+    function enter(){
+      place(6);
+      return step(6);
+    }
+    for(const y of [3,4,5]){ place(y); assert.equal(step(y,[255,255]),y); }
+    assert.equal(enter(),n===5 || n===15?7:5);
+    assert.equal(ram[0xc2fd],n===4?15:n===5?3:n===15?5:4);
+    assert.equal(ram[0xc2f6],0xb0);
+    assert.deepEqual(rebuilds,n===5?[5,3]:n===15?[15,5]:[n]);
+    check(rebuilds.at(-1));
+    if(n===5){
+      assert.equal(step(7,[1,0xf0]),6);
+      assert.equal(step(6),5);
+    }
+    if(n!==4 && n!==15) assert.equal(enter(),5);
+    if(n!==15) assert.equal(enter(),7);
+    for(let y=7;y<=58;y++) assert.equal(step(y),y+1);
+    assert.equal(ram[0xc2fd],3);
+    assert.equal(ram[0xc2f6],0xb0);
+    check(3);
+    assert.deepEqual(refresh,n===5?[3,5,3]:[5,3]);
+    assert.deepEqual(rebuilds,[n,...refresh]);
+    for(const y of [59,60]){ place(y); assert.equal(step(y,[255,255]),y); }
+    place(61);
+    step(61,[0x32,0]);
+    place(62);
+    step(62,[0x9d,0]);
+    step(63,[0xab,6]);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x10,0x60]);
+    assert.equal(ram[0xc2f6],0xb0);
+  }
+});

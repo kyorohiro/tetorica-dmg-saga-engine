@@ -55,7 +55,7 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
   const events=[], transfers=[];
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
-  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   const call=createCpu(a=>{
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
@@ -80,13 +80,16 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
   }
   const initial=call.save();
   const pos=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255,ram[0xc434]];
+  const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const short='DDDRRR',long='DRRRRRRRUULDDDD';
   for(const [path,x,y,face,mask] of [
     [short,40,40,0,1],[long+'LLL',40,40,0,2],
     [short+'RD',41,41,2,1],[long+'DLL',41,41,2,2],
-    ['UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDR',22,15,1,1]
+    ['UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDR',22,15,1,1],
+    ['UUU',22,15,1,2]
   ]){
-    const [id,type,state]=x===22?[0x15,6,1]:[0x6f,5,0];
+    const returning=x===22 && mask===2;
+    const [id,type,state]=x===22?[returning?0xe1:0x15,6,1]:[0x6f,5,0];
     call.restore(initial);
     ram.fill(0);
     ram[0xff44]=0x90;
@@ -103,17 +106,29 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
     ram.set([id,type],0xc442);
     call(0x391d);
 
-
+    if(returning){
+      // 58EE から南へ出て 06:E2 で 58CC に戻り、00:30 を踏む。
+      assert.equal(map(),0x58ee);
+      assert.deepEqual(pos().slice(0,2),[2,5]);
+      walk('D');
+      assert.equal(map(),0x58cc);
+      assert.deepEqual(pos(),[18,19,0]);
+      walk('DRRRUUR');
+      assert.deepEqual(pos(),[22,18,2]);
+      assert.deepEqual(events,[0x30]);
+    }
     walk(path.slice(0,-1));
+    if(state) assert.deepEqual(pos(),returning?[22,16,2]:[21,15,1]);
     assert.equal(ram[0xc434],mask);
     walk(path.at(-1));
     assert.deepEqual(pos(),[x,y,mask]);
     walk('DULR'[face]);
     assert.deepEqual(pos(),[x,y,mask]);
     assert.equal(ram[0xc436],face);
-    assert.equal(ram[0xc2a5]+256*ram[0xc2a6],state?0x58cc:0x4f1d);
-    assert.deepEqual(transfers,[type*256+id]);
-    assert.deepEqual(events,[]);
+    assert.equal(ram[0xc2fe]&15,state);
+    assert.equal(map(),state?0x58cc:0x4f1d);
+    assert.deepEqual(transfers,returning?[0x6e1,0x6e2]:[type*256+id]);
+    assert.deepEqual(events,returning?[0x30]:[]);
     const p=state?0xc600:0xc620;
     assert.deepEqual([ram[p]&63,ram[p+2]&63,ram[p+9],ram[p+10],ram[p+11]],
       state?[22,14,0,0,0]:[40,41,0x1d,0,2]);

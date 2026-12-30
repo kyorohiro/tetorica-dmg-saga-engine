@@ -8,6 +8,11 @@ story.state.items.spear='銛';
 const river=story.maps.river;
 river.npcs=[river.npc,{kind:'chest',name:'宝箱',script:'weapon',openWhen:'spear',x:7,y:4}];
 delete river.npc;
+river.npcs.push({name:'釣り人',script:'angler',x:2,y:6,walk:'down'});
+story.scripts.angler=[
+  ['IF','light',3],['SAY','ひがしの とうだいが くらいよ。'],['END'],
+  ['SAY','あかりが みえる！'],['END']
+];
 story.scripts.weapon=[
   ['HAS','spear',4],['GIVE','spear'],['SAY','もりを そうびした！'],['END'],
   ['SAY','からっぽだ。'],['END']

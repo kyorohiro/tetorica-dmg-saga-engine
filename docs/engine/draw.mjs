@@ -1,15 +1,15 @@
 import {npcSheet,actorSheet} from './sprites.mjs';
-import {drawTerrain,ground,building,marker,prop} from './art.mjs';
+import {person,drawTerrain,ground,building,marker,prop} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
-import {actors,tileAt,bridgeOpen,lampLit,enabled} from './field.mjs';
+import {position,actors,tileAt,bridgeOpen,lampLit,enabled} from './field.mjs';
 
 // Distance in whole pixels along one adjacent-cell move.
 export function walkPose(previous,current,pixels,foot){
   return {
     x:previous.x*16+(current.x-previous.x)*pixels,
     y:previous.y*16+(current.y-previous.y)*pixels,
-    stride:pixels>=2 && pixels<14?foot+1:0
+    progress:pixels,stride:pixels>=2 && pixels<14?foot+1:0
   };
 }
 
@@ -61,13 +61,16 @@ function scene(world,s){
     if(n.pixels) portraits[index]=v.upload(npcSheet(world,n));
     if(kind&&kind!=='npc'&&!props[kind]) props[kind]=[false,true].map(open=>v.upload(prop(kind,open)));
   }
+  const views={};
+  if(!world.sprites?.npc&&actors(world.maps[s.map]).some(n=>!n.pixels&&(n.kind??'npc')==='npc'))
+    for(const d of ['up','down','left','right']) views[d]=v.upload(person(d,true));
   if(s.dialogue){
     const windowTiles=tiles(20,6);
     dialogue(windowTiles.box,s.dialogue);
     v.mapTiles(v.win,windowTiles);
     v.wy=100;
   }
-  return {v,npc,hero,icon,props,portraits};
+  return {v,npc,hero,icon,props,portraits,views};
 }
 
 // Rebuild tile data only when map content changes. Walking updates SCX/SCY and OAM.
@@ -80,7 +83,7 @@ export function renderer(world){
       assets=scene(world,s);
       previous=key;
     }
-    const {v,npc,hero,icon,props,portraits}=assets;
+    const {v,npc,hero,icon,props,portraits,views}=assets;
     const origin=camera(map,player);
     v.scx=origin.x;
     v.scy=origin.y;
@@ -89,8 +92,11 @@ export function renderer(world){
       v.object(i,player.x-origin.x+dx,player.y-origin.y+dy,hero[s.facing][player.stride??0][i]);
     }
     actors(map).forEach((n,index)=>{
-      const slot=4+6*index,x=n.x*16-origin.x,y=n.y*16-origin.y;
-      const sprite=props[n.kind]?.[n.openWhen&&enabled(s,n.openWhen)?1:0]??portraits[index]??npc;
+      const slot=4+6*index,now=position(n,s,index);
+      const before=position(n,{away:s.away^s.moved},index),remaining=16-(player.progress??16);
+      const x=now.x*16+(before.x-now.x)*remaining-origin.x;
+      const y=now.y*16+(before.y-now.y)*remaining-origin.y;
+      const sprite=props[n.kind]?.[n.openWhen&&enabled(s,n.openWhen)?1:0]??portraits[index]??views[s.look?.[index]]??npc;
       for(let i=0;i<4;i++) v.object(slot+i,x+(i%2)*8,y+(i>>1)*8,sprite[i]);
       if(props[n.kind]) return;
       v.object(slot+4,x+4,y-11,icon[0]);

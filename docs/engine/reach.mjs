@@ -1,4 +1,4 @@
-import {actors,bridgeOpen,directions,enabled,execute,exitFor,start,stateIds,tileAt} from './field.mjs';
+import {advanceTown,hasWalkers,position,actors,bridgeOpen,directions,enabled,execute,exitFor,start,stateIds,tileAt} from './field.mjs';
 
 // Once inside a walkable area, all adjacent interactions are available.
 // Only the bridge can change the area boundaries.
@@ -20,6 +20,23 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
     }));
   }
   function region(s){
+    // On moving maps, even backtracking can open a passage.
+    const m=world.maps[s.map];
+    if(hasWalkers(m)){
+      const area={id:[s.map,s.x,s.y,s.phase,s.away].join(':'),actions:new Map(),moves:[]};
+      const lookup=locations.get(s.map);
+      for(const [dx,dy] of Object.values(directions)){
+        const x=s.x+dx,y=s.y+dy;
+        const n=actors(m).find((a,i)=>{
+          const p=position(a,s,i);
+          return p.x===x&&p.y===y;
+        });
+        const t=tileAt(world,s,x,y);
+        if(n||t==='<'||t==='>') area.actions.set(lookup.get(n?cell(n.x,n.y):cell(x,y)),{x:s.x,y:s.y});
+        else if(['.',':','f','='].includes(t)) area.moves.push({x,y});
+      }
+      return area;
+    }
     const key=s.map+':'+Number(bridgeOpen(world,s));
     if(!areas.has(key)) areas.set(key,new Map());
     const cache=areas.get(key), first=cell(s.x,s.y);
@@ -50,17 +67,23 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
     if(seen.size>=maxStates){complete=false;return;}
     seen.add(key);
     visited.add(s.map);
-    queue.push({area,map:s.map,items:s.items,flags:s.flags});
+    queue.push({area,map:s.map,phase:s.phase,away:s.away,items:s.items,flags:s.flags});
   }
   function branch(script,pc,yes){
     const key=script+':'+pc;
     outcomes.set(key,(outcomes.get(key)??0)|(yes?2:1));
   }
   enqueue(start(world));
-  search: for(const {area,map,items,flags} of queue){
+  search: for(const {area,map,items,flags,phase,away} of queue){
+    for(const pos of area.moves??[]){
+      const step={map,items,flags,phase,away,look:[],...pos};
+      advanceTown(world.maps[map],step);
+      enqueue(step);
+      if(!complete) break search;
+    }
     for(const [target,pos] of area.actions){
       reached.add(target);
-      const s={...start(world),map,...pos,items:[...items],flags:{...flags},
+      const s={...start(world),map,phase,away,...pos,items:[...items],flags:{...flags},
         event:{script:target.script,pc:0}};
       // SAY pauses input, but has no choice. Finish the event before walking.
       while(s.event){

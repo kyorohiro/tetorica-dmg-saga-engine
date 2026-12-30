@@ -1,13 +1,13 @@
 import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
-import {actors,exitFor,stateIds} from './field.mjs';
+import {directions,actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
 import {paintBuildings,paintTerrain,paintNpc,paintPeople} from './paint.mjs';
 import {npcSheet,actorSheet} from './sprites.mjs';
 import {prop} from './art.mjs';
-import {generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
+import {reserved,generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
 const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
@@ -296,13 +296,19 @@ export function editProject(world,map,apply){
     draft.scripts[id]=[['SAY','こんにちは。'],['END']];
     return id;
   }
+  function canWalk(n,x,y,dir){
+    const [dx,dy]=directions[dir],m=current();
+    return ['.',':','f'].includes(m.rows[y+dy]?.[x+dx])&&!reserved(m,x+dx,y+dy,n);
+  }
   function click(x,y){
     const m=current(),n=at(x,y);
     if(tool==='npc'&&n) npc=n;
     else if(['npc','move','start'].includes(tool)){
       if(n||isStart(x,y)||!'.:f'.includes(m.rows[y][x])) throw Error('空いている地面・道・花を選んでください。');
+      if(tool!=='start'&&reserved(m,x,y,tool==='move'?npc:null)) throw Error('ここは人物の往復先です。');
       if(tool==='start') Object.assign(draft.start,{map,x,y});
       else if(tool==='move'){
+        if(npc.walk&&!canWalk(npc,x,y,npc.walk)) throw Error('往復先がふさがります。歩き方を変更してください。');
         Object.assign(npc,{x,y});
         tool='npc';
       } else {
@@ -330,6 +336,8 @@ export function editProject(world,map,apply){
       $('npcName').value=npc.name;
       $('kind').value=npc.kind??'npc';
       $('npcArt').hidden=$('kind').value!=='npc';
+      $('npcWalk').value=npc.walk??'';
+      for(const o of $('npcWalk').options) o.disabled=!!o.value&&!canWalk(npc,npc.x,npc.y,o.value);
       $('resetNpc').disabled=!npc.pixels;
       const copies=Object.values(draft.maps).flatMap(m=>actors(m)
         .filter(n=>n!==npc&&n.pixels)
@@ -400,6 +408,11 @@ export function editProject(world,map,apply){
     showScript(npc?.script??scripts()[0]);
   };
   $('mapName').oninput=()=>current().name=$('mapName').value;
+  $('npcWalk').onchange=()=>{
+    if($('npcWalk').value) npc.walk=$('npcWalk').value;
+    else delete npc.walk;
+    refresh();
+  };
   $('drawNpc').onclick=()=>paintNpc(draft,npc,refresh);
   $('resetNpc').onclick=()=>{delete npc.pixels;refresh();};
   $('copyNpc').onchange=()=>{
@@ -412,7 +425,7 @@ export function editProject(world,map,apply){
     if(npc.name===names[npc.kind??'npc']) npc.name=names[$('kind').value];
     npc.kind=$('kind').value;
     if(npc.kind==='npc') delete npc.openWhen;
-    else delete npc.pixels;
+    else {delete npc.pixels;delete npc.walk;}
     refresh();
     showScript(npc.script);
   };

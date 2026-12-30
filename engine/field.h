@@ -7,7 +7,7 @@ enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP };
 enum { NO_SCRIPT = -1, TRACE_SIZE = 10, MAX_MAPS = 16, MAX_ACTORS = 6 };
 
 typedef struct { enum Opcode op; int a,b,c; } Instruction;
-typedef struct { int x,y,script,kind,open_when; } Actor;
+typedef struct { int x,y,script,kind,open_when,walk,fixed_art; } Actor;
 typedef struct {
     const char **rows;
     int width,height,count,left,right;
@@ -27,6 +27,7 @@ typedef struct {
     int hp,enemy,turn,foe;
     int ally_hp,medicine,stock,heal; /* heal: 0 none, 1 hero, 2 ally */
     bool ally_guard,select_ally;
+    int phase,away,moved,look[MAX_ACTORS];
     unsigned items,flags,visits[MAX_MAPS];
     Trace trace[TRACE_SIZE];
     int count;
@@ -38,6 +39,7 @@ static inline bool field_enabled(const Field *s,int slot) {
 static inline bool field_bridge(const World *w,const Field *s) {
     return !w->bridge || field_enabled(s,w->bridge);
 }
+void field_offset(Actor a,int away,int *x,int *y);
 void field_start(const World *w, Field *s);
 void field_input(const World *w, Field *s, enum Key key);
 #endif

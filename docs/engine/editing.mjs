@@ -1,5 +1,13 @@
 import {destination,maxMaps} from './project.mjs';
-import {actors,exitFor,stateIds} from './field.mjs';
+import {directions,actors,exitFor,stateIds} from './field.mjs';
+
+export function reserved(m,x,y,except){
+  return actors(m).some(a=>{
+    if(a===except) return false;
+    const [dx,dy]=directions[a.walk]??[0,0];
+    return (a.x===x&&a.y===y)||(a.x+dx===x&&a.y+dy===y);
+  });
+}
 
 export function paintTile(w,map,x,y,t){
   const m=w.maps[map],rows=m.rows.map(r=>[...r]);
@@ -12,7 +20,7 @@ export function paintTile(w,map,x,y,t){
     clear(i+1,j,kind);clear(i-1,j,kind);clear(i,j+1,kind);clear(i,j-1,kind);
   }
   for(let j=y;j<y+height;j++) for(let i=x;i<x+width;i++){
-    if(!'.:f'.includes(t)&&(actors(m).some(a=>a.x===i&&a.y===j)||
+    if(!'.:f'.includes(t)&&(reserved(m,i,j)||
         w.start.map===map&&w.start.x===i&&w.start.y===j)) throw Error('先に人物か開始地点を移動してください。');
     if('HL'.includes(rows[j][i])) clear(i,j,rows[j][i]);
   }

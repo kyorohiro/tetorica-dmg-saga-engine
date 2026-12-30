@@ -214,6 +214,7 @@ try {
   await page.click('#acceptPaint');
   await page.locator('#cells button').nth(6*16+5).click();
   await page.fill('#npcName','旅人');
+  await page.selectOption('#npcWalk','right');
   await page.selectOption('#copyNpc',{index:1});
   await page.click('#resetNpc');
   assert.ok(await page.isDisabled('#resetNpc'));
@@ -285,6 +286,7 @@ try {
   assert.equal(guard.pixels.slice(0,2),'30');
   assert.equal(traveler.pixels.slice(0,2),'33');
   assert.equal(traveler.name,'旅人');
+  assert.equal(traveler.walk,'right');
   assert.notEqual(traveler.script,guard.script);
   assert.deepEqual(story.scripts.keeper[1],['BATTLE',1]);
   for(const pose of [0,1,2]) assert.equal(story.sprites['up'+pose].slice(0,4),'3333');

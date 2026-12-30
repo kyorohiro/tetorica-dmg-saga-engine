@@ -5,9 +5,33 @@ export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 export const actorKinds=['npc','chest','door'];
 export const actors=m=>m.npcs??(m.npc?[m.npc]:[]);
 export const exitFor=(m,t)=>m.exits?.[t]??m.exit;
+export const opposite={up:'down',down:'up',left:'right',right:'left'};
+export function position(n,s,i){
+  const [dx,dy]=n.walk && (s.away & (1<<i)) ? directions[n.walk] : [0,0];
+  return {x:n.x+dx,y:n.y+dy};
+}
+export function advanceTown(m,s){
+  s.moved=0;
+  if(!hasWalkers(m)) return;
+  s.phase^=1;
+  if(s.phase) return;
+  actors(m).forEach((n,i)=>{
+    if(!n.walk) return;
+    const bit=1<<i;
+    const {x,y}=position(n,{away:s.away^bit},i);
+    if(x===s.x&&y===s.y) return;
+    s.look[i]=s.away&bit?opposite[n.walk]:n.walk;
+    s.away^=bit;
+    s.moved|=bit;
+  });
+}
+export const hasWalkers=m=>actors(m).some(n=>n.walk);
 export function facingActor(m,s){
   const [dx,dy]=directions[s.facing];
-  return actors(m).find(n=>n.x===s.x+dx && n.y===s.y+dy);
+  return actors(m).find((n,i)=>{
+    const {x,y}=position(n,s,i);
+    return x===s.x+dx && y===s.y+dy;
+  });
 }
 export const actorKey=(map,n)=>map+'/'+n.x+','+n.y;
 
@@ -20,7 +44,7 @@ export function objective(w,s){
 }
 
 export function start(world) {
-  return {...world.start, medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
+  return {...world.start, away:0,phase:0,moved:0,look:[],medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 
@@ -69,6 +93,7 @@ export function execute(world,s,onBranch) {
       result=a; break;
     case 'SET': s.flags[a]=true; result=a+' = 1'; break;
     case 'WARP':
+      s.phase=s.away=s.moved=0; s.look=[];
       s.lastActor=null; s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
@@ -97,6 +122,7 @@ function interact(world,s,key) {
   s.hint='';
   if (talk) {
     if (npc) {
+      if((npc.kind??'npc')==='npc') s.look[actors(m).indexOf(npc)]=opposite[s.facing];
       s.lastActor=npc;
       s.event={script:npc.script,pc:0,actor:actorKey(s.map,npc),visit:s.visits[s.map],speaker:npc.name};
     }
@@ -105,13 +131,14 @@ function interact(world,s,key) {
   else {
     const tile=tileAt(world,s,x,y);
     if (tile==='>' || tile==='<') s.event={script:exitFor(m,tile),pc:0};
-    else if (['.',':','f','='].includes(tile)) {s.x=x; s.y=y;}
+    else if (['.',':','f','='].includes(tile)) {s.x=x; s.y=y; advanceTown(m,s);}
     else s.hint='ここは通れません。';
   }
 }
 
 // One input per call. A paused event advances only with Step.
 export function input(world,s,key) {
+  s.moved=0;
   if(s.cleared) return;
   if(s.battle){
     if(key==='pause') s.paused=!s.paused;

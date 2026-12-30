@@ -1,13 +1,13 @@
 import {npcSheet,actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
-import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
+import {directions,actors,exitFor,stateIds,actorKinds} from './field.mjs';
 import {buildingHeights,terrainKeys,terrainBytes} from './art.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
 export const maxMaps=16;
-const maxActors=6, mapSize=3+5*maxActors+160, codeStart=6+maxMaps*mapSize;
+const maxActors=6, mapSize=3+7*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR'];
 const facing=['up','down','left','right'];
@@ -84,12 +84,18 @@ export function parseProject(text){
       (!('npc' in m)||record(m.npc)) && actors(m).length<=maxActors,key+'.npcs');
     const occupied=new Set();
     actors(m).forEach((n,i)=>{
-      check(fields(n,['name','x','y','script','kind','openWhen','pixels']) &&
+      check(fields(n,['name','x','y','script','kind','openWhen','pixels','walk']) &&
+        (!('walk' in n)||((n.kind??'npc')==='npc'&&facing.includes(n.walk))) &&
         (!('pixels' in n)||((n.kind??'npc')==='npc'&&bitmap(n.pixels,256))) &&
         (!('kind' in n)||actorKinds.includes(n.kind)) &&
         (!('openWhen' in n)||(n.kind&&n.kind!=='npc'&&bits.includes(n.openWhen))) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script)
         && !occupied.has(n.y*16+n.x),key+'.npcs['+i+']');
       occupied.add(n.y*16+n.x);
+      if(n.walk){
+        const [dx,dy]=directions[n.walk],x=n.x+dx,y=n.y+dy;
+        check(point(m,x,y)&&!occupied.has(y*16+x),key+' · '+n.name+' の往復先');
+        occupied.add(y*16+x);
+      }
     });
     check(!('exit' in m && 'exits' in m) && (!('exit' in m)||names.includes(m.exit)) &&
       (!('exits' in m)||fields(m.exits,['<','>'])&&Object.values(m.exits).every(v=>names.includes(v))),key+'.exit');
@@ -166,7 +172,8 @@ export function encodeProject(w){
       if((n.kind??'npc')==='npc') bytes.set(npcSheet(w,n).data,portraits+(i*maxActors+j)*64);
     });
     bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
-      ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script),actorKinds.indexOf(n.kind??"npc"),bits.indexOf(n.openWhen)+1])],offset);
+      ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script),actorKinds.indexOf(n.kind??"npc"),bits.indexOf(n.openWhen)+1,
+        facing.indexOf(n.walk)+1,Number(!!(n.pixels||w.sprites?.npc))])],offset);
     bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);
   });
   let count=0;

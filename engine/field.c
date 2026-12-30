@@ -34,6 +34,8 @@ static void execute(const World *w, Field *s) {
     case SET: s->flags |= 1u<<i.a; break;
     case SAY: s->dialogue=true; break;
     case WARP:
+        s->phase=s->away=s->moved=0;
+        memset(s->look,0,sizeof s->look);
         s->map=i.a;
         s->x=i.b;
         s->y=i.c;
@@ -50,14 +52,39 @@ static void execute(const World *w, Field *s) {
     s->pc=next;
 }
 
+void field_offset(Actor a,int away,int *x,int *y){
+    int dir=a.walk-1;
+    *x=a.x+(away ? (dir==RIGHT)-(dir==LEFT) : 0);
+    *y=a.y+(away ? (dir==DOWN)-(dir==UP) : 0);
+}
+
+static void advance_town(const Map *m,Field *s){
+    int walkers=0;
+    for(int i=0;i<m->count;i++) walkers|=m->actors[i].walk;
+    if(!walkers || (s->phase^=1)) return;
+    for(int i=0;i<m->count;i++){
+        Actor a=m->actors[i];
+        if(!a.walk) continue;
+        int bit=1<<i,x,y;
+        field_offset(a,!(s->away&bit),&x,&y);
+        if(x==s->x && y==s->y) continue;
+        s->look[i]=s->away&bit ? 1+((a.walk-1)^1) : a.walk;
+        s->away^=bit;
+        s->moved|=bit;
+    }
+}
+
 static void interact(const World *w, Field *s, enum Key key) {
     static const int dx[]={0,0,-1,1}, dy[]={-1,1,0,0};
     const Map *m=&w->maps[s->map];
     if (key!=ACTION) s->facing=key;
     int x=s->x+dx[s->facing], y=s->y+dy[s->facing];
     for(int i=0;i<m->count;i++) {
-        if(x!=m->actors[i].x || y!=m->actors[i].y) continue;
+        int nx,ny;
+        field_offset(m->actors[i],s->away&(1<<i),&nx,&ny);
+        if(x!=nx || y!=ny) continue;
         if (key==ACTION) {
+            if(!m->actors[i].kind) s->look[i]=1+(s->facing^1);
             s->script=m->actors[i].script;
             s->pc=0;
         }
@@ -71,10 +98,12 @@ static void interact(const World *w, Field *s, enum Key key) {
     } else if (strchr(".:f",t) || (t=='=' && field_bridge(w,s))) {
         s->x=x;
         s->y=y;
+        advance_town(m,s);
     }
 }
 
 void field_input(const World *w, Field *s, enum Key key) {
+    s->moved=0;
     if(s->cleared) return;
     if(s->enemy){
         if(key==PAUSE) { s->paused=!s->paused; return; }

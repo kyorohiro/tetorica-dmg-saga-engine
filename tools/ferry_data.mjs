@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {actors,exitFor,stateIds,actorKinds} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
-import {terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
+import {person,terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
 
 export const keys=['up','down','left','right','action','pause','step'];
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
@@ -28,7 +28,8 @@ export function fixture(art=false,world=ferry){
   rows.push('static const Map maps[]={');
   maps.forEach((name,i)=>{
     const m=world.maps[name],npcs=actors(m);
-    const people=npcs.map(n=>'{'+[n.x,n.y,id(scripts,n.script),id(actorKinds,n.kind??'npc'),bits.indexOf(n.openWhen)+1].join()+'}').join()||'{0,0,0,0,0}';
+    const people=npcs.map(n=>'{'+[n.x,n.y,id(scripts,n.script),id(actorKinds,n.kind??'npc'),bits.indexOf(n.openWhen)+1,
+      keys.indexOf(n.walk)+1,Number(!!(n.pixels||world.sprites?.npc))].join()+'}').join()||'{0,0,0,0,0,0,0}';
     const exits=['<','>'].map(t=>scripts.indexOf(exitFor(m,t)));
     rows.push('{rows'+i+','+[16,10,npcs.length,...exits].join()+',{'+people+'}},');
   });
@@ -73,6 +74,7 @@ function artData(texts,world){
     '{'+(actors(m).map(n=>'{'+npcSheet(world,n).data.join()+'}').join()||'{0}')+'}');
   rows.push('#ifndef __EMSCRIPTEN__','static const uint8_t terrain_art[]={'+terrainBytes(world).join()+'};',
     'static const uint8_t portraits[][MAX_ACTORS][64]={'+portraits.join()+ '};','#endif');
+  rows.push('static const uint8_t npc_views[][64]={'+keys.slice(0,4).map(d=>'{'+person(d,true).data.join()+'}').join()+'};');
   const sprites=frames.map(key=>actorSheet(world,key));
   for(const kind of actorKinds.slice(1)) sprites.push(prop(kind,false),prop(kind,true));
   rows.push('static const uint8_t sprites[][64]={'+sprites.map(s=>'{'+s.data.join()+'}').join(',\n')+'};',

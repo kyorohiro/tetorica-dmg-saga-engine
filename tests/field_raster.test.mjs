@@ -140,6 +140,9 @@ for(const [example,path,goal,count,custom] of [
 },async()=>{
   const world=parseProject(readFileSync('docs/engine/'+example+'.json','utf8'));
   if(example==='ferry'){
+    const river=world.maps.river;
+    river.npcs=[river.npc,{name:'村人',script:'guard',x:2,y:6,walk:'down'}];
+    delete river.npc;
     world.buildings={house:'0123'.repeat(256),unlit:'2'.repeat(1536),lit:'0'.repeat(1535)+'1'};
     parseProject(JSON.stringify(world));
   }

@@ -2626,12 +2626,13 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   let talking=false,terrain;
   const battles=[];
-  let south=false;
+  let south=false, encounters=0, victories=0;
   let branchProbe=false;
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
     if(south){
-      if(pc===0x28a0) return 0xc9; // omit random encounters after the comparison
+      if(pc===0x28a1) encounters++;
+      if(pc===0x2cbe || dialogue.has(pc)) return 0xc9; // skip transition and dialogue display
       if(pc===0x3844 || pc===0x3887) return 0; // omit display writes on layer change
     }
     if(branchProbe && bank===11 && pc===0x710 && r[0xffa3]===0x54 && [0x6c,0x70].includes(r[0xffa2])){
@@ -2656,6 +2657,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       if([0x20,0x550,0x437e,0x1915].includes(pc)) return 0xc9;
     }
     if(pc===0xf10){
+      if(r[0xc7f3]===0xff) victories++;
       assert.equal(r[0xc763],0);
       r.set(terrain,0xd000);
       terrain=null;
@@ -2682,6 +2684,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     ram[0xc0a9]=38;
     if(stage===3){ram[0xc2a0]=0xe4;ram[0xc2f6]=0xa0;call(0x0f48);}
     south=id===0xa8;
+    encounters=victories=0;
     if(south){
       ram[0xff44]=0x90;
       ram[0xc2a0]=0xe4;
@@ -2772,6 +2775,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       id===0xb7?[0x31,0x6ba]:[0x31,0x31,0x6ba]);
     assert.equal(ram[0xc302],via?0xe0:0xd0);
     if(!south && stage!==3) continue;
+    if(south) assert.deepEqual([encounters,victories],[15,15]);
     walk('RRRRRRRRRUU');
     assert.deepEqual(location(),[0x6010,32,29]);
     talking=true;

@@ -323,6 +323,15 @@ async function checkLocalRom(page,errors) {
   assert.match(await fastest.innerText(),/— → [$]86/);
   await page.click('#reset');
   await page.click('#race summary');
+  await page.fill('#filter','4800');
+  await page.click('nav button');
+  await page.click('#fieldScripts summary');
+  await page.click('#fieldScripts .mode button');
+  await page.getByText('仲間3人の作成完了と仮定').click();
+  assert.match(await page.textContent('#fieldResult ol'),/0B:4696.*0A:7B27/);
+  await page.locator('#fieldResult').getByText('一致あり（続行）').click();
+  assert.match(await page.textContent('#fieldResult'),/06:CF → 07:4833/);
+  await page.click('#fieldScripts summary');
   await page.fill('#filter','4CC9');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(2) button');

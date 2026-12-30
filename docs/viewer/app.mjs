@@ -143,6 +143,7 @@ function render() {
   const rows = evaluate(current.rows, values, bits);
   const ground = drawTiles(terrain,values,rom);
   renderLinks(ground);
+  renderFieldScripts();
   renderInspection(ground,rows);
   $('#count').textContent = rows.length+' 件　採用 '+rows.filter(r => r.slot).length+' / 16';
   $('#detail').textContent = current.enabled ? '配置候補なし' : 'NPC 配置なし';
@@ -448,7 +449,25 @@ function comparison(op){
   if(op===0x44) return ' と異なる場合は4バイト飛ばす';
   return (op===0x45 ? ' 未満' : ' 以上')+'なら4バイト飛ばす';
 }
-function previewTalk(first,answers=[]) {
+function renderFieldScripts() {
+  const menu=$('#fieldScripts .mode'), out=$('#fieldResult');
+  menu.replaceChildren();
+  out.replaceChildren();
+  for (const row of current.entries) {
+    const entry=scriptEntry(rom,row.type,row.arg);
+    if (entry.kind!=='script') continue;
+    const button=document.createElement('button');
+    button.textContent='#'+row.index+' · '+hex(row.type)+':'+hex(row.arg);
+    button.onclick=()=>{
+      out.textContent='表 '+button.textContent+' → 入口 '+hex(entry.bank)+':'+hex(entry.pc)+'（起動条件は未判定）';
+      previewScript(out,entry);
+    };
+    menu.append(button);
+  }
+  $('#fieldScripts').hidden=!menu.childElementCount;
+}
+
+function previewTalk(first) {
   const side = $('#player').selectedIndex-1;
   const result = interaction(rom, first, initialMoves[side], side, values[31]);
   const out = $('#talkResult');
@@ -467,6 +486,17 @@ function previewTalk(first,answers=[]) {
   out.textContent = first!==walker ? '同じマスの候補 '+first.number+' が優先されます。そちらを選択してください。'
     : '候補 '+first.number+' ('+id+') · '+directions[first.direction]+' → '+directions[result.direction]+' · '+detail;
   if (first===walker && result.kind==='script') {
+    const {x,y}=initialMoves[side];
+    previewScript(out,result,{address:current.address,x,y,direction:side^1});
+  }
+  out.hidden=false;
+}
+
+function previewScript(out,result,player) {
+  const heading=out.textContent;
+  show([]);
+  function show(answers) {
+    out.textContent=heading;
     const {steps,end}=dialogue(rom,result,values,answers);
     const blocks=dialogueBlocks(steps);
     for (const text of blocks) {
@@ -519,6 +549,8 @@ function previewTalk(first,answers=[]) {
       if (s.events) action+=' · フィールド処理';
       else if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
       if (s.writes) action+=' → '+describeWrites(s.writes)+' → 続行';
+      if (s.op===0x34) action+=' · 仲間の作成（01:5006、枠1〜3）'+
+        (s.creationComplete ? ' · 作成完了と仮定して復帰（メンバー情報は未反映）' : '');
       if (s.op===0x4d) action+=' · 入力待ち後に 00:0200 へ';
       item.textContent=label+action;
       if (s.events) {
@@ -533,7 +565,7 @@ function previewTalk(first,answers=[]) {
       list.append(item);
     }
     const last=steps.at(-1);
-    const reasons={selection:'選択結果 FF8C 未指定',battleStatus:'戦闘状態 C763 未確定',search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+    const reasons={creation:'仲間の作成待ち',selection:'選択結果 FF8C 未指定',battleStatus:'戦闘状態 C763 未確定',search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:dialogueLimit+'ステップの上限',fieldLimit:'フィールド処理の上限',restart:'起動処理への移行'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
@@ -561,14 +593,16 @@ function previewTalk(first,answers=[]) {
       }
       form.onsubmit=event=>{
         event.preventDefault();
-        previewTalk(first,[...answers,input.valueAsNumber]);
+        show([...answers,input.valueAsNumber]);
       };
       out.append(form);
     }
-    if (end==='choice' || end==='battle' || end==='search') {
+    if (end==='choice' || end==='battle' || end==='search' || end==='creation') {
       const actions=document.createElement('div');
       let labels;
-      if (end==='search') {
+      if (end==='creation') {
+        labels=['仲間3人の作成完了と仮定'];
+      } else if (end==='search') {
         actions.append('命令 17 · '+last.members+'人分と C2B9 での $'+hex(last.search)+' の検索結果を仮定 ');
         labels=['一致なし（4バイト飛ばす）','一致あり（続行）'];
       } else if (end==='choice') {
@@ -581,7 +615,7 @@ function previewTalk(first,answers=[]) {
       labels.forEach((label,value)=>{
         const button=document.createElement('button');
         button.textContent=label;
-        button.onclick=()=>previewTalk(first,[...answers,value]);
+        button.onclick=()=>show([...answers,value]);
         actions.append(button);
       });
       out.append(actions);
@@ -589,11 +623,9 @@ function previewTalk(first,answers=[]) {
     if (answers.length) {
       const back=document.createElement('button');
       back.textContent='前の分岐に戻る';
-      back.onclick=()=>previewTalk(first,answers.slice(0,-1));
+      back.onclick=()=>show(answers.slice(0,-1));
       out.append(back);
     }
-    const {x,y}=initialMoves[side];
-    const player={address:current.address,x,y,direction:side^1};
     const moves=transfers(rom,steps,values,bits,{player,saved:assumedReturn});
     if (end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null)) {
       const apply=document.createElement('button');
@@ -609,7 +641,6 @@ function previewTalk(first,answers=[]) {
     }
     out.append(...moves.map(transferView),trace);
   }
-  out.hidden = false;
 }
 function drawWalk() {
   $('#talkResult').hidden = true;

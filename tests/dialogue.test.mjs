@@ -487,6 +487,26 @@ test('40 clears a previously set bit only for subsequent transfers, 4C takes no 
   assert.equal(bits[3],0);
 });
 
+test('Local 34 waits for party creation and both searches lead to 06:CF',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file), values=new Uint8Array(32);
+  const entry=scriptEntry(rom,0,1);
+  const pending=dialogue(rom,entry,values);
+  assert.equal(pending.end,'creation');
+  assert.equal(pending.steps.at(-1).pc,0x4695);
+  const next=dialogue(rom,entry,values,[0]);
+  assert.equal(next.end,'search');
+  assert.equal(next.steps[pending.steps.length].pc,0x4696);
+  assert.equal(next.steps.at(-1).search,0x17);
+  for(const found of [0,1]){
+    const {steps,end}=dialogue(rom,entry,values,[0,found]);
+    assert.equal(end,'finished');
+    const move=transfers(rom,steps,values,new Uint8Array(256)).at(-1);
+    assert.equal(move.event.arg,0xcf);
+    assert.equal(move.address,0x4833);
+    assert.equal(move.values[0x1b],found?7:0);
+  }
+});
+
 test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file);
   const maps=inventory(rom.subarray(0x1c000,0x20000));
@@ -506,6 +526,11 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
           assert.ok(answers.length<32);
           const {steps,end}=dialogue(rom,entry,state,answers);
           const last=steps.at(-1);
+          if(end==='creation'){
+            assert.deepEqual([m.address,last.bank,last.pc],[0x4800,11,0x4695]);
+            paths.push([...answers,0]);
+            continue;
+          }
           if(end==='selection'){
             const site=last.bank.toString(16)+'/'+last.pc.toString(16);
             selections[site]=(selections[site]??0)+1;
@@ -545,7 +570,7 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
     '4cc9/1/44/a/4b3e':32,'4cc9/1/44/a/4b40':32,'4cc9/1/44/a/4b42':32,
     '6010/0/85/b/63e3':64,'634c/0/42/b/680f':16
   });
-  assert.deepEqual(ends,{finished:8000,exception:48,'34':16});
+  assert.deepEqual(ends,{finished:8032,exception:48});
   assert.deepEqual(writes,new Set([
     '5366/0/8/b/474c=1','53ac/0/29/b/4aeb=2','541f/1/86/a/58ba=3',
     '54a2/1/94/a/5baf=4','547f/1/93/a/5ba7=5','547f/1/92/a/5a45=6',

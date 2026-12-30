@@ -134,7 +134,7 @@
 | `31` | 動作 | そのまま呼び出し元へ戻る。00 のループ脱出とは異なる | [2029-2030](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2029-L2030) |
 | `32` | 部分 | 引数を読みウィンドウ処理を呼ぶ | [2856-2868](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2856-L2868) |
 | `33` | 動作 | 2バイトの値をゼロ拡張し24ビット比較。減算またはゼロ化 | [2822-2839](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2822-L2839) |
-| `34` | 名称あり | キャラクター作成の別バンク入口を呼ぶ | [2842-2853](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2842-L2853) |
+| `34` | 動作 | [引数なし。仲間の枠1〜3を作成し、完了後に次の命令へ復帰](PHASE-1.md#命令34の仲間作成と復帰) | [2842-2853](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2842-L2853) |
 | `35` | 部分 | 引数を使い共通出力処理へ | [3501-3512](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3501-L3512) |
 | `36` | 動作 | 引数だけテキスト位置を進める | [2554-2566](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2554-L2566) |
 | `37` | 動作 | 状態が非ゼロなら別のスクリプト開始処理へ | [2184-2189](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2184-L2189) |

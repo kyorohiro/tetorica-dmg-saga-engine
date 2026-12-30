@@ -75,13 +75,13 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 #routes{gap:5px}
 #routes button{font-size:13px;padding:5px}
 #routes button[aria-pressed=true]{background:#a1e8cc;color:#122522}
-#talkResult{overflow-wrap:anywhere}
-#talkResult p{white-space:pre-wrap;margin:8px 0;padding:10px;background:#10191c;border-left:3px solid #98e9ca}
-#talkResult ol{max-height:35vh;overflow:auto;margin:4px 0;padding-left:3em}
+:is(#talkResult,#fieldResult){overflow-wrap:anywhere}
+:is(#talkResult,#fieldResult) p{white-space:pre-wrap;margin:8px 0;padding:10px;background:#10191c;border-left:3px solid #98e9ca}
+:is(#talkResult,#fieldResult) ol{max-height:35vh;overflow:auto;margin:4px 0;padding-left:3em}
 .transfer{margin:8px 0;padding:6px;background:#10191c}
 .transfer summary{color:#98e9ca;cursor:pointer}
 .transfer canvas{display:block;width:min(100%,512px);height:auto;margin:6px auto;image-rendering:pixelated}
-#links summary{cursor:pointer;color:#98e9ca;margin-bottom:6px}
+#fieldScripts summary,#links summary{cursor:pointer;color:#98e9ca;margin-bottom:6px}
 #exit{max-width:100%}
 #inspect{font-size:13px;line-height:1.55}
 .surface svg{cursor:crosshair}

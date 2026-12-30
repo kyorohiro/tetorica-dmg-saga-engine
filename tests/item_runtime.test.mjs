@@ -770,3 +770,35 @@ test('Local SM83: 40 clears only the addressed bit and 4C writes C354',local,asy
   assert.equal(ram[0xc354],255);
   assert.equal(ram[0xffa2]+256*ram[0xffa3],0x6810);
 });
+
+test('Local SM83: dialogue 34 revisits party slots and restores the script cursor',local,async()=>{
+  const slots=[];
+  // Carry clear at 611C backs up, carry clear at 6157 retries the same slot.
+  const results=[false,true,false,true,true,false,true,true,true,true,true];
+  const {rom,ram,call}=await machine(11,[],false,(pc,r,bank)=>{
+    if(pc===0x10 || pc===0x18) return 0xc9; // frame and display
+    if(pc===0x1b5f){
+      r.fill(0,0xffa0,0xffa4); // check restoration even if the callee clobbers the cursor
+      return 0xc9;
+    }
+    if(bank!==1 || pc<0x4000 || pc>=0x8000) return;
+    if([0x5f22,0x5e77,0x5eb4].includes(pc)) return 0xc9;
+    if(pc===0x611c || pc===0x6157){
+      slots.push([pc,r[0xc709]]);
+      assert.ok(results.length);
+      return results.shift()?0x37:0xaf;
+    }
+    if(pc===0x611d || pc===0x6158) return 0xc9;
+    return rom[pc];
+  });
+  const handler=rom.readUInt16LE(0x13d7+2*0x34);
+  assert.equal(handler,0x0f9f);
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xc77a]=0xce;
+  ram.set([1,0,0x96,0x46],0xffa0);
+  call(handler);
+  assert.deepEqual(slots.map(([pc,id])=>(pc===0x611c?'select':'name')+id),
+    ['select1','select1','name1','select1','name1','select2','name1','select2','name2','select3','name3']);
+  assert.deepEqual([...ram.slice(0xffa0,0xffa4)],[1,0,0x96,0x46]);
+  assert.equal(ram[0xff88],11);
+});

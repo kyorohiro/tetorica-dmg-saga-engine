@@ -196,6 +196,13 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=2+step.skip;
       continue;
     }
+    if (op===0x34) {
+      // 00:0F9F saves the cursor before calling 01:5006. No inline operand.
+      if (answers[decision++]!==0) return {steps,end:'creation'};
+      step.creationComplete=true;
+      pc++;
+      continue;
+    }
     if (op===0x4c) {
       step.writes=[[0xc354,0xff]];
       pc++;

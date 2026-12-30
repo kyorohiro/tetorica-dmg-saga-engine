@@ -1,0 +1,125 @@
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
+import {baseline,inventory} from '../docs/viewer/maps.mjs';
+
+const file='w/roms/SaGa2.gb';
+const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
+  : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
+const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
+
+function fixture(){
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  return rom;
+}
+
+test('属性04の通常マスと初期配置候補の隣接を調べる',{skip:!existsSync(file)},()=>{
+  const rom=fixture(),hits=[];
+  const maps=inventory(rom.subarray(0x1c000,0x20000),{include0E:true});
+  assert.equal(maps.length,219);
+  for(const map of maps){
+    const t=commands(rom,map.address);
+    const ids=new Set(t.ops.filter(o=>o.op===10).map(o=>o.id));
+    assert.ok(ids.size<=1);
+    for(let v=0;v<(ids.size?16:1);v++){
+      const cells=drawTiles(t,new Uint8Array(32).fill(v),rom);
+      for(const row of map.rows){
+        for(const [x,y] of [[row.x+1,row.y],[row.x-1,row.y],[row.x,row.y+1],[row.x,row.y-1]]){
+          if(x<0||y<0||x>=64||y>=64)continue;
+          const tile=cells[64*y+x]&31;
+          if(tile>=3 && tile<3+map.tileCount)continue;
+          if(rom[0x1f000+32*t.set+tile]===4){
+            assert.ok(row.fixed);
+            assert.equal(ids.size,0);
+            hits.push([map.address,x,y,row.number]);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(hits,[[0x4f1d,41,41,3],[0x4f1d,40,40,3],[0x58cc,22,15,1]]);
+});
+
+test('転送から歩いて固定枠を正面にし、C434別に会話要求を確認する',local,async()=>{
+  const rom=fixture();
+  const source=readFileSync(cpu,'utf8');
+  const extended=source.replace('budget=100000;', 'budget=3000000;');
+  assert.notEqual(extended,source);
+  const {createCpu}=await import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
+  const ram=new Uint8Array(65536);
+  const events=[], transfers=[];
+  const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
+    0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
+  const call=createCpu(a=>{
+    if(a===0x3844 || a===0x3887) return 0;
+    if(a===0x2cbe) return 0xc9;
+    if(a===0x1bf0) transfers.push(ram[0xc443]*256+ram[0xc442]);
+    if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc443]*256+ram[0xc442]);
+    if(skip.has(a) || a===0x28a1 || dialogue.has(a)) return 0xc9;
+    if(a<0x4000) return rom[a];
+    if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
+    return ram[a];
+  },(a,v)=>{
+    assert.ok(a>=0xc000 || a===0x2100);
+    ram[a]=v;
+  },bootSP,0,0);
+  function walk(path){
+    for(const k of path){
+      ram[0xff89]={U:64,D:128,L:32,R:16,A:1}[k];
+      call(0x1a43);
+      ram[0xff89]=0;
+      for(let i=0;i<160 && ram[0xc43d];i++) call(0x1a43);
+      call(0x1a43);
+    }
+  }
+  const initial=call.save();
+  const pos=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255,ram[0xc434]];
+  const short='DDDRRR',long='DRRRRRRRUULDDDD';
+  for(const [path,x,y,face,mask] of [
+    [short,40,40,0,1],[long+'LLL',40,40,0,2],
+    [short+'RD',41,41,2,1],[long+'DLL',41,41,2,2],
+    ['UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDR',22,15,1,1]
+  ]){
+    const [id,type,state]=x===22?[0x15,6,1]:[0x6f,5,0];
+    call.restore(initial);
+    ram.fill(0);
+    ram[0xff44]=0x90;
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    events.length=transfers.length=0;
+    ram[0xff88]=ram[0x2100]=7;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(ram);
+    ram[0xc2a0]=0xe4;
+    ram[0xc2fd]=0xff;
+    ram.fill(255,0xc2b9,0xc2d9);
+
+    ram[0xc2fe]=state;
+    ram.set([id,type],0xc442);
+    call(0x391d);
+
+
+    walk(path.slice(0,-1));
+    assert.equal(ram[0xc434],mask);
+    walk(path.at(-1));
+    assert.deepEqual(pos(),[x,y,mask]);
+    walk('DULR'[face]);
+    assert.deepEqual(pos(),[x,y,mask]);
+    assert.equal(ram[0xc436],face);
+    assert.equal(ram[0xc2a5]+256*ram[0xc2a6],state?0x58cc:0x4f1d);
+    assert.deepEqual(transfers,[type*256+id]);
+    assert.deepEqual(events,[]);
+    const p=state?0xc600:0xc620;
+    assert.deepEqual([ram[p]&63,ram[p+2]&63,ram[p+9],ram[p+10],ram[p+11]],
+      state?[22,14,0,0,0]:[40,41,0x1d,0,2]);
+    ram[0xff89]=1;
+    ram[0xc442]=ram[0xc443]=255;
+    call(0x3039);
+    assert.deepEqual([ram[0xc442],ram[0xc443]],state?[0,0]:mask===2?[0x1d,0]:[255,255]);
+  }
+});

@@ -636,3 +636,43 @@ test('Relic notification reads each name from the active event, then resumes the
   rom[0x28201]=0x21;
   assert.equal(dialogue(rom,start,[]).end,'unsupported');
 });
+
+test('Recovery scope follows state 00 at the instruction, leaving input untouched',()=>{
+  const rom=new Uint8Array(0x8000), state=new Uint8Array(32);
+  state[0]=11;
+  rom.set([0x3e,0x14,0,0,0x3e,0],start.pc);
+  assert.deepEqual(dialogue(rom,start,state).steps.filter(s=>s.op===0x3e).map(s=>s.includeFifth),[true,false]);
+  assert.equal(state[0],11);
+});
+
+test('Local Goddess joins before 06:4D but leaves before the recovery in event 00:42',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file), maps=inventory(rom.subarray(0x1c000,0x20000));
+  const state=new Uint8Array(32), flags=new Uint8Array(flagCount);
+  state[13]=3;
+  const hall=maps.find(m=>m.address===0x6233);
+  const row=evaluate(hall.rows,state,flags).find(r=>r.number===8);
+  assert.deepEqual([row.type,row.event],[1,0xe6]);
+  const join=dialogue(rom,scriptEntry(rom,row.type,row.event),state,Array(20).fill(0));
+  assert.equal(join.end,'finished');
+  assert.equal(join.steps.find(s=>s.member!=null).member,0xeb);
+  for(const step of join.steps) applyStep(step,state,flags);
+  assert.deepEqual([state[0],state[13]],[11,4]);
+  function at(map,y){
+    const cells=drawTiles(commands(rom,map.address),state,rom);
+    return exits(map,cells).find(e=>e.x===32 && e.y===y).entry;
+  }
+  const door=at(hall,42);
+  assert.deepEqual([door.type,door.arg,door.target],[6,0x4d,0x634c]);
+  const event=at(maps.find(m=>m.address===door.target),11);
+  assert.deepEqual([event.type,event.arg],[0,0x42]);
+  const run=answers=>dialogue(rom,scriptEntry(rom,event.type,event.arg),state,answers);
+  assert.equal(run([]).end,'choice');
+  assert.ok(!run([1]).steps.some(s=>s.id===0 || s.op===0x3e));
+  assert.equal(run([0]).end,'battle');
+  const result=run([0,0]);
+  assert.equal(result.end,'finished');
+  assert.deepEqual(result.steps.filter(s=>s.id===0 || s.op===9 || s.op===0x3e)
+    .map(s=>[s.bank,s.pc,s.op,s.after??s.returned??s.includeFifth]),[
+      [11,0x6810,0x14,0],[11,0x686e,9,true],[11,0x6886,0x3e,false]
+    ]);
+});

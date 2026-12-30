@@ -192,6 +192,7 @@ export function dialogue(rom, entry, values, answers=[]) {
     if (op===0x4d) return {steps,end:'restart'};
     if (op===0x3e) {
       step.control='partyUpdate';
+      step.includeFifth=Boolean(state[0]);
       pc++;
       continue;
     }

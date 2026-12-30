@@ -500,7 +500,7 @@ function previewTalk(first) {
   const reasons = {
     alternate:'状態1Fが非ゼロ · 00:3162 へ分岐', unavailable:'対象外',
     unknown:'判定に必要な値が未確定', blocked:'地形マスク不一致で終了',
-    up:'00:3104 · '+pickup(rom,first,bits)?.label, special:'向きを保持 · 00:30FB の特殊処理',
+    up:'00:3104 · '+pickup(rom,first,bits)?.label, special:first.event===0xff?'宿屋 · 01:628A':'店 · 01:647F',
     exception:'番号70の特殊処理', invalid:'表の参照先が範囲外'
   };
   const id = hex(first.type)+':'+hex(first.event);
@@ -538,7 +538,8 @@ function previewScript(out,result,player,talk) {
       const item=document.createElement('li');
       const label=hex(s.bank)+':'+hex(s.pc)+' · ';
       let action='命令 '+hex(s.op);
-      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行',refresh:'表示更新（1909 → 068F）',partyUpdate:'パーティー更新（01:501E）'})[s.control];
+      if (s.control) action+=' · '+({advance:'1行進む',newline:'2行進む',wait:'入力待ち',close:'ウィンドウ終了処理',noop:'続行',refresh:'表示更新（1909 → 068F）',partyUpdate:'HP・使用回数の回復（01:501E）'})[s.control];
+      if (s.control==='partyUpdate') action+=' · '+(s.includeFifth?'5人目も判定':'5人目は対象外')+'（回復量・回数は未反映）';
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;

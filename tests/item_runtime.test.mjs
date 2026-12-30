@@ -1486,7 +1486,7 @@ test('Local SM83: Goddess Heart availability across battle exits and reinitializ
 async function innMachine(){
   let choice;
   const {rom,ram,call,reached}=await machine(1,[0x62e6,0x62fb],false,(pc,r,bank)=>{
-    if(bank===13 && pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
+    if((bank===11 || bank===13) && pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
     if([0x10,8,0x5e77,0x5e0d,0x5e65,0x1b9].includes(pc)){
       if(pc===0x1b9) r[0xff8c]=choice;
       return 0xc9;
@@ -1539,5 +1539,46 @@ test('Local SM83: full HP recovery at zero cost and dialogue 3E restore native G
     call(entry);
     assert.deepEqual(ram.slice(0xc28f,0xc29f),initial);
     assert.equal(ram[0xc745]+256*ram[0xc746],0);
+  }
+});
+
+test('Local SM83: 0B:6810 excludes the fifth member from 0B:6886 recovery',local,async()=>{
+  const {rom,ram,call}=await innMachine();
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xc2a0]=0xe4;
+  ram[0xc2f6]=0xb0;
+  call(0x0f48);
+  assert.equal(ram[0xc293],0x7c);
+  ram[0xc294]=0;
+  ram.set([90,0,100,0],0xc207);
+  // Isolate the state write and recovery, without emulating the intervening battle.
+  for(const pc of [0x6810,0x6886]){
+    ram[0xff88]=ram[0x2100]=11;
+    ram.set([(pc+1)&255,pc>>8],0xffa2);
+    const op=rom[10*0x4000+pc];
+    call(rom.readUInt16LE(0x13d7+2*op));
+    assert.equal(ram[0xc2f6]>>4,0);
+  }
+  assert.equal(ram[0xc207],100);
+  assert.equal(ram[0xc294],0);
+});
+
+test('Local SM83: type 04 event FF dispatches to the inn, other IDs index shops',local,async()=>{
+  const {rom,ram,call}=await machine(1,[],false,(pc,r,bank)=>{
+    if(pc===0x0e75 || pc===0x14ee) return 0xc9; // DE is saved across these calls
+    if(bank===1 && pc===0x628a) throw new Error('inn entry');
+    if(bank===1 && pc===0x647f) throw new Error('shop entry');
+  });
+  const rows=inventory(rom.subarray(0x1c000,0x20000)).flatMap(m=>
+    m.rows.filter(r=>r.type===4).map(r=>({...r,map:m.address})));
+  assert.deepEqual(rows.filter(r=>r.event===255).map(r=>[r.map,r.number]),[
+    [0x4940,5],[0x4940,6],[0x56cb,14],[0x576d,8],[0x576d,9],[0x5d90,4]
+  ]);
+  const initial=call.save();
+  for(const event of new Set(rows.map(r=>r.event))){
+    call.restore(initial);
+    ram[0xc442]=event;
+    ram[0xc443]=4;
+    assert.throws(()=>call(0x3924),event===255?/inn entry/:/shop entry/);
   }
 });

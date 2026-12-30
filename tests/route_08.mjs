@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-// 状態08=0、秘宝48個の準備後に実行。門の直前 (40,2) までを担当。
-export function route08({ram,call,talks=2}){
+// 秘宝48個の準備後または route48 の直後に実行。門の直前 (40,2) までを担当。
+export function route08({ram,call,talks=2,after48=false}){
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
   function step(key){
@@ -24,13 +24,15 @@ export function route08({ram,call,talks=2}){
     }
   }
   const status=()=>[ram[0xc2fa]>>4,ram[0xc2d9]];
-  ram.set([0xf3,5],0xc442);
-  call(0x391d);
+  if(!after48){
+    ram.set([0xf3,5],0xc442);
+    call(0x391d);
+  }
   at(0x55ba,32,54);
   run('U17');
   at(0x55ba,32,10);
   step(1);
-  assert.deepEqual(status(),[1,48]);
+  assert.deepEqual(status(),[after48?2:1,48]);
   run('D10');
   at(0x55ba,32,47);
   run('D1L1D1L4U1L1U1L4D1L1D1L1D4');

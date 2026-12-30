@@ -2623,7 +2623,7 @@ test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
 
 test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,async()=>{
   const calls=[];
-  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   let talking=false,terrain;
   const battles=[];
   let branchProbe=false;
@@ -2659,9 +2659,10 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     if(pc===0x1ad9 || (pc===0x391d && r[0xc443]<=1)) calls.push(r[0xc443]*256+r[0xc442]);
   },true);
   const base=call.save();
-  for(const [id,stage,via,total=67] of [
+  for(const [id,stage,via,total=67,skipChest=false] of [
     [0xb1,0,false],[0xc5,0,false],[0xb1,0,true],
-    [0xb7,3,false],[0xb7,3,true],[0xb7,3,false,1],[0xb7,3,true,1]
+    [0xb7,3,false],[0xb7,3,true],[0xb7,3,false,1],[0xb7,3,true,1],
+    [0xc3,3,false,0],[0xc3,3,true,0],[0xc3,3,false,0,true],[0xc3,3,true,0,true]
   ]){
     call.restore(base);
     ram.fill(0,0xc000);
@@ -2690,9 +2691,35 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       }
     }
     const location=()=>[ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c]+5,ram[0xc42d]+4];
+    if(id===0xc3){
+      talking=true;
+      walk('U'.repeat(37));
+      assert.deepEqual(location(),[0x615a,12,16]);
+      ram[0xff89]=1;
+      call(0x1a43);
+      ram[0xff89]=0;
+      assert.deepEqual(calls,[0x86]);
+      assert.equal(battles.at(-1),0x81);
+      assert.equal(ram[0xc2fc],0x40);
+      walk('UUUU');
+      assert.deepEqual(location(),[0x615a,12,13]);
+      assert.equal(ram[0xc2d9],0);
+      if(!skipChest){
+        ram[0xff89]=1;
+        call(0x1a43);
+        ram[0xff89]=0;
+      }
+      assert.deepEqual([ram[0xc2d9],ram[0xc2f0]],skipChest?[0,0]:[1,1]);
+      walk('RUUUUL'+'U'.repeat(9));
+      assert.deepEqual(calls,[0x86,0x6c5,0x31]);
+      calls.splice(0,2);
+      // Use the same encounter position as the independent 06:C5 run.
+      ram[0xc0a9]=38;
+      talking=false;
+    }
     assert.deepEqual(location(),id===0xb7?[0x5ff9,30,12]:[0x5ff9,32,27]);
     if(via){
-      walk(stage===3?'LLLLLDDDDDDD':'LLLLUUULLLUUUUU');
+      walk(id===0xb7?'LLLLLDDDDDDD':'LLLLUUULLLUUUUU');
       assert.deepEqual(location(),[0x6174,24,23]);
       assert.equal(ram[0xc302],0xe0);
       walk('D');
@@ -2720,7 +2747,18 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       calls.length=length;
     }
     branchProbe=false;
-    assert.equal(ram[0xc2d9],total);
+    if(skipChest){
+      assert.equal(ram[0xc2d9],0);
+      ram[0xff89]=1;
+      call(0x1a43);
+      ram[0xff89]=0;
+      talking=false;
+      call(0x1a43);
+      assert.deepEqual(location(),[0x6010,32,29]);
+      assert.equal(calls.at(-1),0x4d);
+      continue;
+    }
+    assert.equal(ram[0xc2d9],id===0xc3?1:total);
     ram[0xff89]=1;
     call(0x1a43);
     ram[0xff89]=0;
@@ -2744,19 +2782,20 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     ram[0xff89]=0;
     assert.deepEqual(calls.slice(-8),[0x4d,0x6aa,0x32,4,4,0x9e,0x5c,0x8e]);
     assert.equal(ram[0xc302],via?0xf0:0xe0);
-    assert.equal(ram[0xc2fc],0x32);
+    const progress=id===0xc3?0x40:0x30;
+    assert.equal(ram[0xc2fc],progress+2);
     assert.deepEqual(location(),[0x6233,32,13]);
     walk('R');
     ram[0xff89]=1;
     call(0x1a43);
     ram[0xff89]=0;
-    assert.equal(ram[0xc2fc],0x33);
+    assert.equal(ram[0xc2fc],progress+3);
     walk('U');
     ram[0xff89]=1;
     call(0x1a43);
     ram[0xff89]=0;
     assert.deepEqual(calls.slice(-2),[0x8f,0x1e6]);
-    assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,0x34,0]);
+    assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,progress+4,0]);
     assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
     assert.equal(ram[0xc302],via?0xf0:0xe0);
     // Enter the item menu with the recruited party. Keep selection and transfer on one CPU.
@@ -2791,9 +2830,9 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       assert.equal(r[0xc210],count-1);
       assert.deepEqual([r[0xc2a5]+256*r[0xc2a6],r[0xc42c]+5,r[0xc42d]+4],
         via?[0x61fe,32,34]:[0x5ff9,25,20]);
-      assert.deepEqual([r[0xc2f6]>>4,r[0xc2fc],r[0xc293],r[0xc294]],[11,0x34,0x7c,1]);
+      assert.deepEqual([r[0xc2f6]>>4,r[0xc2fc],r[0xc293],r[0xc294]],[11,progress+4,0x7c,1]);
     }
     talking=false;
   }
-  assert.deepEqual(battles,[128,128,128,128]);
+  assert.deepEqual(battles,[128,128,128,128,129,128,129,128,129,129]);
 });

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import {actors,exitFor} from '../docs/engine/field.mjs';
+import {actors,exitFor,stateIds} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
 import {ground,building,person,marker} from '../docs/engine/art.mjs';
 
 export const keys=['up','down','left','right','action','pause','step'];
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
-export const bits=['pass','light','report'];
+export const bits=stateIds(ferry);
 export function id(list,name){
   const index=list.indexOf(name);
   assert.notEqual(index,-1,name);
@@ -15,6 +15,7 @@ export function id(list,name){
 
 // Generate data only. Neither implementation supplies the other's control flow.
 export function fixture(art=false,world=ferry){
+  const bits=stateIds(world);
   const maps=Object.keys(world.maps),scripts=Object.keys(world.scripts);
   const rows=['#ifndef __EMSCRIPTEN__'],texts=[];
   for(const [i,name] of maps.entries()){
@@ -40,7 +41,8 @@ export function fixture(art=false,world=ferry){
   });
   rows.push('static const Instruction *scripts[]={'+(scripts.map((_,i)=>'code'+i).join()||'0')+'};');
   const {map,x,y,facing}=world.start;
-  rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),id(bits,'pass')].join()+'};');
+  rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),
+    bits.indexOf(world.state.bridge)+1,bits.indexOf(world.state.lamp)+1].join()+'};');
   rows.push('#endif');
   if(art) rows.push(artData(texts));
   return rows.join('\n');
@@ -71,7 +73,7 @@ function artData(texts){
   const font={...glyphs,...marks},chars=Object.keys(font);
   rows.push('static const uint8_t glyph[][8]={'+Object.values(font).map(bits=>
     '{'+bits.match(/../g).map(pair=>parseInt(pair,16)).join()+'}').join(',\n')+'};',
-    'enum { FIRST_MARK='+Object.keys(glyphs).length+', LIGHT_BIT='+id(bits,'light')+' };');
+    'enum { FIRST_MARK='+Object.keys(glyphs).length+' };');
   const lines=texts.map(text=>{
     const bytes=[...text.replaceAll(' ','　').normalize('NFD')].map(c=>c==='\n'?254:id(chars,c));
     return '(const uint8_t[]){'+bytes.join()+',255}';

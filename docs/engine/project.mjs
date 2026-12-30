@@ -1,14 +1,17 @@
 import {layout,glyphs,marks} from './kana.mjs';
-import {actors,exitFor} from './field.mjs';
+import {actors,exitFor,stateIds} from './field.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
 export const maxMaps=16;
-const maxActors=6, mapSize=3+3*maxActors+160, codeStart=4+maxMaps*mapSize;
+const maxActors=6, mapSize=3+3*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END'];
 const facing=['up','down','left','right'];
-const bits=['pass','light','report'];
+// Projects written before state declarations had these implicit IDs.
+function legacyState(){
+  return {items:{pass:'通行証'},flags:{light:'灯台',report:'帰還報告'},bridge:'pass',lamp:'light'};
+}
 const font=Object.keys({...glyphs,...marks});
 const record=v=>v && typeof v==='object' && !Array.isArray(v);
 const fields=(v,list)=>record(v)&&Object.keys(v).every(k=>list.includes(k));
@@ -21,12 +24,25 @@ function check(ok,where){
 export function parseProject(text){
   check(new TextEncoder().encode(text).length<=maxBytes,'容量（128 KiB 以下）');
   const w=JSON.parse(text);
-  check(fields(w,['format','start','maps','scripts']) && w.format==='tetorica-field-1' &&
+  check(fields(w,['format','title','state','hints','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
+  if(!('state' in w)) w.state=legacyState();
+  check(fields(w.state,['items','flags','bridge','lamp']),'state');
+  for(const group of ['items','flags']){
+    const table=w.state[group];
+    check(record(table)&&Object.entries(table).every(([k,v])=>validId(k)&&label(v)),'state.'+group);
+  }
+  const bits=stateIds(w);
+  check(bits.length<=16&&new Set(bits).size===bits.length,'アイテムとフラグの合計（重複なし、16件まで）');
+  for(const key of ['bridge','lamp']) if(key in w.state) check(bits.includes(w.state[key]),'state.'+key);
+  if('title' in w) check(label(w.title),'title');
   const names=Object.keys(w.scripts);
   check(names.length<=16 && names.every(validId),'scripts');
   const ids=Object.keys(w.maps);
   check(ids.length>=1 && ids.length<=maxMaps && ids.every(validId),'maps');
+  if('hints' in w) check(Array.isArray(w.hints)&&w.hints.length<=32&&w.hints.every(h=>
+    fields(h,['when','map','text'])&&label(h.text)&&(!('when' in h)||bits.includes(h.when))&&
+    (!('map' in h)||ids.includes(h.map))),'hints');
   for(const [key,m] of Object.entries(w.maps)){
     check(fields(m,['name','rows','npc','npcs','exit','exits'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
       m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL]{16}$/.test(r)),key+' の地図（16 × 10）');
@@ -66,8 +82,8 @@ export function parseProject(text){
       check(Array.isArray(row)&&ops.includes(row[0]),at+' の命令');
       const [op,a,b,c]=row;
       check(row.length===[3,3,2,2,2,4,1][ops.indexOf(op)],at+' の引数');
-      if(op==='HAS'||op==='GIVE') check(a==='pass',at+' のアイテム');
-      if(op==='IF'||op==='SET') check(a==='light'||a==='report',at+' のフラグ');
+      if(op==='HAS'||op==='GIVE') check(typeof a==='string'&&Object.hasOwn(w.state.items,a),at+' のアイテム');
+      if(op==='IF'||op==='SET') check(typeof a==='string'&&Object.hasOwn(w.state.flags,a),at+' のフラグ');
       if(op==='IF'||op==='HAS') check(Number.isInteger(b)&&b>pc&&b<code.length,at+' の分岐先');
       if(op==='WARP') check(destination(a,b,c),at+' の移動先');
       if(op==='SAY'){
@@ -79,20 +95,31 @@ export function parseProject(text){
   }
   // Check tile budgets even for dialogue reached after a WARP.
   const render=renderer(w);
-  for(const map of Object.keys(w.maps)) for(const items of [[],['pass']])
-    for(const light of [false,true]) for(const dialogue of [null,...new Set(texts)])
-      render({map,x:0,y:0,facing:'up',items,flags:{light},dialogue});
+  const dialogues=[null,...new Set(texts)];
+  for(const [map,m] of Object.entries(w.maps)){
+    const controls=new Set([m.rows.some(r=>r.includes('='))&&w.state.bridge,
+      m.rows.some(r=>r.includes('L'))&&w.state.lamp].filter(Boolean));
+    let variants=[[]];
+    for(const key of controls) variants=variants.concat(variants.map(ids=>[...ids,key]));
+    for(const active of variants) for(const dialogue of dialogues){
+      const items=active.filter(k=>Object.hasOwn(w.state.items,k));
+      const flags=Object.fromEntries(active.filter(k=>Object.hasOwn(w.state.flags,k)).map(k=>[k,true]));
+      render({map,x:0,y:0,facing:'up',items,flags,dialogue});
+    }
+  }
   return w;
 }
 
 // Private WASM transfer layout. Never accept this byte buffer from a file.
 export function encodeProject(w){
+  const bits=stateIds(w);
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
   const bytes=new Uint8Array(codeStart+16*64*4+64*70);
-  bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing)]);
+  bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing),
+    bits.indexOf(w.state.bridge)+1,bits.indexOf(w.state.lamp)+1]);
   maps.forEach((key,i)=>{
-    const m=w.maps[key],offset=4+i*mapSize,npcs=actors(m);
+    const m=w.maps[key],offset=6+i*mapSize,npcs=actors(m);
     bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
       ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script)])],offset);
     bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);

@@ -8,7 +8,7 @@
 <main>
 <section>
 <div class="heading">
-<h1>灯台の渡し場 <small>自作デモ · 160 × 144</small></h1>
+<h1><span id="title">灯台の渡し場</span> <small>自作デモ · 160 × 144</small></h1>
 <div role="group" aria-label="描画エンジン"><button id="js" aria-pressed="true">JavaScript</button><button id="wasm" disabled aria-pressed="false">読込中…</button></div>
 </div>
 <div id="warning" role="alert"></div>
@@ -32,6 +32,7 @@
 <button id="open">JSON を開く</button>
 <button id="save">書き出す</button>
 <button id="shore">3地図の例</button>
+<button id="seed">星の花</button>
 <button id="restore" disabled>標準に戻す</button>
 </div>
 <p id="project" role="status">ferry.json · 標準データ</p>
@@ -45,12 +46,7 @@
 <button data-view="oam">OAM</button>
 </nav><button data-key="reset">最初から</button></div>
 <div id="events">
-<dl>
-<dt>通行証</dt><dd id="pass"></dd>
-<dt>橋</dt><dd id="bridge"></dd>
-<dt>灯台</dt><dd id="light"></dd>
-<dt>現在地への入場</dt><dd id="visits"></dd>
-</dl>
+<dl id="state"></dl>
 <div id="compare">
 <h2>初回と再訪 · <span id="actor"></span></h2>
 <p id="branch"></p>

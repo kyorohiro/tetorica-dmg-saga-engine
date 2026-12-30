@@ -17,7 +17,7 @@ typedef struct { int first,count; } Brush;
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+3*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[4+MAX_MAPS*MAP_SIZE+16*64*4+64*70];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -30,8 +30,8 @@ EMSCRIPTEN_KEEPALIVE uint8_t *ferry_data(unsigned size) {
 }
 
 EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
-    world=(World){maps,scripts,project[0],project[1],project[2],project[3],0};
-    const uint8_t *p=project+4;
+    world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5]};
+    const uint8_t *p=project+6;
     for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
         maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0,0,0}}};
         for(int j=0;j<MAX_ACTORS;j++)
@@ -126,7 +126,7 @@ static void scene(const Field *s) {
     memset(&video,0,sizeof video);
     video.wy=144;
     used=1;
-    background(&world.maps[s->map],s->items&(1u<<world.bridge_item),s->flags&(1u<<LIGHT_BIT));
+    background(&world.maps[s->map],field_bridge(&world,s),field_enabled(s,world.lamp));
     for(int i=0;i<13;i++) for(int j=0;j<4;j++) ids[i][j]=upload(sprites[i]+16*j);
     for(int i=0;i<2;i++) sign_tiles[i]=upload(icon+16*i);
     if(s->dialogue) dialogue(messages[world.scripts[s->script][s->pc-1].a]);

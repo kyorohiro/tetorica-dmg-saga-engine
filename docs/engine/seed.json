@@ -1,0 +1,58 @@
+{
+  "format": "tetorica-field-1",
+  "title": "星の花",
+  "state": {
+    "items": {"seed":"星のたね","flower":"星の花"},
+    "flags": {"built":"橋の修理","delivered":"花を届けた"},
+    "bridge": "built"
+  },
+  "hints": [
+    {"when":"delivered","text":"庭師に星の花を届けた！"},
+    {"when":"flower","text":"橋を戻って庭師に花を届けよう。"},
+    {"when":"seed","text":"橋を渡って対岸の花守に話しかけよう。"},
+    {"text":"目の前の庭師に話しかけよう。"}
+  ],
+  "start": {"map":"garden","x":5,"y":5,"facing":"up"},
+  "maps": {
+    "garden": {
+      "name": "星の庭",
+      "rows": [
+        "TTTTTTTT~~~TTTTT",
+        "TT..f...~~~..fTT",
+        "T.HH...~~~~.f..T",
+        "T.HH..f.~~~..f.T",
+        "T..:....~~~..f.T",
+        "T:::::::===::::T",
+        "T..f....~~~.::.T",
+        "TT....f.~~~..f.T",
+        "TTT.T..~~~~...TT",
+        "TTTTTT..~~~.TTTT"
+      ],
+      "npcs": [
+        {"x":5,"y":4,"name":"庭師","script":"gardener"},
+        {"x":12,"y":4,"name":"花守","script":"grower"}
+      ]
+    }
+  },
+  "scripts": {
+    "gardener": [
+      ["HAS","flower",6],
+      ["HAS","seed",4],
+      ["GIVE","seed"],
+      ["SET","built"],
+      ["SAY","はしを なおしたよ。\nたねを はなもりに みせてね。"],
+      ["END"],
+      ["SET","delivered"],
+      ["SAY","ほしの はなだ！ ありがとう。"],
+      ["END"]
+    ],
+    "grower": [
+      ["HAS","seed",3],
+      ["SAY","たねが いるよ。"],
+      ["END"],
+      ["GIVE","flower"],
+      ["SAY","ほしの はなが さいたよ！\nにわしに とどけてね。"],
+      ["END"]
+    ]
+  }
+}

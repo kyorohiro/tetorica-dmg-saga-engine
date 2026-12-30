@@ -2,7 +2,7 @@ import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
 import {ferry} from './ferry.mjs';
 import {maxBytes,parseProject} from './project.mjs';
-import {start,input,firstDifference,actors,actorKey,facingActor} from './field.mjs';
+import {start,input,firstDifference,actors,actorKey,facingActor,bridgeOpen,objective} from './field.mjs';
 import {display,walkPose} from './draw.mjs';
 
 let world=ferry,s=start(world);
@@ -104,23 +104,22 @@ function compare(npc){
     describe('再訪',history?.latest,diff?.after??history?.latest?.branches[0]));
 }
 function render(previous=s){
-  const map=world.maps[s.map], pass=s.items.includes('pass');
+  const map=world.maps[s.map];
   paint(previous);
   const npc=facingActor(map,s)??s.lastActor??actors(map)[0];
   compare(npc);
   const speaker=s.event?.speaker??map.name;
   $('#map').textContent=map.name;
   $('#pos').textContent='X '+s.x+'  Y '+s.y;
-  $('#pass').textContent=pass?'所持 × 1':'なし';
-  $('#bridge').textContent=pass?'開通':'未開通';
-  $('#light').textContent=s.flags.light?'点灯':'消灯';
+  for(const id of Object.keys(world.state.items))
+    $('#state-'+id).textContent=s.items.includes(id)?'所持 × 1':'なし';
+  for(const id of Object.keys(world.state.flags))
+    $('#state-'+id).textContent=id===world.state.lamp?(s.flags[id]?'点灯':'消灯'):(s.flags[id]?'ON':'OFF');
+  if($('#bridge')) $('#bridge').textContent=bridgeOpen(world,s)?'開通':'未開通';
   $('#visits').textContent=s.visits[s.map]+' 回目';
-  const goal=!pass?'目の前の渡し守に話しかけよう。':
-    s.flags.report?'渡し場に帰還。初回と再訪の比較で通行証の確認を振り返れます。':
-    s.flags.light?'灯台に明かりがともった。渡し守にもう一度話してみよう。':
-    s.map==='river'?'橋を渡り、右端の矢印から灯台へ。':'灯台の右にいる灯台守に話しかけよう。';
+  const goal=objective(world,s)??(map.name+' · NPC '+actors(map).length+' 人');
   $('#speech').textContent=s.dialogue?speaker+(s.paused?' · Step で次へ':' · A で次へ'):
-    s.event?'イベントを実行中。Step で次へ。':s.hint||(world===ferry?goal:map.name+' · NPC '+actors(map).length+' 人');
+    s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
   ctx.canvas.setAttribute('aria-label',s.dialogue?speaker+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人');
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
@@ -165,11 +164,31 @@ document.addEventListener('keydown',event=>{
   if(!event.repeat||key!=='action') send(key);
 });
 let fileName='ferry.json',request=0;
+function setupPanel(){
+  const title=world.title??fileName;
+  $('#title').textContent=title;
+  document.title=title+' · Tetorica DMG';
+  const list=$('#state');
+  list.replaceChildren();
+  function add(id,label,key=''){
+    const term=document.createElement('dt'),value=document.createElement('dd');
+    term.textContent=label;
+    term.title=key;
+    value.id=id;
+    list.append(term,value);
+  }
+  for(const [id,label] of Object.entries({...world.state.items,...world.state.flags}))
+    add('state-'+id,label,id);
+  if(Object.values(world.maps).some(m=>m.rows.some(r=>r.includes('=')))) add('bridge','橋',world.state.bridge);
+  add('visits','現在地への入場');
+}
+setupPanel();
 function replaceWorld(next,name){
   wasm?.configure(next);
   if(pending) pending=[];
   world=next;
   fileName=name;
+  setupPanel();
   s=start(world);
   foot=0;
   renderField=display(ctx,world);
@@ -177,13 +196,13 @@ function replaceWorld(next,name){
   $('#project').textContent=name+(world===ferry?' · 標準データ':' · 読み込み完了');
   render();
 }
-$('#shore').onclick=async()=>{
+for(const name of ['shore','seed']) $('#'+name).onclick=async()=>{
   const id=++request;
   try {
-    const response=await fetch(new URL('./shore.json',import.meta.url));
+    const response=await fetch(new URL('./'+name+'.json',import.meta.url));
     if(!response.ok) throw Error(response.statusText);
     const text=await response.text();
-    if(id===request) replaceWorld(parseProject(text),'shore.json');
+    if(id===request) replaceWorld(parseProject(text),name+'.json');
   } catch(e){
     if(id===request) $('#project').textContent=fileName+' を継続中。読込失敗　'+e.message;
   }

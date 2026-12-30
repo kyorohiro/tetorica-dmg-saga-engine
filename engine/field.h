@@ -16,7 +16,8 @@ typedef struct {
 typedef struct {
     const Map *maps;
     const Instruction **scripts;
-    int map,x,y,facing,bridge_item;
+    int map,x,y,facing;
+    int bridge,lamp; /* One-based state slots, zero means no binding. */
 } World;
 typedef struct { int script,pc,next; } Trace;
 typedef struct {
@@ -27,6 +28,12 @@ typedef struct {
     int count;
 } Field;
 
+static inline bool field_enabled(const Field *s,int slot) {
+    return slot && ((s->items|s->flags)&(1u<<(slot-1)));
+}
+static inline bool field_bridge(const World *w,const Field *s) {
+    return !w->bridge || field_enabled(s,w->bridge);
+}
 void field_start(const World *w, Field *s);
 void field_input(const World *w, Field *s, enum Key key);
 #endif

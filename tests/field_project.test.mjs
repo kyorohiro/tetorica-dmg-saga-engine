@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {parseProject} from '../docs/engine/project.mjs';
-import {input,start} from '../docs/engine/field.mjs';
+import {input,start,objective,tileAt,lampLit} from '../docs/engine/field.mjs';
 import {createFerry} from '../docs/engine/wasm.mjs';
 import {renderer} from '../docs/engine/draw.mjs';
 
@@ -124,4 +124,45 @@ test('reject conflicting actors, inaccessible destinations and unbound exits',()
     change(w);
     assert.throws(()=>parseProject(JSON.stringify(w)),String(change));
   }
+});
+
+test('state declarations check namespaces, limits and bindings, preserving older files',()=>{
+  const old=structuredClone(ferry);
+  delete old.state;
+  assert.deepEqual(parseProject(JSON.stringify(old)).state,ferry.state);
+  for(const change of [
+    w=>w.state.flags.pass='duplicate', w=>w.state.bridge='missing',
+    w=>w.state.lamp='missing', w=>w.state.flags.constructor='invalid',
+    w=>w.hints[0].when='missing', w=>w.hints[0].map='missing',
+    w=>w.scripts.guard[0][1]='report', w=>w.scripts.guard[8][1]='pass',
+    w=>{for(let i=0;i<14;i++) w.state.items['i'+i]='item';}
+  ]){
+    const w=structuredClone(ferry);
+    change(w);
+    assert.throws(()=>parseProject(JSON.stringify(w)));
+  }
+});
+
+test('last slot can open the bridge, and an item can light the lamp',async()=>{
+  const data=structuredClone(ferry);
+  for(let i=0;i<13;i++) data.state.items['i'+i]='item';
+  data.state.bridge='report';
+  data.state.lamp='pass';
+  data.scripts.guard=[['GIVE','pass'],['SET','report'],['END']];
+  const w=parseProject(JSON.stringify(data)), s=start(w);
+  const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+  assert.equal(tileAt(w,s,8,5),'~');
+  assert.equal(lampLit(w,s),false);
+  input(w,s,'action');
+  wasm.send('action');
+  assert.ok(wasm.check(s));
+  assert.equal(tileAt(w,s,8,5),'=');
+  assert.equal(lampLit(w,s),true);
+  assert.equal(objective(w,s),w.hints[0].text);
+  assert.deepEqual(wasm.frame().video.vram,renderer(w)(s).vram);
+  delete data.state.bridge;
+  delete data.state.lamp;
+  const unbound=parseProject(JSON.stringify(data));
+  assert.equal(tileAt(unbound,start(unbound),8,5),'=');
+  assert.equal(lampLit(unbound,s),false);
 });

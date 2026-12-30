@@ -1,4 +1,5 @@
 import {encodeProject,maxMaps} from './project.mjs';
+import {stateIds} from './field.mjs';
 import {ferry} from './ferry.mjs';
 
 const keys=['up','down','left','right','action','pause','step'];
@@ -8,8 +9,9 @@ export async function createFerry(bytes,world=ferry){
   const {instance}=await WebAssembly.instantiate(bytes);
   const c=instance.exports;
   c._initialize();
-  let maps,scripts;
+  let maps,scripts,bits;
   function configure(world){
+    bits=stateIds(world);
     maps=Object.keys(world.maps);
     scripts=Object.keys(world.scripts);
     const data=encodeProject(world);
@@ -30,8 +32,9 @@ export async function createFerry(bytes,world=ferry){
   }
   function check(s){
     c.ferry_state();
-    const expected=[maps.indexOf(s.map),s.x,s.y,keys.indexOf(s.facing),+s.items.includes('pass'),
-      (s.flags.light?2:0)|(s.flags.report?4:0),
+    const mask=ids=>ids.reduce((value,k)=>value|(1<<bits.indexOf(k)),0);
+    const expected=[maps.indexOf(s.map),s.x,s.y,keys.indexOf(s.facing),mask(s.items),
+      mask(Object.keys(s.flags)),
       +s.paused,+!!s.dialogue,scripts.indexOf(s.event?.script),s.event?.pc??-1];
     if(maps.some((m,i)=>(s.visits[m]??0)!==state[46+i])) return false;
     if(expected.some((value,i)=>value!==state[i]) || s.trace.length!==state[15]) return false;

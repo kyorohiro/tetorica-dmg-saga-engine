@@ -80,7 +80,7 @@ try {
   await checkShades();
   await click('up');
   await click('action');
-  assert.equal(await read('light'),'点灯');
+  assert.equal(await read('state-light'),'点灯');
   await switchTo('js');
   await checkShades();
   await click('action');
@@ -96,7 +96,7 @@ try {
   await checkScale(2);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await click('reset');
-  assert.equal(await read('pass'),'なし');
+  assert.equal(await read('state-pass'),'なし');
   assert.match(await read('paths'),/初回　未記録再訪　未記録/);
   assert.equal(await page.locator('#events tbody tr').count(),0);
   const view=name=>page.click('[data-view="'+name+'"]');
@@ -164,6 +164,17 @@ try {
   await press('ArrowLeft');
   assert.equal(await read('map'),'西岸の渡し場');
   await page.click('#restore');
+  await page.click('#seed');
+  await page.waitForSelector('#state-seed');
+  assert.equal(await read('title'),'星の花');
+  assert.equal(await page.locator('#state-pass').count(),0);
+  await press('a');
+  assert.equal(await read('state-seed'),'所持 × 1');
+  assert.equal(await read('state-built'),'ON');
+  assert.equal(await read('bridge'),'開通');
+  await switchTo('js');
+  await page.click('#restore');
+  assert.equal(await read('state-pass'),'なし');
   let release;
   const wait=new Promise(resolve=>{release=resolve;});
   await page.route('**/ferry.wasm',async route=>{

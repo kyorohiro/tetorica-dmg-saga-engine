@@ -9,6 +9,14 @@ export function facingActor(m,s){
 }
 export const actorKey=(map,n)=>map+'/'+n.x+','+n.y;
 
+export const stateIds=w=>[...Object.keys(w.state.items),...Object.keys(w.state.flags)];
+export const enabled=(s,id)=>s.items.includes(id)||s.flags[id]===true;
+export const bridgeOpen=(w,s)=>!w.state.bridge || enabled(s,w.state.bridge);
+export const lampLit=(w,s)=>!!w.state.lamp && enabled(s,w.state.lamp);
+export function objective(w,s){
+  return w.hints?.find(h=>(!h.map||h.map===s.map)&&(!h.when||enabled(s,h.when)))?.text;
+}
+
 export function start(world) {
   return {...world.start, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
@@ -16,7 +24,7 @@ export function start(world) {
 
 export function tileAt(world,s,x,y) {
   const tile=world.maps[s.map].rows[y]?.[x];
-  return tile==='=' && !s.items.includes('pass') ? '~' : tile;
+  return tile==='=' && !bridgeOpen(world,s) ? '~' : tile;
 }
 
 // Keep the first conversation of each entry separate from the rolling log.

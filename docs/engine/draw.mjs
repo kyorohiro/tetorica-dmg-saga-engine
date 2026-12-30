@@ -1,7 +1,7 @@
 import {ground,building,person,marker} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
-import {actors,tileAt} from './field.mjs';
+import {actors,tileAt,bridgeOpen,lampLit} from './field.mjs';
 
 // Distance in whole pixels along one adjacent-cell move.
 export function walkPose(previous,current,pixels,foot){
@@ -36,7 +36,7 @@ function background(world,s){
     }
   }));
   for(const {x,y,t} of buildings){
-    building(box,x,y,t,s.flags.light);
+    building(box,x,y,t,lampLit(world,s));
   }
   return sheet;
 }
@@ -63,7 +63,7 @@ export function renderer(world){
   let previous, assets;
   return (s,player={x:s.x*16,y:s.y*16})=>{
     const map=world.maps[s.map];
-    const key=[map,s.items.includes('pass'),!!s.flags.light,s.dialogue];
+    const key=[map,bridgeOpen(world,s),lampLit(world,s),s.dialogue];
     if(!previous || key.some((value,i)=>value!==previous[i])){
       assets=scene(world,s);
       previous=key;

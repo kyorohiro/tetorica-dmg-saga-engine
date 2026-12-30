@@ -49,7 +49,7 @@ static void interact(const World *w, Field *s, enum Key key) {
     if (t=='<' || t=='>') {
         s->script=t=='<'?m->left:m->right;
         s->pc=0;
-    } else if (strchr(".:f",t) || (t=='=' && (s->items & (1u<<w->bridge_item)))) {
+    } else if (strchr(".:f",t) || (t=='=' && field_bridge(w,s))) {
         s->x=x;
         s->y=y;
     }

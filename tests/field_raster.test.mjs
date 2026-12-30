@@ -10,17 +10,18 @@ import {renderer,walkPose} from '../docs/engine/draw.mjs';
 import {video,raster} from '../docs/engine/video.mjs';
 
 import {createFerry} from '../docs/engine/wasm.mjs';
+import {parseProject} from '../docs/engine/project.mjs';
 import {fixture} from '../tools/ferry_data.mjs';
 
 const route='aaaaadu'+'r'.repeat(19)+'uaaaa'+'l'.repeat(19)+'uaa';
 const controls={u:'up',d:'down',l:'left',r:'right',a:'action',p:'pause',s:'step'};
-function* walk(wasm){
-  const s=start(ferry),draw=renderer(ferry);
+function* walk(wasm,world=ferry,path=route,goal='report'){
+  const s=start(world),draw=renderer(world);
   yield ['start',draw(s)];
   let foot=0;
-  for(const [i,key] of [...route].entries()){
+  for(const [i,key] of [...path].entries()){
     const {map,x,y}=s;
-    input(ferry,s,controls[key]);
+    input(world,s,controls[key]);
     if(wasm){
       wasm.send(controls[key]);
       assert.ok(wasm.check(s),'WASM state after input '+i);
@@ -34,7 +35,7 @@ function* walk(wasm){
     }
     yield [label,draw(s)];
   }
-  assert.equal(s.flags.report,true);
+  assert.equal(s.flags[goal],true);
 }
 
 function* edges(){
@@ -115,4 +116,33 @@ test('published WASM follows JS inputs, video memory and pixels',async()=>{
   assert.equal(count,624);
   wasm.send('reset');
   assert.ok(wasm.check(start(ferry)));
+});
+
+test('Star flower: JS, C99 and WASM agree through bridge repair and delivery',{
+  skip:spawnSync(cc,['--version']).error?.code==='ENOENT'?'needs a C compiler':false
+},async()=>{
+  const world=parseProject(readFileSync('docs/engine/seed.json','utf8'));
+  const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
+  const path='aa'+'r'.repeat(7)+'uaa'+'l'.repeat(7)+'uaa';
+  const dir=mkdtempSync(join(tmpdir(),'seed-'));
+  try {
+    writeFileSync(join(dir,'ferry.h'),fixture(true,world));
+    const bin=join(dir,'field');
+    execFileSync(cc,['-std=c99','-Wall','-Wextra','-Werror','-I'+dir,
+      'engine/field.c','engine/video.c','engine/ferry.c','-o',bin]);
+    const frames=execFileSync(bin,['--frames'],{input:path,maxBuffer:8*1024*1024});
+    let offset=0;
+    for(const [label,v,progress] of walk(wasm,world,path,'delivered')){
+      const {pixels,video}=wasm.frame(progress);
+      const rgba=raster(v);
+      assert.deepEqual(video.vram,v.vram,label);
+      assert.deepEqual(video.oam,v.oam,label);
+      assert.equal(pixels.findIndex((g,i)=>g!==rgba[i*4]||g!==frames[offset+i]),-1,label);
+      offset+=pixels.length;
+    }
+    assert.equal(offset,233*160*144);
+    assert.equal(offset,frames.length);
+    wasm.send('reset');
+    assert.ok(wasm.check(start(world)));
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });

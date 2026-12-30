@@ -1,5 +1,19 @@
 {
   "format": "tetorica-field-1",
+  "title": "白砂の浜と灯台",
+  "state": {
+    "items": {"pass":"通行証"},
+    "flags": {"light":"灯台","report":"帰還報告"},
+    "bridge": "pass",
+    "lamp": "light"
+  },
+  "hints": [
+    {"when":"report","text":"渡し場に帰還。初回と再訪の比較で通行証の確認を振り返れます。"},
+    {"when":"light","text":"灯台に明かりがともった。渡し守にもう一度話してみよう。"},
+    {"map":"cape","text":"灯台の右にいる灯台守に話しかけよう。"},
+    {"when":"pass","text":"橋を渡り、右端の矢印から灯台へ。"},
+    {"text":"目の前の渡し守に話しかけよう。"}
+  ],
   "start": {
     "map": "river",
     "x": 5,

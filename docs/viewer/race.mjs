@@ -20,7 +20,19 @@ export function raceComparison(rom,maps,values) {
       if (end==='battle') return steps.at(-1).encounter;
       return end==='finished' ? null : undefined;
     });
+    // Start at the first gate minimum. CC tests the count after its first award.
+    let total=59;
+    const rewards=encounters.map((battle,i)=>{
+      if (battle===null) return [];
+      if (battle===undefined || total===undefined) return total=undefined;
+      const gate=gates[i];
+      const result=dialogue(rom,scriptEntry(rom,gate.type,gate.arg),state,[0,total+1]);
+      if (result.end!=='finished') return total=undefined;
+      const ids=result.steps.flatMap(s=>s.events??[]).filter(e=>e.type===10).map(e=>e.arg);
+      total+=ids.length;
+      return ids;
+    });
     return {vehicle:mount.vehicle,price:steps.find(s=>s.price!=null)?.price??0,
-      speed,updates:16/speed,encounters};
+      speed,updates:16/speed,encounters,rewards,total};
   });
 }

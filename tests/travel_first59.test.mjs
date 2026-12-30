@@ -59,14 +59,16 @@ test('秘宝21箱と会話38個の取得で最初の59個を構成する',local,
       place(row,true);
     }
   }
-  function event(address,type,id,ids,threshold){
+  function event(address,type,id,ids,threshold,vehicle=0){
     const m=map(address);
     assert.ok([...m.entries,...m.rows].some(r=>r.type===type && (r.event??r.arg)===id));
     const n=expected[0];
-    const answers=id===0x2b?[0,n+8]:threshold?[n]:Array(16).fill(0);
-    const {steps,end}=dialogue(rom,scriptEntry(rom,type,id),new Uint8Array(32),answers);
+    const state=new Uint8Array(32);
+    state[0x13]=state[0x1f]=vehicle;
+    const answers=id===0xcc?[0,n+1]:id===0x2b?[0,n+8]:threshold?[n]:Array(16).fill(0);
+    const {steps,end}=dialogue(rom,scriptEntry(rom,type,id),state,answers);
     assert.equal(end,'finished',id.toString(16));
-    assert.deepEqual(steps.filter(s=>s.op===26).map(s=>s.threshold),threshold?[threshold]:[]);
+    assert.deepEqual(steps.filter(s=>s.op===26).map(s=>s.threshold),id===0xcc?[63,63,63]:threshold?[threshold]:[]);
     const items=[];
     for(const [i,s] of steps.entries()){
       if(s.op!==26 && s.events?.[0]?.type!==10) continue;
@@ -122,5 +124,21 @@ test('秘宝21箱と会話38個の取得で最初の59個を構成する',local,
     assert.equal(expected[0],59);
     assert.deepEqual([...expected].filter((_,i)=>i%2),[8,7,7,6,7,7,7,7,0,1,1,0,0,1]);
     event(0x559f,0,0x4a,[],59);
+    const start=ram.slice();
+    for(let v=1;v<=4;v++){
+      ram.set(start);
+      expected.set(start.subarray(0xc2d9,0xc2f6));
+      event(0x5a5e,1,0xc9,v===1?[3]:[],null,v);
+      event(0x5a89,1,0xca,v<=2?[1]:[],null,v);
+      event(0x5ab7,1,0xcb,v<=3?[2]:[],null,v);
+      event(0x5ae5,1,0xcc,[3,1,2,3].slice(0,v),null,v);
+      assert.equal(expected[0],63);
+      event(0x5c45,1,0xd4,[4,5,6,7]);
+      assert.equal(expected[0],67);
+      event(0x5fc9,0,0x84,[...seven,8]);
+      assert.equal(expected[0],75);
+      const counts=[...expected].filter((_,i)=>i%2);
+      assert.deepEqual(counts,[9,v===2?10:9,v===3?10:9,v===2||v===3?7:8,9,9,9,9,1,1,1,0,0,1]);
+    }
   }
 });

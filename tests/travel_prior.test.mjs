@@ -10,6 +10,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'通常版ROMが必要':!existsSync(cpu)?'TETORICA_SM83を指定':false};
 import {scriptEntry} from '../docs/viewer/movement.mjs';
+import {raceComparison} from '../docs/viewer/race.mjs';
 import {dialogue} from '../docs/viewer/dialogue.mjs';
 
 test('秘宝59・63・67個の門と戦闘後の取得命令を照合する',local,async()=>{
@@ -78,5 +79,35 @@ test('秘宝59・63・67個の門と戦闘後の取得命令を照合する',loc
     }
     assert.deepEqual(acquired,items);
     assert.equal(ram[0xc2d9],total);
+  }
+
+  // Four checkpoint flags × four mounts. Execute the award and branch PCs independently.
+  for(let mask=0;mask<16;mask++){
+    const state=new Uint8Array(32);
+    for(let i=0;i<4;i++) if(mask&(1<<i)) state[0x14+i]=2;
+    const rows=raceComparison(rom,maps,state);
+    assert.equal(rows.length,4);
+    for(const {vehicle,rewards,total} of rows){
+      ram.fill(0,0xc2da,0xc2f6);
+      ram[0xc2d9]=59;
+      const expected=[[],[],[],[]];
+      function grant(i,pc){
+        assert.equal(execute(10,pc),pc+3);
+        expected[i].push(ram[0xc71d]);
+      }
+      for(let i=vehicle-1;i<4;i++){
+        if(mask&(1<<i)) continue;
+        grant(i,[0x65d5,0x65fd,0x6625,0x6646][i]);
+        if(i===3) for(const pc of [0x6649,0x664f,0x6655]){
+          const next=execute(10,pc);
+          if(next===pc+2) grant(i,next);
+          else assert.equal(next,pc+6);
+        }
+      }
+      assert.deepEqual(rewards,expected);
+      assert.equal(total,ram[0xc2d9]);
+      if(!(mask&8)) assert.equal(total,63);
+      else assert.ok(total<63);
+    }
   }
 });

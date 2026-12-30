@@ -131,8 +131,10 @@ function renderRace() {
   const lines=rows.map(row=>{
     const line=document.createElement('div');
     const battles=row.encounters.map(n=>n===null?'—':n===undefined?'?':'$'+hex(n));
+    const items=row.rewards.map(ids=>!ids?'?':ids.length?ids.map(id=>hex(id)).join('+'):'—');
     line.textContent='枠 '+row.vehicle+' · '+(row.price?row.price+'ケロ':'無料')+
-      ' · '+row.speed+' px/更新 · '+row.updates+'回/マス · '+battles.join(' → ');
+      ' · '+row.speed+' px/更新 · '+row.updates+'回/マス · '+battles.join(' → ')+
+      ' · 秘宝 '+items.join(' → ')+' · 計'+(row.total??'?')+'個';
     return line;
   });
   $('#raceRows').replaceChildren('区間順　'+raceMaps.map(hex).join(' → '),...lines);

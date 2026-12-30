@@ -361,9 +361,9 @@ async function checkLocalRom(page,errors) {
   await page.click('nav button');
   await page.click('#race summary');
   const fastest=page.locator('#raceRows div').first();
-  assert.match(await fastest.innerText(),/8 px.*2回.*[$]06 → [$]86/);
+  assert.match(await fastest.innerText(),/8 px.*2回.*[$]06 → [$]86.*秘宝 03 → 01 → 02 → 03 · 計63個/);
   await page.getByLabel('状態 14',{exact:true}).fill('2');
-  assert.match(await fastest.innerText(),/— → [$]86/);
+  assert.match(await fastest.innerText(),/— → [$]86.*秘宝 — → 01 → 02 → 03[+]01 · 計63個/);
   await page.click('#reset');
   await page.click('#race summary');
   await page.fill('#filter','4800');

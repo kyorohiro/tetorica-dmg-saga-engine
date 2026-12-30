@@ -2626,14 +2626,13 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   let talking=false,terrain;
   const battles=[];
-  let south=false,inScene85=false;
+  let south=false;
   let branchProbe=false;
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
     if(south){
       if(pc===0x28a0) return 0xc9; // omit random encounters after the comparison
       if(pc===0x3844 || pc===0x3887) return 0; // omit display writes on layer change
-      if(pc===0x3c93 && inScene85) return 0xc9;
     }
     if(branchProbe && bank===11 && pc===0x710 && r[0xffa3]===0x54 && [0x6c,0x70].includes(r[0xffa2])){
       assert.equal(r[0xffa2],r[0xc2d9]===0?0x6c:0x70);
@@ -2706,13 +2705,15 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     }
     const location=()=>[ram[0xc2a5]+256*ram[0xc2a6],(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
     if(south){
-      inScene85=talking=true;
+      talking=true;
       walk('UUUUU');
       assert.deepEqual(location(),[0x5ff9,30,12]);
       assert.equal(ram[0xc2d9],0);
       call(0x1a43);
-      inScene85=talking=false;
-      walk('D'.repeat(16)+'RRD');
+      talking=false;
+      walk('D'.repeat(16)+'R');
+      assert.deepEqual(location(),[0x5ff9,31,28]);
+      walk('R');
       assert.deepEqual(location(),[0x60a8,11,2]);
       assert.equal(ram[0xc303]&15,1);
       // Direction inputs found by breadth-first search with CPU and RAM snapshots.

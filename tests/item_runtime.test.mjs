@@ -14,9 +14,18 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 };
-async function machine(bankNumber=1,stops=[],turn=false,observe=null,allowTileMap=false){
+// The 07:61FE terrain fill exceeds the GBS host limit. Raise only the
+// test instance's bounded call budget, leaving the shared player unchanged.
+function terrainCpu(){
+  const source=readFileSync(cpu,'utf8');
+  const extended=source.replace('budget=100000;', 'budget=500000;');
+  assert.ok(extended!==source,'Check the SM83 call budget');
+  return import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
+}
+
+async function machine(bankNumber=1,stops=[],turn=false,observe=null,allowTileMap=false,largeMap=false){
   const reached=[];
-  const {createCpu}=await import(cpu);
+  const {createCpu}=await (largeMap?terrainCpu():import(cpu));
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
@@ -1647,7 +1656,7 @@ test('Local SM83: compare forced movement preview for all attributes 80–BF',lo
   }
 });
 
-function routeMachine(observe){
+function routeMachine(observe,largeMap=false){
   return machine(7,[],false,(pc,r,bank,rom)=>{
     const override=observe(pc,r,bank);
     if(override!==undefined) return override;
@@ -1655,7 +1664,7 @@ function routeMachine(observe){
     if([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
         0x2104,0x2155,0x29e2].includes(pc)) return 0xc9;
     if(pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
-  });
+  },false,largeMap);
 }
 
 test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,async()=>{
@@ -1953,4 +1962,76 @@ test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 reset
     assert.equal(ram[0xc2f6],0xb0);
     assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
   }
+});
+
+test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,async()=>{
+  const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
+  let transfer;
+  const {rom,ram,call}=await routeMachine((pc,r)=>{
+    if(skip.has(pc)) return 0xc9; // loop back edge, random actor movement, graphics
+    if(pc===0x1ad9) transfer=[r[0xc443],r[0xc442]];
+  },true);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  ram.set([0,0xc8],0xc779);
+  ram[0xc2a0]=0xe4;
+  ram[0xc2f6]=0xb0;
+  ram[0xc2fc]=0x34;
+  ram[0xc2fd]=0xef;
+  ram[0xc2d9]=67;
+  call(0x0f48);
+  ram[0xc294]=0;
+  const member=ram.slice(0xc280,0xc2a0);
+  ram.set([0x7e,0x60],0xc2a5);
+  ram.set([27,253,80,64],0xc42c);
+  ram.set([0xac,6],0xc442);
+  call(0x391d);
+  const mapId=()=>ram[0xc2a5]+256*ram[0xc2a6];
+  const position=()=>[ram[0xc42c]+5,(ram[0xc42d]+4)&255];
+  assert.equal(mapId(),0x61fe);
+  assert.deepEqual(position(),[29,41]);
+  const state=new Uint8Array(32);
+  state[0]=11;
+  state.set([3,4,14,15],12);
+  const terrain=commands(rom,mapId());
+  const cells=drawTiles(terrain,state,rom);
+  const map=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===mapId());
+  const doors=exits(map,cells);
+  assert.equal(doors.length,24);
+  for(const {x,y,index} of doors) cells[y*64+x]=64+index;
+  assert.deepEqual(ram.slice(0xd000,0xe000).map(v=>v&127),Uint8Array.from(cells));
+
+  // Restore each resting point before trying the next direction. Never walk
+  // through an exit as though it were ordinary floor.
+  const seen=new Map(), destinations=new Map();
+  function enqueue(){
+    const key=position().join(',');
+    if(!seen.has(key)) seen.set(key,{cpu:call.save(),memory:ram.slice()});
+  }
+  enqueue();
+  for(const saved of seen.values()) for(const key of [16,32,64,128]){
+    call.restore(saved.cpu);
+    ram.set(saved.memory);
+    transfer=null;
+    const [x,y]=position();
+    ram[0xff89]=key;
+    call(0x1a43);
+    ram[0xff89]=0;
+    for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
+    assert.equal(ram[0xc43d],0);
+    const [nx,ny]=position();
+    assert.ok(Math.abs(nx-x)+Math.abs(ny-y)<=1);
+    call(0x1a43);
+    assert.equal(ram[0xc2f6],0xb0);
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
+    if(transfer) destinations.set([nx,ny].join(','),[...transfer,mapId(),...position()]);
+    else {
+      assert.equal(mapId(),0x61fe);
+      enqueue();
+    }
+  }
+  assert.equal(seen.size,26);
+  assert.deepEqual(Object.fromEntries(destinations),{
+    '29,40':[6,0xad,0x607e,32,2],
+    '22,41':[6,0x8f,0x5fe8,32,2]
+  });
 });

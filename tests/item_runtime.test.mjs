@@ -3009,23 +3009,87 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
     assert.deepEqual(battles,[0xdc]);
     assert.equal(ram[0xc2fb]>>4,1);
   }
-  // Start before battle 05. Only the second run speaks to the recruit.
+  // Enter from the 63 gate. State 08=B after the race; 09 starts at zero.
+  ram.set(start);
+  call.restore(cpuState);
+  calls.length=battles.length=victories=0;
+  ram[0xc2fa]=0xb0;
+  ram[0xc2fd]=0xa3;
+  ram.set([0x21,6],0xc442);
+  call(0x391d);call(0x1a43);
+  walk('DDRRRRRRURURU');
+  assert.deepEqual(pos(),[0x61fe,19,22]);
+  walk('DDLDDDL');
+  assert.deepEqual(pos(),[0x5b30,32,2]);
+  for(let frame=0;frame<1200 && pos()[0]===0x5b30;frame++){
+    const y=pos()[2];
+    ram[0xff89]=(y>=7 && y<=58)||y===63?0:128;
+    call(0x1a43);
+  }
+  ram[0xff89]=0;
+  call(0x1a43);
+  assert.deepEqual(pos(),[0x5b1b,16,12]);
+  assert.equal(ram[0xc2fd],0xb3);
+  const party=()=>[ram[0xc2fa],ram[0xc2f6],ram[0xc284]];
+  assert.deepEqual(party(),[0xb0,0,0]);
+  walk('DDRRRRRRRRRDDDDDRRRRRRRDDDDRDDDDDDLLLLLLUU');
+  walk('U'.repeat(15)+'A');
+  assert.deepEqual(battles,[0x85]);
+  assert.deepEqual(party(),[0xb1,0,0]);
+  for(const path of ['DDDDDDDDDDDDDDDD','DRRRRRUURRRRDRRRRRR','DRRDDRRRRURRRU','UUA']) walk(path);
+  assert.deepEqual(party(),[0xb2,0,0]);
+  for(const path of [
+    'DDDDD',
+    'DLLLLLUULLLLL',
+    'LULLLLLLLDDLLLLLLUU',
+    'UUUUUUUURRRRRU',
+    'UURRRRRRRUULA',
+  ]) walk(path);
+  assert.deepEqual(pos(),[0x5dbb,35,33]);
+  assert.deepEqual(party(),[0xb3,0,0]);
+  for(const path of [
+    'RDDDDLLLLLLLDD',
+    'DLLLLLDDDDDDDD',
+    'DDDDDDDRRRRRRRD',
+    'DDDDDRRRRRRDDRDDDDDDDD',
+    'DDDDDDDRRRDDDDDDDDDDDLLLUUUULUUR',
+    'DDDDDDDDD',
+    'DLLUUUUUUURRUUUUUUUUUUURUA',
+  ]) walk(path);
+  assert.deepEqual(pos(),[0x5d0d,14,13]);
+  assert.deepEqual(party(),[0xb4,0x80,0xe8]);
+  for(const path of [
+    'DDDLDDDDDDDDDDLLDDDDDRRUU',
+    'UUUUUUUUU',
+    'LDDDRDDDDRRRUUUUUUUUUUUUULLLUUUUUU',
+    'UUUUUUUUUUUULLLLLLLUUU',
+    'LLLLLDLDLDDLDLLLLLLU',
+    'UUUUUU',
+  ]) walk(path);
+  assert.deepEqual(pos(),[0x5e72,12,17]);
+  assert.deepEqual(party(),[0xb8,0,0xe8]);
+  walk('UA');
+  assert.deepEqual(party(),[0xbb,0x80,0xe8]);
+  for(const path of 'DDDDDRDDD,DLLLLLUULLLLL,LULLLLLLLDDLLLLLLUU,UUUUUUUURRRRRU,UURRRRRRRUULLUUUURRRURU,ULLUUURRD'.split(',')) walk(path);
+  assert.deepEqual(calls,[0x4b,0x622,0x63e,4,4,4,4,0x32,0x9a,0x63c,
+    0x671,0x1da,0x672,0x67e,0x680,0x75,0x670,0x67f,0x671,0x676,0x40,0x677,0x672,
+    0x669,0x101,0x66d,0x66f,0x1d8,0x692,0x66e,0x14b,0x66a,0x668,0x1d5,0x77,
+    0x670,0x67f,0x671,0x676,0x678,0x67a]);
+  assert.deepEqual(battles,[0x85]);
+  assert.equal(ram[0xc2d9],63);
+  const before05=ram.slice(),cpu05=call.save();
   for(const join of [false,true]){
-    ram.set(start);
-    call.restore(cpuState);
+    ram.set(before05);
+    call.restore(cpu05);
     calls.length=battles.length=victories=0;
-    ram[0xc2fa]=11;
-    ram.set([0x7a,6],0xc442);
-    call(0x391d);call(0x1a43);
     assert.deepEqual(pos(),[0x5de5,38,26]);
     walk('DDLLLLLLLLLLLLLLLLLULLLLLLLLLU');
     assert.deepEqual(pos(),[0x5e72,11,14]);
     assert.deepEqual(calls,[0x41]);
     assert.deepEqual(battles,[5]);
-    const party=()=>[ram[0xc2fa],ram[0xc2f6],ram[0xc284]];
-    assert.deepEqual(party(),[12,0,0]);
+    assert.deepEqual(party(),[0xbc,0,0xe8]);
     if(join) walk('UA');
-    assert.deepEqual(party(),join?[13,0x90,0xe9]:[12,0,0]);
+    assert.deepEqual(party(),join?[0xbd,0x90,0xe9]:[0xbc,0,0xe8]);
     walk('DDDDDRDDD');
     walk('DLLLLLUULLLLL');
     walk('LULLLLLLLDDDDLLDLDLLLLLLLLLLLLLLLLLUUUURRRRUUUURRUUU');
@@ -3056,7 +3120,7 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
   walk('UUUUA');
   assert.deepEqual(battles,[5,0xdc,4,0x84]);
   assert.equal(victories,4);
-  assert.deepEqual([ram[0xc2fa],ram[0xc2f6],ram[0xc284]],[15,0,0xe9]);
+  assert.deepEqual([ram[0xc2fa],ram[0xc2f6],ram[0xc284]],[0xbf,0,0xe9]);
   assert.deepEqual(pos(),[0x5b1b,16,12]);
   assert.equal(ram[0xc2fb]>>4,4);
   assert.equal(ram[0xc2d9],67);

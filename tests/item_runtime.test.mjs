@@ -2350,3 +2350,84 @@ function checkReentry({ram,call,step,check,transfers}){
     for(let y=26;y<=28;y++) assert.deepEqual(step(128),[21,state0b===0?25:y]);
   }
 }
+
+test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occupied',local,async()=>{
+  const events=[];
+  let talking=false;
+  const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
+  const {ram,call}=await routeMachine((pc,r)=>{
+    if(skip.has(pc) || (talking && dialogue.has(pc))) return 0xc9;
+    if(pc===0x391d && r[0xc443]<10) events.push([r[0xc443],r[0xc442]]);
+  },true);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  ram.set([0,0xc8],0xc779);
+  ram[0xc2a0]=0xe4;
+  ram[0xc2fd]=0xef;
+  ram[0xc2d9]=67;
+  ram[0xc0a9]=38;
+  const position=()=>[ram[0xc42c]+5,ram[0xc42d]+4];
+  function enter(state,y){
+    ram[0xc2fc]=0x30|state;
+    ram.set([0x4c,0x63],0xc2a5);
+    ram.set([0xbf,6],0xc442);
+    call(0x391d);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x33,0x62]);
+    assert.deepEqual(position(),[32,41]);
+    // Start each experiment on the north side of the passage.
+    ram[0xd020+41*64]&=127;
+    ram[0xd020+y*64]|=128;
+    ram.set([27,y-4,80,64],0xc42c);
+    ram[0xc436]=ram[0xc438]=1;
+    ram.fill(255,0xc442,0xc444);
+  }
+  function walk(key,n){
+    for(let j=0;j<n;j++){
+      ram[0xff89]=key;
+      call(0x1a43);
+      ram[0xff89]=0;
+      for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
+      assert.equal(ram[0xc43d],0);
+      call(0x1a43);
+    }
+  }
+  enter(3,13);
+  walk(64,1);
+  assert.deepEqual(position(),[32,13]);
+  talking=true;
+  ram[0xff89]=1;
+  call(0x1a43);
+  ram[0xff89]=0;
+  talking=false;
+  const state=()=>[ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc2fd],ram[0xc2d9],ram[0xc293],ram[0xc294]];
+  assert.deepEqual(state(),[11,0x34,0xef,67,0x7c,1]);
+  walk(128,21);
+  assert.deepEqual(events,[[6,0xbf],[1,0xe6],[7,2]]);
+  assert.deepEqual(position(),[32,33]);
+  assert.equal(ram[0xd8a0],0xc1);
+  const snapshot=ram.slice(), cpu=call.save();
+  for(const side of [32,16,0]){
+    ram.set(snapshot);
+    call.restore(cpu);
+    talking=!side;
+    if(side) walk(side,1);
+    walk(128,2);
+    assert.deepEqual(position(),side?[side===32?31:33,34]:[32,33]);
+    assert.deepEqual(state(),[11,0x34,0xef,67,0x7c,1]);
+  }
+  assert.deepEqual(events.at(-1),[1,0]);
+  // Counterfactual control at the upper boundary of placement 11.
+  talking=false;
+  for(const value of [9,10]){
+    ram.set(snapshot);
+    call.restore(cpu);
+    enter(value,33);
+    assert.equal(ram[0xd8a0],value===9?0xc1:0x41);
+    if(value===10){
+      walk(128,3);
+      assert.deepEqual(events.at(-1),[0,4]);
+      assert.deepEqual(position(),[32,38]);
+      assert.equal(ram[0xc2fd],0xe5);
+    }
+  }
+});

@@ -132,12 +132,17 @@ try {
     for await(const chunk of stream) text+=chunk;
     return text;
   }));
+  assert.match(await read('reachSummary'),/指摘なし/);
   data.maps.river.name='試験港';
+  data.state.bridge='light';
   data.scripts.guard[1][1]='おはよう！';
   const open=()=>page.setInputFiles('#file',{name:'demo.json',mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify(data))});
   await open();
   await page.waitForFunction(()=>document.querySelector('#map').textContent==='試験港');
+  await page.click('#reachSummary');
+  assert.match(await read('issues'),/灯台守 に話しかけられません/);
+  assert.match(await read('issues'),/guard · PC 5 · IF light/);
   await press('a');
   assert.match(await page.getAttribute('.screen canvas','aria-label'),/おはよう/);
   await switchTo('wasm');
@@ -167,6 +172,7 @@ try {
   await page.click('#seed');
   await page.waitForSelector('#state-seed');
   assert.equal(await read('title'),'星の花');
+  assert.equal(await read('issues'),'');
   assert.equal(await page.locator('#state-pass').count(),0);
   await press('a');
   assert.equal(await read('state-seed'),'所持 × 1');

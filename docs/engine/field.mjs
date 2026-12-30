@@ -47,7 +47,7 @@ export function firstDifference(history) {
   return null;
 }
 
-function execute(world,s) {
+export function execute(world,s,onBranch) {
   const {script,pc}=s.event;
   const [op,a,b,c]=world.scripts[script][pc];
   let next=pc+1, result='';
@@ -55,6 +55,7 @@ function execute(world,s) {
     case 'HAS':
     case 'IF': {
       const yes=op==='HAS' ? s.items.includes(a) : !!s.flags[a];
+      onBranch?.(script,pc,yes);
       if (yes) next=b;
       recordBranch(s,{pc,op,key:a,value:Number(yes),next});
       result=a+' '+Number(yes)+' → '+next;

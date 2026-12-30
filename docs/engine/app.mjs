@@ -1,3 +1,4 @@
+import {analyze} from './reach.mjs';
 import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
 import {ferry} from './ferry.mjs';
@@ -164,7 +165,25 @@ document.addEventListener('keydown',event=>{
   if(!event.repeat||key!=='action') send(key);
 });
 let fileName='ferry.json',request=0;
+function describeIssue(t){
+  if(t.kind==='branch'){
+    const reason={never:'常に不成立（成立時の分岐先 PC '+t.jump+'）',
+      always:'常に成立（不成立時の進み先 PC '+(t.pc+1)+'）',
+      unvisited:'この命令を実行できません'};
+    return t.script+' · PC '+t.pc+' · '+t.op+' '+t.id+'　'+reason[t.outcome];
+  }
+  if(t.kind==='map') return t.map+' · '+t.name+'　移動できません';
+  return t.map+' ('+t.x+', '+t.y+') · '+(t.kind==='exit'?'出口 '+t.name+' に進めません':t.name+' に話しかけられません');
+}
 function setupPanel(){
+  const report=analyze(world);
+  $('#reachSummary').textContent='到達チェック · '+(report.complete?
+    (report.issues.length?report.issues.length+' 件を確認':'指摘なし'):'探索上限のため判定保留')+'（'+report.states+' 状態）';
+  $('#issues').replaceChildren(...report.issues.map(t=>{
+    const line=document.createElement('li');
+    line.textContent=describeIssue(t);
+    return line;
+  }));
   const title=world.title??fileName;
   $('#title').textContent=title;
   document.title=title+' · Tetorica DMG';

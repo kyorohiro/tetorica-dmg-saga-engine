@@ -65,3 +65,6 @@ nav button,[data-key=reset]{font-size:13px;padding:5px 7px}
 #project,.screen b{overflow-wrap:anywhere}
 
 #state dt, #title {overflow-wrap:anywhere;min-width:0}
+#reach {font-size:14px;overflow-wrap:anywhere}
+#reach summary {cursor:pointer;color:#a1e8cc}
+#issues {padding-left:1.3em;max-height:15em;overflow:auto}

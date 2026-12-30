@@ -80,7 +80,7 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     assert.deepEqual([ram[0xc2a5]+256*ram[0xc2a6],(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255],[m,x,y]);
   }
   const initial=call.save();
-  for(const [recruit,state05] of [[false,1],[true,0],[true,1]]){
+  for(const [recruit,state05,from26] of [[false,1],[true,0],[true,1],[true,1,true]]){
     ram.fill(0);
     ram[0xff44]=0x90;
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -94,13 +94,55 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     ram.fill(255,0xc2b9,0xc2d9);
     // 00:56までの29個。
     const counts=[3,3,3,4,4,3,3,4,0,0,1,0,0,1];
-    ram.set(inventory(counts),0xc2d9);
     ram[0xc0a9]=38;
-    ram[0xc2f8]=0x10+state05;
-    ram.set([0x3f,0x52],0xc2a5);
-    ram.set([0xda,6],0xc442);
-    call(0x391d);
-    at(0x524a,39,7);
+    if(from26){
+      const before=counts.slice();
+      for(const id of [4,7,10])before[id]--;
+      ram.set(inventory(before),0xc2d9);
+      ram[0xc2f8]=0x10;
+      ram.set([0xfe,0x61],0xc2a5);
+      ram.set([0x9e,5],0xc442);
+      call(0x391d);
+      at(0x5131,32,42);
+      for(const [id,path] of [[4,'LLUUUUUURRUUUUUURUUULLUA'],[7,'RRUA'],[10,'LUUA']]){
+        if(id===10)assert.equal(ram[0xc2f8],0x10);
+        walk(path);
+        before[id]++;
+        assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(before));
+      }
+      assert.equal(ram[0xc2f8],0x11);
+      walk('UUUUU');
+      at(0x4fdf,24,48);
+      walk('UUUUUUUUURRRRRRRRRRRRRU');
+      at(0x4fdf,37,39);
+      assert.deepEqual(events,[0x56,0x52]);
+      assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],[2,0x20,13]);
+      walk('U');
+      at(0x4fdf,37,37);
+      assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],[0,0,12]);
+      walk('UUUL'+'U'.repeat(15)+'LUUULLULUUUUUURURRRD');
+      at(0x520c,32,8);
+      walk('DDDDDRRRDDDRRRRRRRRRRDDDRRRRRRDDDDDDDDRRDD');
+      at(0x5221,19,17);
+      walk('DDDDDDDRDDRRRRRDDDDDDDDDDDDLLLLLDD');
+      at(0x522c,18,41);
+      walk('DRRRUUUUUUURUUUUUURRRRRRRUUUURRDDRRRDDDRRDD');
+      at(0x523f,14,8);
+      walk('DDDDDDRRDDDDDDDRRRRRRRRRRRRRRRDDDDDDDDDDDRRRRDDRRRRRRRRDDRDD');
+      assert.deepEqual(events,[0x56,0x52,0x52]);
+      assert.deepEqual(transfers,[0x59e,0x5a0,0x5aa,0x5ac,0x6cc,0x6d8,0x6da]);
+      assert.equal(ram[0xc2f8],0x11);
+      // Only reset observations for comparison with direct entry.
+      events.length=changes.length=0;
+      transfers.splice(0,6);
+    }else{
+      ram.set(inventory(counts),0xc2d9);
+      ram[0xc2f8]=0x10+state05;
+      ram.set([0x3f,0x52],0xc2a5);
+      ram.set([0xda,6],0xc442);
+      call(0x391d);
+    }
+    at(0x524a,39,from26?8:7);
     walk('D'.repeat(16)+'RRRRRDDDDDDDDDRRRRR');
     at(0x524a,48,32);
     const bag=new Uint8Array(32).fill(255);

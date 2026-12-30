@@ -118,6 +118,7 @@ export function dialogue(rom, entry, values, answers=[]) {
       // 0B28 exits the current interpreter loop. 089A restores the caller.
       const caller=stack.pop();
       if (!caller) return {steps,end:'finished'};
+      if (origin.relic!=null) step.relicEnd=true;
       ({bank,pc,origin}=caller);
       step.resume={bank,pc};
       continue;
@@ -165,6 +166,20 @@ export function dialogue(rom, entry, values, answers=[]) {
         if (step.run.length!==n) return {steps,end:'unsupported'};
         pc+=prefix+3;
       }
+      continue;
+    }
+    // 3F4E supplies C71D to notification 01:02. Other 1C sources are unknown here.
+    if (op===0x1c && origin.relic!=null) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      if (rom[offset+1]!==0x20) return {steps,end:'unsupported'};
+      const address=0x6e40+8*origin.relic;
+      if (0x38000+address+8>rom.length) return {steps,end:'boundary'};
+      step.command=op;
+      step.arg=0x20;
+      step.source='秘宝名 C71D = '+hex(origin.relic)+' → 0F:'+hex(address);
+      step.run=textRun(rom,15,address,8);
+      if (step.run.length!==8) return {steps,end:'unsupported'};
+      pc+=2;
       continue;
     }
     if (op===0x10) {
@@ -349,6 +364,13 @@ export function dialogue(rom, entry, values, answers=[]) {
           state[31]=mount.vehicle;
         }
         pc=step.fieldReturn;
+        const relic=step.events.find(e=>e.type===0x0a);
+        if (relic) {
+          const next=scriptEntry(rom,1,2);
+          if (next.kind!=='script') return {steps,end:next.kind};
+          step.notification={...next,relic:relic.arg};
+          if (!enter(step.notification)) return {steps,end:'revisit'};
+        }
         continue;
       }
       const next=scriptEntry(rom,a,b);
@@ -374,6 +396,10 @@ export function dialogueBlocks(steps) {
   const blocks=[];
   let text='';
   for (const step of steps) {
+    if (step.notification || step.relicEnd) {
+      if (text.trim()) blocks.push(text);
+      text='';
+    }
     if (step.advance) text+='　'.repeat(step.advance);
     if (step.placeholder) text+=step.placeholder;
     if (step.run) text+=step.run.text;

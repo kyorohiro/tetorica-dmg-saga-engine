@@ -78,7 +78,7 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
   assert.deepEqual([withBit,withPrefix],[117,85]);
   assert.deepEqual([total,checks.size],[48,17]);
   assert.deepEqual(counts,{search:5,battle:62,choice:35,counter:24,finished:303,restart:1});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[46,121,294,142,219]);
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[54,121,303,145,228]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -307,16 +307,17 @@ test('19 0B resumes after an item ID and stops on missing counts or unknown FF',
 });
 
 test('0A increments a known C2D9 with wrap and keeps unknown values symbolic',()=>{
-  const rom=new Uint8Array(0x8000);
+  const rom=new Uint8Array(0x2c000);
+  rom.set([0,0x42],0x28004); // notification immediately returns
   rom.set([0x19,10,3,0x1a,0,0,0,0,0,0],start.pc);
   assert.equal(dialogue(rom,start,[]).end,'counter');
   rom.set([0x19,0xf0,0x17,0x19,10,3,0x1a,0,0,0,0,0,0],start.pc);
   const {steps}=dialogue(rom,start,[]);
   assert.equal(steps[1].events[0].slot,0xc2e0);
-  assert.equal(steps[2].counter,1);
-  assert.equal(steps[2].skip,4);
+  assert.equal(steps[3].counter,1);
+  assert.equal(steps[3].skip,4);
   rom.set([0x1a,0,0,0,0,0,0x19,10,13,0x1a,0,0],start.pc);
-  assert.equal(dialogue(rom,start,[],[255]).steps[2].counter,0);
+  assert.equal(dialogue(rom,start,[],[255]).steps[3].counter,0);
 });
 
 test('Field streams stop at boundaries, unknown events and limits, 4D does not resume',()=>{
@@ -615,4 +616,21 @@ test('Dialogue flags share only C31D–C325 with placement flags',()=>{
     applyStep(clear,state,flags);
     assert.ok(!flags.some(Boolean));
   }
+});
+
+test('Relic notification reads each name from the active event, then resumes the caller',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom.set([0,0x42],0x28004);
+  rom.set([0x1c,0x20,0],0x28200);
+  for(let id=0;id<14;id++){
+    rom.set([0x80,0x19,10,id,0x81,0],start.pc);
+    rom.fill(0x80+id%10,0x3ee40+id*8,0x3ee48+id*8);
+    const {steps,end}=dialogue(rom,start,[]);
+    assert.equal(end,'finished');
+    assert.deepEqual(steps[3].resume,{bank:1,pc:start.pc+4});
+    assert.deepEqual(dialogueBlocks(steps),['0',String(id%10).repeat(8),'1']);
+  }
+  assert.equal(dialogue(rom,{bank:10,pc:0x4200},[]).end,'unsupported');
+  rom[0x28201]=0x21;
+  assert.equal(dialogue(rom,start,[]).end,'unsupported');
 });

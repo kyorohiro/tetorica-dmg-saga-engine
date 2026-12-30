@@ -104,7 +104,7 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 },async()=>{
   const {createCpu}=await import(cpu);
-  let entries=0, absent=0, decisions=0, calls=0, texts=0, pending=0;
+  let entries=0, absent=0, decisions=0, calls=0, texts=0, pending=0, names=0;
   survey((rom,map,steps,result,{actor,side,move,terrain,values,bits})=>{
     function visit(state,flags,target,trace){
       const ram=new Uint8Array(65536);
@@ -128,6 +128,11 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
         if(a===0x710) entry=[ram[0x2100],ram[0xffa2]+256*ram[0xffa3]];
         if(a===0xbdc) decisionsSeen.push({id:call.save().registers[3]&31}); // E before 063E
         if(a===0xbdf) decisionsSeen.at(-1).value=call.save().registers[7];
+        if(a===0x1570){
+          assert.equal(ram[0xc71d],3);
+          assert.deepEqual(ram.slice(0xc785,0xc78d),new Uint8Array(rom.subarray(0x3ee58,0x3ee60)));
+          names++;
+        }
         if(a===0x1573) inText=true;
         if(a===0x158a){
           returning=0x4b;
@@ -146,8 +151,8 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
           assert.ok(fetched.length<2048);
         }
         // Skip glyphs, line breaks, name output, input waits and field redraw.
-        // Exclude the field message (1B66), refresh (10) and party setup (38).
-        if([0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1b66,0xcd3,0xf48].includes(a)) return 0xc9;
+        // Exclude the name buffer display (1570), refresh (10) and party setup (38).
+        if([0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570,0xcd3,0xf48].includes(a)) return 0xc9;
         if(a===0x3077){
           const r=call.save().registers;
           slot=256*r[4]+r[5]; // HL returned by 3183
@@ -184,12 +189,12 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
         const {bank,pc,op}=step;
         expected.push([bank,pc,op]);
         if(!result.branch) break;
-        if((op===0x19 && step.type<4) || op===0x4b) stack.push(op);
+        if((op===0x19 && (step.type<4 || step.notification)) || op===0x4b) stack.push(op);
         if(step.resume){
           const caller=stack.pop();
           resumes.push([caller,step.resume.bank,step.resume.pc,1+stack.filter(op=>op===0x19).length]);
         }
-        for(let i=1;i<(step.run?.length??1);i++)
+        for(let i=1;op>=0x4e && i<(step.run?.length??1);i++)
           expected.push([bank,pc+i,rom[(bank-1)*0x4000+pc+i]]);
       }
       assert.deepEqual(fetched,expected,label);
@@ -207,6 +212,6 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
     visit(values,bits,actor,steps);
     visit(result.state,result.flags,result.next,result.steps);
   });
-  assert.deepEqual({entries,absent,decisions,calls,texts,pending},
-    {entries:645,absent:27,decisions:62,calls:53,texts:51,pending:6});
+  assert.deepEqual({entries,absent,decisions,calls,texts,pending,names},
+    {entries:645,absent:27,decisions:62,calls:61,texts:51,pending:6,names:8});
 });

@@ -949,3 +949,93 @@ test('Local SM83: 09 checks party before enemies and retries only on yes with st
       assert.equal(ram[0xc2a1],Math.min(255,count+Number(retry)));
     }
 });
+
+test('Local SM83: escape script 01 through dialogue 09',local,async()=>{
+  const turn=new Error('continue turn');
+  const {ram,rom,call}=await machine(11,[],false,(pc,r,bank)=>{
+    if(bank===13 && pc>=0x4000 && pc<=0x4002) return [0xc3,0x20,0x41][pc-0x4000];
+    if(bank===13 && pc===0x4164) throw turn;
+    if(bank===13 && [0x1da,0x4152,0x1915].includes(pc)) return 0xc9;
+    if(bank===13 && pc>=0x4000 && pc<0x8000) return rom[0x30000+pc];
+    if(pc===0x20) return 0xc9;
+  });
+  const start=call.save();
+  // Reach 4120 after setup, inject the menu result, retain the original script.
+  for(const [flag,party,enemies] of [
+    [0,[10,10,10,10,10],[30,0,0]],
+    [0,[10,10,10,10,10],[10,20,20]],
+    [0,[10,0,0,0,0],[30,0,0]],
+    [0,[70,70,70,70,70],[100,100,100]],
+    [32,[99,99,99,99,99],[1,0,0]]
+  ]){
+    for(let seed=0;seed<256;seed++){
+      call.restore(start);
+      ram.fill(0,0xc000);
+      ram[0xff88]=ram[0x2100]=11;
+      ram.set([0,0xce],0xc779);
+      ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+      ram[0xff8c]=255;
+      ram[0xc0a6]=seed;
+      ram[0xd844]=(seed&0xdf)|flag; // vary all other bits
+      ram[0xc31a]=0x34;
+      [...party,...enemies].forEach((value,i)=>{
+        ram[0xd001+i*256]=Number(value>0);
+        ram[0xd00f+i*256]=value||77; // ignored for inactive slots
+      });
+      ram[0xc763]=255;
+      let success=true;
+      try{call(0xef7);}catch(e){if(e!==turn) throw e; success=false;}
+      const index=(seed+Number(!flag))&255;
+      assert.equal(ram[0xc0a6],index);
+      const left=party.reduce((sum,n)=>sum+(n||100),0);
+      const right=enemies.reduce((sum,n)=>sum+n,0)+rom[0x3c000+index]%51;
+      if(!flag){
+        assert.equal(ram[0xcf45]+256*ram[0xcf46],left);
+        assert.equal(ram[0xcf47]+256*ram[0xcf48],right);
+      }
+      assert.equal(success,!flag && left>right);
+      assert.equal(ram[0xd801],Number(success));
+      assert.equal(ram[0xd90c],success?3:2);
+      assert.equal(ram[0xc763],0);
+      if(success){
+        assert.equal(ram[0xff88],11);
+        assert.equal(ram[0xffb0],ram[0xc31a]);
+      }else assert.equal(ram[0xd800],2);
+    }
+  }
+});
+
+test('Local SM83: battle party availability depends on status bit 4 and fifth member presence',local,async()=>{
+  const {ram,rom,call}=await machine(13,[0x407f],false,pc=>pc===0x4074?rom[0x34074]:undefined);
+  for(const order of [0xe4,0x1b]) for(const fifth of [0,1]) for(let status=0;status<256;status++){
+    ram[0xc2a0]=order;
+    ram[0xc2f6]=fifth<<4;
+    for(let i=0;i<5;i++){
+      ram[0xc206+i*32]=(status+i)&255;
+      ram[0xc207+i*32]=status&1;
+    }
+    call(0x405b);
+    for(let i=0;i<5;i++){
+      const member=i===4?4:(order>>(2*i))&3;
+      const active=(i!==4 || fifth) && !((status+member)&16);
+      assert.equal(ram[0xd001+i*256],Number(active));
+    }
+  }
+});
+
+test('Local SM83: three enemy group counts initialize both battle counters',local,async()=>{
+  const {ram,call}=await machine(13,[0x4038]);
+  for(let n=0;n<256;n++){
+    const counts=[n,(n+1)&255,255-n];
+    counts.forEach((count,i)=>ram.set([count,i+1],0xcfe0+i*2));
+    call(0x4010);
+    const groups=counts.map((count,i)=>[count,i+1]).filter(([n])=>n);
+    counts.forEach((_,i)=>{
+      const [count,id]=groups[i]??[0];
+      const page=0xd500+i*256;
+      assert.equal(ram[page],count);
+      assert.equal(ram[page+1],count);
+      if(count) assert.equal(ram[page+10],id);
+    });
+  }
+});

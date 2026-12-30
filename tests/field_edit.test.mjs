@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {parseProject} from '../docs/engine/project.mjs';
-import {paintTile,spliceCommand,addMap,removeMap,connect} from '../docs/engine/editing.mjs';
+import {paintTile,spliceCommand,addMap,removeMap,connect,addState,removeState,removeScript} from '../docs/engine/editing.mjs';
 
 test('building placement is atomic and removing a corner clears the whole footprint',()=>{
   const w=structuredClone(ferry);
@@ -72,4 +72,27 @@ test('reject blocked arrivals, preserve conditional scripts and enforce event bu
   const copy=addMap(w,'river');
   assert.throws(()=>connect(w,copy,'>','river',5,5),/16/);
   parseProject(JSON.stringify(w));
+});
+
+test('item and flag IDs share capacity and protect all references',()=>{
+  const w=structuredClone(ferry);
+  w.state.flags.item1='先約';
+  assert.equal(addState(w,'items'),'item2');
+  assert.throws(()=>removeState(w,'items','pass'),/橋.*案内文.*HAS.*GIVE/);
+  assert.throws(()=>removeState(w,'flags','light'),/灯台.*案内文.*IF.*SET/);
+  w.scripts.unused=[['GIVE','item2'],['END']];
+  assert.throws(()=>removeState(w,'items','item2'),/unused PC 0/);
+  removeScript(w,'unused');
+  removeState(w,'items','item2');
+  for(let i=0;i<12;i++) addState(w,'flags');
+  assert.throws(()=>addState(w,'items'),/16/);
+  assert.deepEqual(parseProject(JSON.stringify(w)),w);
+});
+
+test('used events are protected and stale exits are unbound on removal',()=>{
+  const w=structuredClone(ferry);
+  for(const id of ['guard','east']) assert.throws(()=>removeScript(w,id),/使用中/);
+  w.maps.river.rows=w.maps.river.rows.map(r=>r.replaceAll('>','.'));
+  removeScript(w,'east');
+  assert.deepEqual(parseProject(JSON.stringify(w)),w);
 });

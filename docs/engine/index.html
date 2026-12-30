@@ -86,7 +86,7 @@
 </section>
 </main>
 <dialog id="editor" aria-labelledby="editHeading">
-<div class="bar"><h2 id="editHeading">フィールド編集</h2><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
+<div class="bar"><h2 id="editHeading">フィールド編集</h2><button id="storyEdit">アイテム・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
 <p id="editStatus" role="status"></p>
 <div class="editGrid">
 <section>
@@ -102,12 +102,22 @@
 </div>
 </section>
 <section>
-<div class="bar"><label>イベント <select id="editScript"></select></label><button id="newScript">＋ 新規</button></div>
+<div class="bar"><label>イベント <select id="editScript"></select></label><button id="newScript">＋ 新規</button><button id="removeScript">イベントを削除</button></div>
 <p id="uses"></p>
 <div id="commands"></div>
 <p>＋ で直前に会話を挿入。分岐先は PC 番号。会話はかなで各行17文字、2行まで。</p>
 </section>
 </div>
+<dialog id="story" aria-labelledby="storyTitle">
+<div class="bar"><h2 id="storyTitle">アイテム・フラグ・案内文</h2><button id="storyDone">編集に戻る</button></div>
+<p id="storyStatus" role="status"></p>
+<div class="bar"><button id="addItem">＋ アイテム</button><button id="addFlag">＋ フラグ</button><small id="bitCount"></small></div>
+<div class="editGrid"><section><h2>アイテム</h2><div id="items"></div></section><section><h2>フラグ</h2><div id="flags"></div></section></div>
+<div class="bar"><label>橋を渡れる条件 <select id="bridgeCondition"></select></label><label>灯台が光る条件 <select id="lampCondition"></select></label></div>
+<div class="bar"><h2>案内文</h2><button id="addHint">＋ 案内文</button></div>
+<p>地図と所持・進行条件の両方に合う最初の一行を表示します。共通の案内は最後に置いてください。</p>
+<div id="hints"></div>
+</dialog>
 <dialog id="target" aria-labelledby="targetTitle">
 <div class="bar"><h2 id="targetTitle">移動先のマスを選択</h2><button id="cancelTarget">戻る</button></div>
 <select id="targetMap" aria-label="移動先の地図"></select>

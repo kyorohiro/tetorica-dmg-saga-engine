@@ -101,3 +101,11 @@ nav button,[data-key=reset]{font-size:13px;padding:5px 7px}
 #exits select{max-width:10em}
 #mapCount{margin-left:auto}
 #targetNotice{color:#ffc577}
+#story{width:min(920px,96vw);max-width:96vw;color:inherit;background:#10191c;border:1px solid #506969;border-radius:10px}
+#story::backdrop{background:#060c10cc}
+#storyStatus{color:#ffc577;overflow-wrap:anywhere}
+#story .editGrid{margin-bottom:12px}
+#story input{flex:1 1 10em}
+#story select{max-width:min(13em,100%)}
+#story code{overflow-wrap:anywhere}
+#hints .bar{border-top:1px solid #34474a;padding-top:8px}

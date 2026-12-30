@@ -1,5 +1,5 @@
 import {destination,maxMaps} from './project.mjs';
-import {actors,exitFor} from './field.mjs';
+import {actors,exitFor,stateIds} from './field.mjs';
 
 export function paintTile(w,map,x,y,t){
   const m=w.maps[map],rows=m.rows.map(r=>[...r]);
@@ -89,4 +89,45 @@ export function connect(w,map,t,dest,x,y){
   w.scripts[id]=[['WARP',dest,x,y],['END']];
   bindExit(m,t,id);
   return id;
+}
+
+export function addState(w,group){
+  const ids=stateIds(w);
+  if(ids.length>=16) throw Error('アイテムとフラグは合計16件までです。');
+  const prefix=group==='items'?'item':'flag';
+  let i=1;
+  while(ids.includes(prefix+i)) i++;
+  w.state[group][prefix+i]=(group==='items'?'アイテム':'フラグ')+i;
+  return prefix+i;
+}
+
+export function removeState(w,group,id){
+  const refs=[];
+  if(w.state.bridge===id) refs.push('橋');
+  if(w.state.lamp===id) refs.push('灯台');
+  w.hints?.forEach((h,i)=>{if(h.when===id) refs.push('案内文 '+(i+1));});
+  for(const [name,code] of Object.entries(w.scripts)) code.forEach(([op,arg],pc)=>{
+    if(['HAS','GIVE','IF','SET'].includes(op)&&arg===id) refs.push(name+' PC '+pc+' ('+op+')');
+  });
+  if(refs.length) throw Error(id+' は使用中です。'+refs.join('、'));
+  delete w.state[group][id];
+}
+
+export function scriptUses(w,id){
+  const uses=[];
+  for(const [k,m] of Object.entries(w.maps)){
+    for(const n of actors(m)) if(n.script===id) uses.push(k+' · '+n.name);
+    for(const t of '<>') if(m.rows.some(r=>r.includes(t))&&exitFor(m,t)===id) uses.push(k+' · 出口 '+(t==='<'?'←':'→'));
+  }
+  return uses;
+}
+
+export function removeScript(w,id){
+  if(scriptUses(w,id).length) throw Error('使用中のイベントです。');
+  // An erased arrow can leave an inactive binding in either map format.
+  for(const m of Object.values(w.maps)){
+    if(m.exit===id) delete m.exit;
+    for(const t of '<>') if(m.exits?.[t]===id) delete m.exits[t];
+  }
+  delete w.scripts[id];
 }

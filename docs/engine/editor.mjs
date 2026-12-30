@@ -1,9 +1,9 @@
-import {actors,exitFor} from './field.mjs';
+import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
 import {person} from './art.mjs';
-import {paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect} from './editing.mjs';
+import {paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
 const tools={npc:'人物',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
@@ -30,14 +30,112 @@ export function editProject(world,map,apply){
     status.textContent='';
     try {fn();} catch(e){status.textContent=e.message;}
   }
+  const stateName=id=>(draft.state.items[id]??draft.state.flags[id])+' · '+id;
+  function story(){
+    const ids=stateIds(draft),hints=draft.hints??[];
+    $('storyStatus').textContent='';
+    $('bitCount').textContent=ids.length+' / 16';
+    $('addItem').disabled=$('addFlag').disabled=ids.length>=16;
+    function line(){
+      const el=document.createElement('div');
+      el.className='bar';
+      return el;
+    }
+    function text(obj,key,label){
+      const el=document.createElement('input');
+      el.setAttribute('aria-label',label);
+      el.maxLength=40;
+      el.value=obj[key];
+      el.oninput=()=>obj[key]=el.value;
+      return el;
+    }
+    function condition(el,obj,key,none){
+      const maps=key==='map';
+      el.replaceChildren(new Option(none,''),...(maps?Object.keys(draft.maps):ids).map(id=>
+        new Option(maps?draft.maps[id].name+' · '+id:stateName(id),id)));
+      el.value=obj[key]??'';
+      el.onchange=()=>{
+        if(el.value) obj[key]=el.value;
+        else delete obj[key];
+      };
+      return el;
+    }
+    for(const group of ['items','flags']){
+      const table=draft.state[group];
+      $(group).replaceChildren(...Object.keys(table).map(id=>{
+        const row=line(),key=document.createElement('code'),name=text(table,id,id+' の名前');
+        key.textContent=id;
+        name.addEventListener('input',()=>{
+          for(const option of $('story').querySelectorAll('select:not(.mapChoice) option'))
+            if(option.value===id) option.textContent=stateName(id);
+        });
+        row.append(key,name,button('削除',()=>{
+          try {removeState(draft,group,id);story();}
+          catch(e){$('storyStatus').textContent=e.message;}
+        }));
+        return row;
+      }));
+    }
+    condition($('bridgeCondition'),draft.state,'bridge','常に渡れる');
+    condition($('lampCondition'),draft.state,'lamp','常に消灯');
+    $('addHint').disabled=hints.length>=32;
+    $('hints').replaceChildren(...hints.map((h,i)=>{
+      const row=line(),num=i+1;
+      function choice(key,label,none){
+        const el=document.createElement('select');
+        el.setAttribute('aria-label','案内文 '+num+' '+label);
+        if(key==='map') el.className='mapChoice';
+        return condition(el,h,key,none);
+      }
+      row.append(String(num),choice('map','地図','全地図'),choice('when','条件','条件なし'),text(h,'text','案内文 '+num));
+      for(const delta of [-1,1]){
+        const b=button(delta<0?'↑':'↓',()=>{
+          hints.splice(i,1);
+          hints.splice(i+delta,0,h);
+          story();
+        });
+        b.disabled=!hints[i+delta];
+        b.title=delta<0?'優先度を上げる':'優先度を下げる';
+        row.append(b);
+      }
+      row.append(button('削除',()=>{hints.splice(i,1);story();}));
+      return row;
+    }));
+  }
+  for(const [key,group] of [['addItem','items'],['addFlag','flags']]){
+    $(key).onclick=()=>{
+      addState(draft,group);
+      story();
+      $(group).querySelector('.bar:last-child input').select();
+    };
+  }
+  $('addHint').onclick=()=>{
+    (draft.hints??=[]).push({map,text:'新しい案内文'});
+    story();
+    $('hints').querySelector('.bar:last-child input').select();
+  };
+  $('storyEdit').onclick=()=>{story();$('story').showModal();};
+  function validStory(){
+    const blank=[...$('story').querySelectorAll('input')].find(el=>!el.value.trim());
+    if(!blank) return true;
+    if(!$('story').open) $('story').showModal();
+    $('storyStatus').textContent=blank.getAttribute('aria-label')+' を入力してください。';
+    blank.focus();
+    return false;
+  }
+  $('storyDone').onclick=()=>{if(validStory()) $('story').close();};
+  $('story').onclose=()=>{showScript(script);refresh();};
+  $('removeScript').onclick=()=>attempt(()=>{
+    if(!script||!confirm('未使用のイベント「'+script+'」を削除しますか？')) return;
+    removeScript(draft,script);
+    showScript(scripts()[0]);
+    refresh();
+  });
   function showScript(id){
     script=id;
     options($('editScript'),scripts(),script);
-    const uses=[];
-    for(const [k,m] of Object.entries(draft.maps)){
-      for(const n of actors(m)) if(n.script===id) uses.push(k+' · '+n.name);
-      for(const t of '<>') if(m.rows.some(r=>r.includes(t))&&exitFor(m,t)===id) uses.push(k+' · '+tools[t]);
-    }
+    const uses=id?scriptUses(draft,id):[];
+    $('removeScript').disabled=!id||uses.length>0;
     $('uses').textContent=uses.length?'使用先　'+uses.join(' / '):'使用先なし';
     const list=$('commands');
     list.replaceChildren();
@@ -56,7 +154,10 @@ export function editProject(world,map,apply){
         const el=document.createElement(values?'select':row[0]==='SAY'?'textarea':'input');
         el.setAttribute('aria-label','PC '+pc+' '+label);
         el.title=label;
-        if(values) options(el,values,row[i]);
+        if(values){
+          options(el,values,row[i]);
+          if(values===items||values===flags) for(const o of el.options) o.textContent=stateName(o.value);
+        }
         else {
           if(row[0]!=='SAY') el.type='number';
           el.value=row[i];
@@ -277,6 +378,8 @@ export function editProject(world,map,apply){
   });
   $('cancelEdit').onclick=()=>dialog.close();
   $('applyEdit').onclick=()=>attempt(()=>{
+    story();
+    if(!validStory()) return;
     apply(parseProject(JSON.stringify(draft)));
     dialog.close();
   });

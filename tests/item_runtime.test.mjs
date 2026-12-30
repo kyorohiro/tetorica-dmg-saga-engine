@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {baseline,inventory} from '../docs/viewer/maps.mjs';
+import {baseline,inventory,exits,attributeExits} from '../docs/viewer/maps.mjs';
 import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
 
 const file='w/roms/SaGa2.gb';
@@ -670,4 +670,52 @@ test('Local SM83: same form and declined meat preserve spent HP and uses through
     assert.equal(drops,66);
     assert.equal(rebuilds,2);
   }
+});
+
+test('Local SM83: 06:FF restores the departure map but keeps current state 06',local,async()=>{
+  const {rom,ram,call}=await machine(7);
+  const maps=inventory(rom.subarray(0x1c000,0x20000));
+  const links=address=>{
+    const map=maps.find(m=>m.address===address);
+    const terrain=commands(rom,address);
+    const cells=drawTiles(terrain,new Uint8Array(32),rom);
+    return [...exits(map,cells),...attributeExits(map,cells,rom,terrain.set)];
+  };
+  function stand(address,x,y,direction){
+    ram.set([address&255,address>>8],0xc2a5);
+    ram.set([(x-5)&255,(y-4)&255,0x50,0x40],0xc42c);
+    ram[0xc436]=direction;
+  }
+  function move({type,arg}){
+    ram.set([arg,type],0xc442);
+    call(0x1bf0);
+    return ram[0xc2a5]+256*ram[0xc2a6];
+  }
+  let pairs=0;
+  for(const [room,ids,count] of [[0x54bc,[0xdb,0xdc],6],[0x54c5,[0xdf,0xe0],6],[0x54ce,[0xe3],5]]){
+    const back=links(room);
+    assert.equal(back.length,count);
+    assert.ok(back.every(l=>l.entry?.saved));
+    const doors=[0x5463,0x547f,0x54a2].flatMap(address=>
+      links(address).filter(l=>l.entry?.target===room).map(l=>({...l,address})));
+    assert.deepEqual(doors.map(l=>l.entry.arg).sort((a,b)=>a-b),ids);
+    for(const door of doors) for(const exit of back){
+      pairs++;
+      for(let direction=0;direction<4;direction++) for(let v=0;v<16;v++){
+        ram.fill(0,0xc000,0xe000);
+        stand(door.address,door.x,door.y,direction);
+        ram[0xc2f9]=((15-v)<<4)|5;
+        assert.equal(move(door.entry),room);
+        const saved=ram.slice(0xc316,0xc31a);
+        // Synthetic change while inside, including both sides of the 2/3 boundary.
+        ram[0xc2f9]=(v<<4)|5;
+        stand(room,exit.x,exit.y,0);
+        assert.equal(move(exit.entry),door.address);
+        assert.deepEqual(ram.slice(0xc316,0xc31a),saved);
+        assert.deepEqual([ram[0xc42c],ram[0xc42d],ram[0xc436],ram[0xc2f9]],
+          [(door.x-5)&255,(door.y+1-4)&255,direction^1,(v<<4)|5]);
+      }
+    }
+  }
+  assert.equal(pairs,29);
 });

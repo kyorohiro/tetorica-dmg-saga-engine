@@ -196,3 +196,27 @@ test('Japanese Rev 0 initial terrain attributes never reach the forward A thresh
   assert.equal(attrs.length,64*32);
   assert.equal(Math.max(...attrs),0xc6);
 });
+
+test('Local 05:D7 fixed predecessors and state-06 terrain branches',{skip:!existsSync('w/roms/SaGa2.gb')},()=>{
+  const rom=readFileSync('w/roms/SaGa2.gb');
+  const maps=inventory(rom.subarray(0x1c000,0x20000));
+  // Overestimate fixed edges by including entries even without a walkable cell.
+  const group=new Set([0x5458]);
+  for(const target of group){
+    for(const m of maps) if(m.entries.some(e=>e.target===target)) group.add(m.address);
+  }
+  assert.deepEqual([...group].sort((a,b)=>a-b),[0x5444,0x5458,0x5463,0x547f,0x54a2,0x54f7]);
+  for(let v=0;v<16;v++){
+    const state=new Uint8Array(32);
+    state[6]=v;
+    const incoming=[];
+    for(const m of maps){
+      if(group.has(m.address)) continue;
+      for(const e of m.entries){
+        const target=terrainBranch(rom,e,state)?.event.target;
+        if(group.has(target)) incoming.push([m.address,e.type,e.arg,target]);
+      }
+    }
+    assert.deepEqual(incoming,v<3?[]:[[0x5321,0,0x57,0x5444]]);
+  }
+});

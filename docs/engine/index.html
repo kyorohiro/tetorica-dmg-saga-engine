@@ -25,7 +25,14 @@
 <p>黒い帽子を矢印キーで移動。相手の方を向いて A または Enter。</p>
 </section>
 <section>
-<div class="bar"><h2>内部状態</h2><button data-key="reset">最初から</button></div>
+<div class="bar"><nav aria-label="解析表示">
+<button data-view="events" aria-pressed="true">内部状態</button>
+<button data-view="tiles">VRAM</button>
+<button data-view="bg">BG</button>
+<button data-view="win">Window</button>
+<button data-view="oam">OAM</button>
+</nav><button data-key="reset">最初から</button></div>
+<div id="events">
 <dl>
 <dt>通行証</dt><dd id="pass"></dd>
 <dt>橋</dt><dd id="bridge"></dd>
@@ -44,6 +51,24 @@
 <tbody></tbody>
 </table>
 <p>最新の命令が先頭です。PC はイベント内の命令番号。Pause で自動実行を止め、Step で 1 命令ずつ進めます。</p>
+</div>
+<div id="inspect" hidden>
+<p id="stats"></p>
+<div id="memory">
+<canvas id="atlas" aria-label="タイルとマップの表示"></canvas>
+<p id="cell"></p>
+<p>画像を指すとタイル番号と番地を確認できます。BG・Window の赤枠は表示範囲です。</p>
+</div>
+<div id="sprites" hidden>
+<label>走査線 Y <input type="range" min="0" max="143" value="68" id="line"></label>
+<p id="usage"></p>
+<table>
+<thead><tr><th>枠</th><th>X</th><th>Y</th><th>タイル</th><th>属性</th><th>対象</th></tr></thead>
+<tbody></tbody>
+</table>
+<p>選んだ走査線の描画候補を強調表示します。X と Y は画面上の座標。タイルと属性は16進数です。</p>
+</div>
+</div>
 </section>
 </main>
 <script type="module" src="app.mjs"></script>

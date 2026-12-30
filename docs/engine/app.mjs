@@ -1,3 +1,4 @@
+import {inspector} from './inspect.mjs';
 import {ferry as world} from './ferry.mjs';
 import {start,input,firstDifference} from './field.mjs';
 import {display} from './draw.mjs';
@@ -6,9 +7,11 @@ let s=start(world);
 const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
-const draw=display(ctx,world);
+const renderField=display(ctx,world);
+const inspect=inspector();
+function draw(state,player){inspect(renderField(state,player));}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let frame;
+let frame,foot=0;
 function paint(previous){
   cancelAnimationFrame(frame);
   const dx=s.x-previous.x, dy=s.y-previous.y;
@@ -17,10 +20,11 @@ function paint(previous){
     return;
   }
   // Animation never delays inputs or advances event state.
+  foot=1-foot;
   const startTime=performance.now();
   function tick(now){
     const pixels=Math.max(0,Math.min(16,Math.round((now-startTime)*16/100)));
-    draw(s,{x:previous.x*16+dx*pixels,y:previous.y*16+dy*pixels});
+    draw(s,{x:previous.x*16+dx*pixels,y:previous.y*16+dy*pixels,stride:pixels>=2 && pixels<14?foot+1:0});
     if(pixels<16) frame=requestAnimationFrame(tick);
   }
   tick(startTime);
@@ -68,7 +72,7 @@ function render(previous=s){
   $('#next').textContent=(s.paused?'一時停止中　':'')+(e?
     (s.paused?'Step → ': 'A で続行 → ')+e.script+' ['+e.pc+'] '+world.scripts[e.script][e.pc][0]:
     '会話またはマップ移動で開始');
-  $('tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
+  $('#events tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
     const tr=document.createElement('tr');
     for(const v of [script,pc,op,result]){
       const td=tr.insertCell();
@@ -80,7 +84,7 @@ function render(previous=s){
 }
 function send(key){
   const previous={map:s.map,x:s.x,y:s.y};
-  if(key==='reset') s=start(world);
+  if(key==='reset'){s=start(world);foot=0;}
   else input(world,s,key);
   render(key==='reset'?s:previous);
 }
@@ -89,7 +93,7 @@ for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
   send(b.dataset.key);
 };
 document.addEventListener('keydown',event=>{
-  if(event.ctrlKey||event.metaKey||event.altKey) return;
+  if((event.target.matches('input') && event.key.startsWith('Arrow')) || event.ctrlKey||event.metaKey||event.altKey) return;
   if(event.key==='Enter' && event.target.matches('button')) return;
   const key=({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
   if (!key) return;

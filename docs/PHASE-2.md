@@ -21,6 +21,16 @@
 参照した Pan Docs は [Tile Data](https://github.com/gbdev/pandocs/blob/master/src/Tile_Data.md)、[Tile Maps](https://github.com/gbdev/pandocs/blob/master/src/Tile_Maps.md)、[Scrolling](https://github.com/gbdev/pandocs/blob/master/src/Scrolling.md)、[OAM](https://github.com/gbdev/pandocs/blob/master/src/OAM.md)、[Palettes](https://github.com/gbdev/pandocs/blob/master/src/Palettes.md)。
 
 
+## 歩行と描画の観察
+
+1マス16ピクセルの移動中、2〜13ピクセル目だけ踏み出した姿に切り替える。4方向それぞれに静止と左右の足の3種類を用意し、移動ごとに左右を交互に使う。歩行中は OAM のタイル番号を変える。座標の補間や足の切り替えはデモ独自の表示で、イベントの入力列は変わらない。
+
+右の[解析パネル](engine/inspect.mjs)で表示を切り替えたまま操作できる。
+
+- VRAM で 8 × 8 の絵を指すと ID と先頭番地が分かる。色は生の2ビット値を白黒で表示するため、人物の透明色も白く見える。ID 0 は未記入のマップ用に空白を確保した。
+- BG で右へ進むと、赤枠と SCX が動く。Window で話しかけると会話に使う領域が赤枠で現れる。どちらもマップの番地から絵の番地をたどれる。
+- OAM で走査線 Y を動かすと、描画候補の枠が点灯する。たとえば開始時の Y=68 では主人公の上半身2枚。透明色や優先順位で隠れる前の数を、描画と共通の関数で集計する。スライダーにフォーカスがある間は矢印キーで走査線を調整する。
+
 ## 会話の表示
 
 [Phase 1 の文字列調査](PHASE-1.md)で確認した日本版 Rev 0 の濁点・半濁点合成を参考にした。[自作フォント](engine/kana.mjs)では、8 × 8 のマスに基底のひらがなを描き、その1マス上に印を置く。「ぱ」は「は」と同じ字形に半濁点を加え、横幅は1文字分のまま。基底字の各行は上から順に16進2桁で記し、bit 6 が左端。右端と下端に1ドットの余白を残す。

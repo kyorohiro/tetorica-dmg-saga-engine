@@ -44,3 +44,14 @@ tbody tr:first-child{color:#ffc577;background:#312e25}
 @media(min-width:1160px) and (min-height:900px){main{grid-template-columns:642px 1fr}}
 @media(max-width:800px){main>section:first-child{width:min(100%,482px);margin:auto}}
 @media(max-width:350px){body{padding:0}.screen{border:0;border-radius:0}.controls{gap:2px}.pad{gap:2px}}
+
+nav{display:flex;flex-wrap:wrap;gap:3px;margin-right:auto}
+nav button,[data-key=reset]{font-size:13px;padding:5px 7px}
+[data-key=reset]{flex:none}
+#inspect{font-variant-numeric:tabular-nums}
+#stats,#usage,#cell{color:#ffc577}
+#atlas{width:min(100%,384px);cursor:crosshair}
+#sprites input{width:65%;vertical-align:middle;accent-color:#a1e8cc}
+#sprites th{width:auto}
+#sprites tr:not(.selected){color:inherit;background:none}
+#sprites .selected{color:#a1e8cc;background:#23383c}

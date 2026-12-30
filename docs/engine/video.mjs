@@ -50,9 +50,19 @@ export function video(){
     get tileCount(){return ids.size;}};
 }
 
-function pixel(vram,id,x,y){
+export function pixel(vram,id,x,y){
   const p=id*16+2*(y&7), shift=7-(x&7);
   return ((vram[p]>>shift)&1)|(((vram[p+1]>>shift)&1)<<1);
+}
+
+// Byte offsets in OAM order, before X priority and transparency.
+export function scanline(oam,y){
+  const line=[];
+  for(let p=0;p<160 && line.length<10;p+=4){
+    const row=y+16-oam[p];
+    if(row>=0 && row<8) line.push(p);
+  }
+  return line;
 }
 
 // Fixed BGP = E4, OBP0 = E0. Color 0 on an object is transparent.
@@ -62,11 +72,7 @@ export function raster(v,out=new Uint8ClampedArray(160*144*4)){
   let dst=0;
   for(let y=0;y<144;y++){
     objects.fill(0);
-    const line=[];
-    for(let p=0;p<160 && line.length<10;p+=4){
-      const row=y+16-oam[p];
-      if(row>=0 && row<8) line.push(p);
-    }
+    const line=scanline(oam,y);
     // Draw the winning object last. X breaks ties before OAM order.
     line.sort((a,b)=>oam[b+1]-oam[a+1] || b-a);
     for(const p of line){

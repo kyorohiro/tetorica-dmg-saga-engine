@@ -18,13 +18,13 @@ try {
   const click=key=>page.click('[data-key="'+key+'"]');
   const read=id=>page.textContent('#'+id);
   async function checkScale(factor){
-    const dimensions=await page.locator('canvas').evaluate(c=>
+    const dimensions=await page.locator('.screen canvas').evaluate(c=>
       [c.width,c.height,c.clientWidth,c.clientHeight]);
     assert.deepEqual(dimensions,[160,144,160*factor,144*factor]);
   }
   await checkScale(3);
   async function checkShades(){
-    const shades=await page.locator('canvas').evaluate(canvas=>{
+    const shades=await page.locator('.screen canvas').evaluate(canvas=>{
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
       const values=new Set();
       for(let i=0;i<pixels.length;i+=4){
@@ -38,7 +38,7 @@ try {
   }
   assert.equal(await read('bridge'),'未開通');
   await checkShades();
-  const windowPixels=()=>page.locator('canvas').evaluate(c=>{
+  const windowPixels=()=>page.locator('.screen canvas').evaluate(c=>{
     const image=c.getContext('2d').getImageData(0,100,160,44);
     return Array.from(image.data.filter((_,i)=>i%4===0));
   });
@@ -49,7 +49,7 @@ try {
   await click('step');
   const dialogue=await windowPixels();
   assert.deepEqual([...new Set(dialogue)].sort(),[0,255]);
-  assert.match(await page.locator('canvas').getAttribute('aria-label'),/ひがしの とうだい/);
+  assert.match(await page.locator('.screen canvas').getAttribute('aria-label'),/ひがしの とうだい/);
   for(const y of [12,28]) {
     assert.ok(dialogue.slice(y*160+8,y*160+144).includes(255));
   }
@@ -86,7 +86,32 @@ try {
   await click('reset');
   assert.equal(await read('pass'),'なし');
   assert.match(await read('paths'),/初回　未記録再訪　未記録/);
-  assert.equal(await page.locator('tbody tr').count(),0);
+  assert.equal(await page.locator('#events tbody tr').count(),0);
+  const view=name=>page.click('[data-view="'+name+'"]');
+  await view('tiles');
+  assert.equal(await page.locator('#atlas').evaluate(c=>c.width),128);
+  await page.locator('#atlas').hover({position:{x:1,y:1}});
+  assert.match(await read('cell'),/ID .00 · .8000/);
+  await view('bg');
+  assert.match(await read('cell'),/9800/);
+  await view('win');
+  assert.match(await read('stats'),/Window OFF/);
+  await press('a');
+  assert.match(await read('stats'),/WY 100/);
+  assert.match(await read('cell'),/9C00/);
+  await press('a');
+  await press('a');
+  await view('oam');
+  assert.equal(await page.locator('#sprites .selected').count(),2);
+  await page.locator('#line').focus();
+  await press('Home');
+  assert.equal(await page.locator('#sprites .selected').count(),0);
+  await press('ArrowRight');
+  assert.match(await read('usage'),/Y 1 ·/);
+  assert.match(await read('pos'),/X 5/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await view('events');
+  assert.ok(await page.isVisible('#bridge'));
   assert.deepEqual(errors,[]);
   console.log('Field browser checks passed');
 } finally {await browser.close();}

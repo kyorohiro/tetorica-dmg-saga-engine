@@ -88,7 +88,7 @@ function background(world,s){
   return sheet;
 }
 
-function person(facing,npc=false){
+function person(facing,npc=false,stride=0){
   const sheet=tiles(2,2), {box}=sheet;
   const ink=3, dark=2, paper=1, hat=npc?paper:ink;
   box(2,13,12,3,dark);
@@ -104,15 +104,29 @@ function person(facing,npc=false){
   box(2,3,12,2,ink);
   box(3,3,10,1,hat);
   box(7,13,2,2,0);
+  if(stride){
+    const side=facing==='left'||facing==='right';
+    const left=stride===1;
+    box(2,13,12,3,0);
+    box(3,13,10,1,ink);
+    for(const leg of [0,1]){
+      const raised=leg===Number(left);
+      const x=4+leg*5+(side?(leg?1:-1):0);
+      box(x,13,3,raised?1:2,ink);
+      box(x+(side && facing==='left'?-1:0),raised?14:15,4,1,dark);
+    }
+    box(left?2:12,10,2,2,paper);
+  }
   return sheet;
 }
 
 function scene(world,s){
   const v=video();
+  v.upload(tiles(1,1)); // Unwritten map entries point to blank tile 0.
   v.mapTiles(v.bg,background(world,s));
   const npc=v.upload(person('down',true));
   const hero={};
-  for(const dir of ['up','down','left','right']) hero[dir]=v.upload(person(dir));
+  for(const dir of ['up','down','left','right']) hero[dir]=[0,1,2].map(step=>v.upload(person(dir,false,step)));
   const mark=tiles(1,2);
   mark.box(0,0,8,10,3);
   mark.box(3,1,2,5,1);
@@ -144,7 +158,7 @@ export function renderer(world){
     const x=map.npc.x*16-origin.x,y=map.npc.y*16-origin.y;
     for(let i=0;i<4;i++){
       const dx=i%2*8,dy=(i>>1)*8;
-      v.object(i,player.x-origin.x+dx,player.y-origin.y+dy,hero[s.facing][i]);
+      v.object(i,player.x-origin.x+dx,player.y-origin.y+dy,hero[s.facing][player.stride??0][i]);
       v.object(i+4,x+dx,y+dy,npc[i]);
     }
     v.object(8,x+4,y-11,icon[0]);
@@ -156,7 +170,9 @@ export function renderer(world){
 export function display(ctx,world){
   const build=renderer(world), image=ctx.createImageData(160,144);
   return (s,player)=>{
-    raster(build(s,player),image.data);
+    const v=build(s,player);
+    raster(v,image.data);
     ctx.putImageData(image,0,0);
+    return v;
   };
 }

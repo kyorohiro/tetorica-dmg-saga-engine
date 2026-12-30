@@ -91,3 +91,19 @@ test('walking reuses tiles, dialogue preserves terrain, and giving the pass upda
     }
   }
 });
+
+test('all four directions alternate feet using only OAM tile IDs',()=>{
+  const s=start(ferry),build=renderer(ferry);
+  const v=build(s),data=v.vram.slice();
+  for(const facing of ['up','down','left','right']){
+    s.facing=facing;
+    const poses=[0,1,2,0].map(stride=>{
+      assert.equal(build(s,{x:80,y:80,stride}),v);
+      return raster(v);
+    });
+    assert.deepEqual(poses[0],poses[3]);
+    assert.notDeepEqual(poses[1],poses[0]);
+    assert.notDeepEqual(poses[2],poses[1]);
+    assert.deepEqual(v.vram,data);
+  }
+});

@@ -1253,3 +1253,55 @@ test('Local SM83: action 7C restores party counts from initial slots and clears 
     assert.equal(ram[0xd541],enemy===255?77:33);
   }
 });
+
+test('Local SM83: revival before a queued action preserves it, but skipped turns are not replayed',local,async()=>{
+  const log=[],wrapper=[5,0x4e,0x69,0x1f];
+  const {ram,call,reached}=await machine(13,[0x01e3,0x4217],true,(pc,r,bank)=>{
+    if(bank===12) return wrapper[pc-0x7ff0];
+    if(bank===13 && pc===0x41bd) log.push([r[0xd802],r[0xd90c]]);
+  });
+  for(let member=0;member<5;member++) for(const id of [0x1d,0xf4]) for(const reviveFirst of [true,false]){
+    const caster=member===0?1:0;
+    const actor=0xd000+256*member;
+    const healer=0xd000+256*caster;
+    ram.fill(0,0xc000,0xe000);
+    ram[0xc0e4]=0x3e;
+    ram[0xc0e6]=0xc3;
+    ram[0xff8b]=1;
+    for(let base=0xd000;base<=0xd500;base+=256){
+      ram[base]=ram[base+1]=1;
+      ram[base+12]=100;
+      ram[base+65]=50;
+    }
+    // Fix the order before applying lethal damage, without rerunning turn setup.
+    const order=reviveFirst?[caster,member]:[member,caster];
+    ram.set([0,order[0],0,order[1],255],0xd803);
+    ram.set([0x7c,0,8,0],healer+0x43);
+    ram.set([0x7c,0,5],healer+0x12);
+    const action=[id,0,member,0];
+    ram.set(action,actor+0x43);
+    ram.set([id,0,5],actor+0x12);
+    ram[0x2100]=ram[0xff88]=12;
+    ram[0xcf15]=member;
+    ram[0xcf74]=50;
+    const state=call.save();
+    state.registers.set([0x7f,0xf0],2);
+    call.restore(state);
+    call(0x4000);
+    assert.equal(ram[actor+1],0);
+    assert.deepEqual([...ram.slice(actor+0x40,actor+0x47)],[128,0,0,...action]);
+    ram[0x2100]=ram[0xff88]=13;
+    log.length=reached.length=0;
+    call(0x417b);
+    assert.equal(reached.at(-1),0x4217);
+    assert.equal(ram[0xd802],2);
+    assert.equal(ram[actor+1],1);
+    assert.deepEqual([...ram.slice(actor+0x40,actor+0x43)],[0,100,0]);
+    assert.deepEqual(log,reviveFirst?[[0,0x36],[1,id===0x1d?0x2a:0x29]]:[[1,0x36]]);
+    assert.equal(ram[0xd84d+2*member],reviveFirst?id:0);
+    assert.equal(ram[actor+0x14],reviveFirst?4:5);
+    assert.equal(ram[actor+0x43],id);
+    call(0x4579);
+    assert.deepEqual([...ram.slice(actor+0x43,actor+0x45)],[255,0]);
+  }
+});

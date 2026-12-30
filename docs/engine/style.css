@@ -121,3 +121,14 @@ main[hidden],#intro[hidden]{display:none}
 #preferences{background:#192b2f;color:#fff;border:1px solid #a1e8cc;border-radius:10px;padding:24px}
 #preferences::backdrop{background:#000a}
 #preferences label{font-size:16px;color:white}
+#foes{width:min(920px,96vw);max-width:96vw;background:#10191c;color:inherit;border:1px solid #506969;border-radius:10px}
+#foes::backdrop{background:#060c10cc}
+#foes #acceptFoes{background:#a1e8cc;color:#122522}
+#foes :is(input,select){max-width:100%}
+#foes input[type=number]{width:5em}
+#foes p{margin:6px 0 14px;color:#bececb;font-size:14px;overflow-wrap:anywhere}
+#foes #foeError{color:#ffc577}
+#foes #moves .bar{padding-top:8px;border-top:1px solid #405353}
+#moves .cue{flex:1 1 13em;display:grid;gap:2px}
+#moves label{font-size:13px}
+#moves input[type=checkbox]{accent-color:#a1e8cc}

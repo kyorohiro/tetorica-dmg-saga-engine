@@ -1,4 +1,4 @@
-import {move,alive,targetsAlly} from './combat.mjs';
+import {move,alive,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
@@ -70,8 +70,8 @@ export function scene(ctx,s){
     if(p===' ') return;
     for(const col of [x,31-x]) rect(32+col*3,24+y*3,3,3,'# +.'.indexOf(p));
   }));
-  if(b.index===1){
-    // The rocky shell distinguishes the second encounter even at 1x.
+  if(spriteFor(b.foe,b.index)==='rock'){
+    // The rocky shell distinguishes the rock crab even at 1x.
     for(let i=0;i<4;i++){
       rect(65+i*8,40-i%2*4,6,8,1);
       rect(66+i*8,40-i%2*4,4,2,3);

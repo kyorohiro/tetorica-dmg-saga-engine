@@ -4,6 +4,7 @@ const classic={hp:9,attack:3,enemies:[{name:'潮ガニ',kana:'しおがに',hp:1
   {cue:'おおなみだ！ まもって はんげき',damage:8,counter:true}
 ]}]};
 export const rules=w=>w.combat??classic;
+export const spriteFor=(enemy,index)=>enemy.sprite??(index===1?'rock':'crab');
 export const move=b=>b.foe.moves[(b.turn-1)%b.foe.moves.length];
 export function party(w,s){
   const {hp,attack,ally,weapon,growth}=rules(w);

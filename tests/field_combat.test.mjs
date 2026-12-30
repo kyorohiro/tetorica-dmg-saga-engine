@@ -1,3 +1,4 @@
+import {enemyDraft} from '../docs/engine/enemies.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -18,6 +19,7 @@ test('combat JSON survives export, rejects invalid actions, names, IDs and dangl
     w=>w.combat.enemies[0].kana='あいうえおか',
     w=>w.combat.medicine.count=256,
     w=>w.combat.medicine.heal=0,
+    w=>w.combat.enemies[0].sprite='unknown',
     w=>w.combat.ally.hp=-1,
     w=>w.combat.enemies[0].moves[0].target='unknown',
     w=>w.combat.ally.flag='spear',
@@ -100,4 +102,22 @@ test('old ally without HP still assists on guard and accepts vertical commands',
     assert.ok(c.check(s));
   }
   assert.deepEqual([s.battle.allyHp,s.battle.hp,s.battle.enemy],[0,1,7]);
+});
+
+test('enemy edits stay local until accepted and preserve BATTLE references across deletions',()=>{
+  const w=structuredClone(adventure);
+  w.combat.enemies.splice(1,0,structuredClone(w.combat.enemies[0]));
+  w.scripts.guard[11]=['BATTLE',2];
+  const edit=enemyDraft(w);
+  assert.equal(edit.remove(0),false);
+  assert.equal(edit.remove(2),false);
+  assert.equal(edit.remove(1),true);
+  assert.equal(edit.list[1].sprite,'crab');
+  edit.list[1].hp=50;
+  assert.equal(w.combat.enemies[2].hp,23);
+  assert.equal(w.scripts.guard[11][1],2);
+  edit.commit();
+  assert.deepEqual(w.scripts.guard[11],['BATTLE',1]);
+  assert.deepEqual(w.scripts.keeper[1],['BATTLE']);
+  assert.equal(parseProject(JSON.stringify(w)).combat.enemies[1].hp,50);
 });

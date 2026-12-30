@@ -108,7 +108,7 @@
 <button>戻る</button></form>
 </dialog>
 <dialog id="editor" aria-labelledby="editHeading">
-<div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="storyEdit">アイテム・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
+<div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="enemyEdit">敵・行動</button><button id="storyEdit">アイテム・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
 <p id="editStatus" role="status"></p>
 <div class="editGrid">
 <section>
@@ -134,6 +134,21 @@
 <p>＋ で直前に会話を挿入。分岐先は PC 番号。会話はかなで各行17文字、2行まで。</p>
 </section>
 </div>
+<dialog id="foes" aria-labelledby="foesTitle">
+<div class="bar"><h2 id="foesTitle">敵・行動</h2><button id="cancelFoes">キャンセル</button><button id="acceptFoes">決定</button></div>
+<div class="bar"><label>敵 <select id="foeChoice"></select></label><button id="addFoe">＋ 新規</button><button id="copyFoe">複製</button><button id="deleteFoe">削除</button></div>
+<p id="foeUses"></p>
+<div class="bar">
+<label>名前 <input id="foeName" maxlength="40" size="12"></label>
+<label>画面の名前（かな5文字） <input id="foeKana" size="8"></label>
+<label>姿 <select id="foeSprite"><option value="crab">カニ</option><option value="rock">岩ガニ</option></select></label>
+<label>HP <input id="foeHp" type="number" min="1" max="255"></label>
+</div>
+<div class="bar"><h2>行動順</h2><button id="addMove">＋ 行動</button></div>
+<p>上から毎ターン1手ずつ繰り返します。「反撃可」の攻撃を防ぐと、狙われた人が反撃します。対象がいない場合はもう一人を狙います。</p>
+<div id="moves"></div>
+<p id="foeError" role="alert"></p>
+</dialog>
 <dialog id="story" aria-labelledby="storyTitle">
 <div class="bar"><h2 id="storyTitle">アイテム・フラグ・案内文</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="storyDone">編集に戻る</button></div>
 <p id="storyStatus" role="status"></p>

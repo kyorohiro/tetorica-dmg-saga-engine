@@ -1,3 +1,4 @@
+import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
 import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
@@ -132,6 +133,10 @@ export function editProject(world,map,apply){
     showScript(scripts()[0]);
     refresh();
   });
+  function enemies(index){
+    editEnemies(draft,index,()=>showScript(script));
+  }
+  $('enemyEdit').onclick=()=>enemies(0);
   function showScript(id){
     script=id;
     options($('editScript'),scripts(),script);
@@ -181,6 +186,7 @@ export function editProject(world,map,apply){
         for(const option of select.options) option.textContent=enemies[option.value].name;
         select.oninput=()=>row[1]=Number(select.value);
       }
+      if(op==='BATTLE') line.append(button('編集',()=>enemies(row[1]??0)));
       if(op==='SAY') field(1,'会話');
       if(op==='WARP'){
         field(1,'移動先',Object.keys(draft.maps));
@@ -466,7 +472,7 @@ export function editProject(world,map,apply){
   }
   dialog.addEventListener('focusout',()=>history.split(),{signal});
   dialog.addEventListener('keydown',e=>{
-    if(e.isComposing||e.altKey||!(e.metaKey||e.ctrlKey)||$('target').open||
+    if(e.isComposing||e.altKey||!(e.metaKey||e.ctrlKey)||$('target').open||$('foes').open||
        e.target.matches('input,textarea')) return;
     const key=e.key.toLowerCase();
     if(key!=='z'&&key!=='y') return;

@@ -4,7 +4,7 @@ import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
 import {person,prop} from './art.mjs';
-import {paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
+import {generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
 const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
@@ -221,9 +221,9 @@ export function editProject(world,map,apply){
       b.setAttribute('aria-current',!picking&&!!n&&n===npc);
     });
   }
-  function pickTarget(side,placement){
+  function pickTarget(side,placement,generate){
     const picker=$('target'),select=$('targetMap');
-    const code=draft.scripts[exitFor(current(),side)];
+    const code=generate?null:draft.scripts[exitFor(current(),side)];
     const old=code?.find(r=>r[0]==='WARP');
     $('targetNotice').textContent=!placement&&code&&(code.length!==2||!old)?
       'この出口は直接移動に切り替わります。会話や条件を残すには「戻る」を押し、イベント内の WARP を編集してください。':'';
@@ -237,6 +237,7 @@ export function editProject(world,map,apply){
         const b=button('',()=>{
           picker.close();
           attempt(()=>{
+            if(generate) return generate([id,x,y]);
             const rows=current().rows;
             if(placement) paintTile(draft,map,placement.x,placement.y,side);
             try {
@@ -308,6 +309,12 @@ export function editProject(world,map,apply){
       $('appearance').hidden=$('kind').value==='npc';
       $('openWhen').replaceChildren(new Option('常に閉じる',''),...stateIds(draft).map(id=>new Option(stateName(id),id)));
       $('openWhen').value=npc.openWhen??'';
+      const chest=npc.kind==='chest';
+      $('propLabel').textContent=chest?'中身':'必要な品';
+      $('propItem').replaceChildren(...(chest?[]:[new Option('不要','')]),
+        ...Object.keys(draft.state.items).map(id=>new Option(stateName(id),id)));
+      if(Object.hasOwn(draft.state.items,npc.openWhen)) $('propItem').value=npc.openWhen;
+      $('generate').textContent=chest?'入手イベントを生成':'行き先を選んで生成';
       options($('npcScript'),scripts(),npc.script);
     }
     const m=current();
@@ -375,6 +382,17 @@ export function editProject(world,map,apply){
     if($('openWhen').value) npc.openWhen=$('openWhen').value;
     else delete npc.openWhen;
   };
+  $('generate').onclick=()=>attempt(()=>{
+    const item=$('propItem').value;
+    const generate=target=>{
+      generateProp(draft,npc,item,target);
+      refresh();
+      showScript(npc.script);
+      status.textContent='イベントを生成しました。反映して試せます。';
+    };
+    if(npc.kind==='door') pickTarget(null,null,generate);
+    else generate();
+  });
   $('npcName').oninput=()=>{
     npc.name=$('npcName').value;
     preview();

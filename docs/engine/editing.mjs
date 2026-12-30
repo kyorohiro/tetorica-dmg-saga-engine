@@ -133,3 +133,28 @@ export function removeScript(w,id){
   }
   delete w.scripts[id];
 }
+
+// A shared script must remain intact for the other actors and exits.
+export function generateProp(w,n,item,target){
+  if(!['chest','door'].includes(n.kind)) throw Error('宝箱か扉を選んでください。');
+  if((n.kind==='chest'||item)&&!Object.hasOwn(w.state.items,item))
+    throw Error('先にアイテムを追加してください。');
+  const code=[];
+  if(n.kind==='chest'){
+    code.push(['HAS',item,4],['GIVE',item],['SAY','たからを てにいれた！'],['END'],
+      ['SAY','たからばこは からっぽだ。'],['END']);
+  }else{
+    if(!target||!destination(w,...target)) throw Error('移動先のマスを確認してください。');
+    if(item) code.push(['HAS',item,3],['SAY','かぎが かかっている。'],['END']);
+    code.push(['WARP',...target],['END']);
+  }
+  if(scriptUses(w,n.script).length>1){
+    if(Object.keys(w.scripts).length>=16) throw Error('共有イベントを分けるには空きが必要です。');
+    let i=1;
+    while(w.scripts['event'+i]) i++;
+    n.script='event'+i;
+  }
+  w.scripts[n.script]=code;
+  if(item) n.openWhen=item;
+  else delete n.openWhen;
+}

@@ -121,7 +121,8 @@
 <div class="bar"><label>種類 <select id="kind"><option value="npc">人物</option><option value="chest">宝箱</option><option value="door">扉</option></select></label>
 <label>名前 <input id="npcName" maxlength="40"></label><label>イベント <select id="npcScript"></select></label></div>
 <div id="appearance" hidden><label>開いた絵に切り替える条件 <select id="openWhen"></select></label>
-<p>見た目だけが変わります。入手や解錠、移動はイベントで指定します。</p></div>
+<div class="bar"><label><span id="propLabel"></span> <select id="propItem"></select></label><button id="generate"></button></div>
+<p>生成するとこの配置のイベントと絵の条件を置き換えます。共有先は変更しません。取り消し可能です。</p></div>
 <div class="bar"><button id="moveNpc">移す</button><button id="deleteNpc">削除</button></div>
 </div>
 </section>

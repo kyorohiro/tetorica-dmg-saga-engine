@@ -80,7 +80,11 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     assert.deepEqual([ram[0xc2a5]+256*ram[0xc2a6],(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255],[m,x,y]);
   }
   const initial=call.save();
-  for(const [recruit,state05,from26] of [[false,1],[true,0],[true,1],[true,1,true]]){
+  for(const [recruit,state05,start] of [
+    [false,1,'direct'],[true,0,'direct'],[true,1,'direct'],
+    [true,1,'approach'],[true,1,'gate']
+  ]){
+    const from26=start!=='direct';
     ram.fill(0);
     ram[0xff44]=0x90;
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -117,6 +121,23 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       at(0x4fdf,37,39);
       assert.deepEqual(events,[0x56,0x52]);
       assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],[2,0x20,13]);
+      if(start==='gate'){
+        // Keep this perturbation separate from the uninterrupted walk.
+        const snapshot=ram.slice(),cpuState=call.save();
+        for(let value=0;value<16;value++)for(const adjacent of [0,0x20]){
+          ram.set(snapshot);
+          call.restore(cpuState);
+          events.length=2;
+          ram[0xc304]=value;
+          ram[0xc305]=adjacent;
+          walk('U');
+          assert.deepEqual(events,[0x56,0x52,0x52]);
+          at(0x4fdf,37,value===2?37:39);
+          assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],
+            value===2?[0,0,12]:[2,0x20,13]);
+        }
+        continue;
+      }
       walk('U');
       at(0x4fdf,37,37);
       assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],[0,0,12]);

@@ -26,7 +26,7 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null){
     if(turn && ram[0x2100]===13 && a===0x4361){
       const script=call.save().registers[7];
       reached.push({script});
-      assert.ok([2,5,6,7,8,9].includes(script));
+      assert.ok([2,5,6,7,8,9,10].includes(script));
     }
     if(turn && ram[0x2100]===12 && a===0x20) return 0xc9; // omit text
     if(!turn && ram[0x2100]===13 && (a===0x4361 || a===0x01e3 || a===0x4217))
@@ -573,6 +573,56 @@ test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=
       field.call(0x5bc6);
       assert.equal(menu[0xc226],0);
       assert.equal(menu[item+1],29);
+    }
+    assert.equal(drops,66);
+  }
+});
+
+test('Local SM83: same form and declined meat preserve spent HP and uses through script 0A',local,async()=>{
+  const snapshots=[];
+  const {ram,rom,call,reached}=await machine(13,[0x01dd,0x434e],true,(pc,r,bank)=>{
+    if(bank===13 && [0x4292,0x42b8,0x4349,0x434e].includes(pc)){
+      snapshots.push([pc,r[0xc204],r[0xc207]+256*r[0xc208],r[0xc210],r[0xc212]]);
+    }
+  });
+  const spent=[111,7,4,2];
+  for(const enemy of [80,81]) for(const choice of [0,255]){
+    let drops=0;
+    for(let seed=0;seed<256;seed++){
+      ram.fill(0,0xc000,0xe000);
+      ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+      ram[0xff8b]=1;
+      ram[0xc2a0]=0xe4;
+      ram[0xc204]=111;
+      ram[0xc205]=2;
+      ram[0xc207]=ram[0xc209]=188;
+      ram.fill(255,0xc20f,0xc21f);
+      ram.set([140,30,181,15,228,254,230,254],0xc20f);
+      call(0x405b);
+      ram[0xd041]=7;
+      ram[0xd014]=4;
+      ram[0xd017]=2;
+      ram[0xd500]=1;
+      ram[0xd50a]=enemy;
+      ram[0xff8c]=choice;
+      ram[0xc0a6]=seed;
+      snapshots.length=reached.length=0;
+      call(0x4288);
+      const offered=ram[0xd845]!==0;
+      if(offered) drops++;
+      const eaten=offered && choice===0;
+      const changed=eaten && enemy===81;
+      const result=changed?[96,392,30,15]:spent;
+      assert.deepEqual(reached,[{script:8},...(offered?[0x01dd]:[]),
+        ...(eaten?[{script:9}]:[]),{script:10},0x434e]);
+      if(eaten) assert.equal(ram[0xd847],changed?96:111);
+      assert.equal(ram[0xd846],Number(changed));
+      assert.deepEqual(snapshots,[
+        [0x4292,...spent],...(eaten?[[0x42b8,...spent]]:[]),
+        [0x4349,...result],[0x434e,...result]
+      ]);
+      assert.equal(ram[0xc209]+256*ram[0xc20a],changed?392:188);
+      assert.deepEqual([ram[0xc20f],ram[0xc211]],changed?[128,129]:[140,181]);
     }
     assert.equal(drops,66);
   }

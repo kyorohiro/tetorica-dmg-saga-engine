@@ -92,7 +92,12 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
     for(const k of path) step({U:64,D:128,L:32,R:16,A:1}[k]);
   }
   const at=(id,x,y)=>assert.deepEqual([map(),...position()],[id,x,y]);
-  for(const [talks,i] of [[1,null],[2,0],[2,1],[2,2],[2,3],[3,0]]){
+  // [箱, 01:9F の回数, 乗り物枠 (null は門で停止), 門直前の総数]
+  const cases=[[[],0,null,57],[[],1,null,58],[[4],0,null,58],[[7],0,null,58],[[],3,0,59]];
+  for(const i of [0,1,2,3]){
+    cases.push([[],2,i,59],[[4],1,i,59],[[7],1,i,59],[[4,7],0,i,59]);
+  }
+  for(const [chests,talks,i,total] of cases){
     starts.length=0;
     entering=false;
     ram.fill(0);ram[0xff44]=0x90;ram.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -105,23 +110,26 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
     ram[0xc2fd]=0x93;
     const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
     ram.fill(255,0xc2b9,0xc2d9);
-    ram.set(inventory([3,5,5,5,6,5,5,6,0,0,1,0,0,1]),0xc2d9);
+    ram.set(inventory([5,5,5,5,5,5,5,5,0,0,1,0,0,1]),0xc2d9);
     ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
     skipDialogue=true;
     route48({ram,call});
-    assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([4,6,6,6,6,6,6,6,0,0,1,0,0,1]));
-    route08({ram,call,talks,after48:true});
+    assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([6,6,6,6,5,6,6,5,0,0,1,0,0,1]));
+    route08({ram,call,talks,after48:true,chests});
     assert.deepEqual(battles,[8,3]);
-    assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([talks===1?7:8,7,7,6,7,7,7,7,0,1,1,0,0,1]));
+    const zero=total-49-chests.length;
+    const checkInventory=(race,n)=>assert.deepEqual(ram.slice(0xc2d9,0xc2f6),
+      inventory([zero,...race,n-Number(!chests.includes(4)),n,n,n-Number(!chests.includes(7)),0,1,1,0,0,1]));
+    checkInventory([7,7,6],7);
     battles.length=events.length=transfers.length=0;
     entering=true;
     walk('U');
-    if(talks===1){
+    if(i===null){
       at(0x559f,40,2);
       assert.deepEqual(events,[0x4a]);
       assert.deepEqual(transfers,[]);
-      assert.equal(ram[0xc2d9],58);
+      assert.equal(ram[0xc2d9],total);
       continue;
     }
     at(0x61fe,23,29);
@@ -197,12 +205,11 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
     assert.equal(ram[0xc2d9],63);
     at(0x61fe,19,22);
     const race=[[8,8,8],[9,8,7],[8,9,7],[8,8,8]][i];
-    const check=n=>assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([8,...race,n,n,n,n,0,1,1,0,0,1]));
-    check(7);
+    checkInventory(race,7);
 
     const resetTrace=()=>{calls.length=battles.length=0;};
     resetTrace();
     reach67({ram,call,walk,pos:()=>[map(),...position()],calls,battles,resetTrace});
-    check(8);
+    checkInventory(race,8);
   }
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 秘宝48個の準備後または route48 の直後に実行。門の直前 (40,2) までを担当。
-export function route08({ram,call,talks=2,after48=false}){
+export function route08({ram,call,talks=2,after48=false,chests=[]}){
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
   function step(key){
@@ -12,7 +12,7 @@ export function route08({ram,call,talks=2,after48=false}){
     call(0x1a43);
   }
   function walk(path){
-    for(const k of path) step({U:64,D:128,L:32,R:16}[k]);
+    for(const k of path) step({U:64,D:128,L:32,R:16,A:1}[k]);
   }
   const at=(id,x,y)=>assert.deepEqual([map(),...position()],[id,x,y]);
   function run(path,wait=false){
@@ -68,8 +68,16 @@ export function route08({ram,call,talks=2,after48=false}){
   at(0x5910,2,16);
   run('U4R2U7R7D2R13D15L1D14R6U2');
   at(0x5910,29,35);
+  for(const id of chests){
+    assert.ok(id===4 || id===7);
+    const slot=0xc2da+2*id, before=ram[slot];
+    walk(id===4?'LUA':'RUA');
+    assert.equal(ram[slot],before+1);
+    walk(id===4?'RU':'LU');
+    at(0x5910,29,35);
+  }
   step(1);
-  assert.deepEqual(status(),[6,48]);
+  assert.deepEqual(status(),[6,48+chests.length]);
   walk('LUU');
   at(0x557e,20,19);
   run('R7D4R1D6L1D6L1D4L1D2R1D1R1D4R1D1R1D1R10U8');
@@ -86,14 +94,14 @@ export function route08({ram,call,talks=2,after48=false}){
   at(0x55ba,12,12);
   step(1);
   at(0x55ba,10,13);
-  assert.deepEqual(status(),[8,48]);
+  assert.deepEqual(status(),[8,48+chests.length]);
   walk('DDRRU');
   for(let n=0;n<talks;n++) step(1);
   walk('LUUURU');
   at(0x55ba,12,12);
   step(1);
   at(0x55ba,11,14);
-  const count=Math.min(57+talks,59);
+  const count=Math.min(57+chests.length+talks,59);
   assert.deepEqual(status(),[10,count]);
   walk('RDDDDD');
   at(0x55ba,20,44);

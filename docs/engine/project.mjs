@@ -9,7 +9,7 @@ export const maxBytes=128*1024;
 export const maxMaps=16;
 const maxActors=6, mapSize=3+6*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
-const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR'];
+const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR','INN','SHOP'];
 const facing=npcDirections;
 // Projects written before state declarations had these implicit IDs.
 function legacyState(){
@@ -49,9 +49,10 @@ export function parseProject(text){
     const c=w.combat;
     const byte=n=>Number.isInteger(n)&&n>0&&n<=255;
     const ref=(group,id)=>typeof id==='string'&&Object.hasOwn(w.state[group],id);
-    check(fields(c,['hp','attack','weapon','ally','growth','medicine','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
+    check(fields(c,['hp','attack','weapon','ally','growth','medicine','reward','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
     if('weapon' in c) check(fields(c.weapon,['item','attack'])&&ref('items',c.weapon.item)&&byte(c.weapon.attack),'weapon');
     if('ally' in c) check(fields(c.ally,['flag','name','attack','hp'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack)&&(!('hp' in c.ally)||byte(c.ally.hp)),'ally');
+    if('reward' in c) check(byte(c.reward),'reward');
     if('medicine' in c) check(fields(c.medicine,['count','heal'])&&byte(c.medicine.count)&&byte(c.medicine.heal),'medicine');
     if('growth' in c) check(fields(c.growth,['flag','hp','attack'])&&ref('flags',c.growth.flag)&&byte(c.growth.hp)&&byte(c.growth.attack),'growth');
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
@@ -120,6 +121,11 @@ export function parseProject(text){
       const at=name+' PC '+pc;
       check(Array.isArray(row)&&ops.includes(row[0]),at+' の命令');
       const [op,a,b,c]=row;
+      if(op==='INN'||op==='SHOP'){
+        check(row.length===2&&Number.isInteger(a)&&a>=1&&a<=255&&w.combat?.reward&&
+          (op==='INN'||w.combat.medicine),at+' の料金・報酬・薬草設定');
+        return;
+      }
       if(op==='BATTLE'){
         check(row.length===1||(row.length===2&&Number.isInteger(a)&&a>=0&&a<rules(w).enemies.length),at+' の敵番号');
         return;
@@ -180,7 +186,7 @@ export function encodeProject(w){
   });
   let count=0;
   scripts.forEach((name,i)=>w.scripts[name].forEach(([op,a,b=0,c=0],pc)=>{
-    let arg=op==='BATTLE'?(a??0):op==='WARP'?maps.indexOf(a):a===undefined?0:bits.indexOf(a);
+    let arg=['INN','SHOP','BATTLE'].includes(op)?(a??0):op==='WARP'?maps.indexOf(a):a===undefined?0:bits.indexOf(a);
     if(op==='SAY'){
       arg=count++;
       const chars=[...a.replaceAll(' ','　').normalize('NFD')];

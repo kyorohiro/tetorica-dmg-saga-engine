@@ -18,7 +18,7 @@ enum { TERRAIN_SIZE=8*65, HOUSE_SIZE=1+32*8, TOWER_SIZE=1+48*8 };
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+6*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+HOUSE_SIZE+2*TOWER_SIZE+MAX_MAPS*MAX_ACTORS*4*64+13*64+12+8*18];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+HOUSE_SIZE+2*TOWER_SIZE+MAX_MAPS*MAX_ACTORS*4*64+13*64+12+8*18+1];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -31,7 +31,7 @@ EMSCRIPTEN_KEEPALIVE uint8_t *ferry_data(unsigned size) {
 }
 
 EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
-    world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5],project+sizeof project-(12+8*18)};
+    world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5],project+sizeof project-(12+8*18+1)};
     const uint8_t *p=project+6;
     for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
         maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0}}};
@@ -258,10 +258,12 @@ API const uint8_t *ferry_frame(int progress) {
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_vram(void) { return video.vram; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_oam(void) { return video.oam; }
 EMSCRIPTEN_KEEPALIVE const int *ferry_state(void) {
-    static int state[16+3*TRACE_SIZE+MAX_MAPS+12+3+MAX_ACTORS];
+    static int state[16+3*TRACE_SIZE+MAX_MAPS+12+3+MAX_ACTORS+6];
     int *town=state+16+3*TRACE_SIZE+MAX_MAPS+12;
     town[0]=game.phase; town[1]=game.away; town[2]=game.moved;
     memcpy(town+3,game.look,sizeof game.look);
+    int trade[]={game.gold,game.wounds,game.service,game.price,game.choice,game.receipt};
+    memcpy(town+3+MAX_ACTORS,trade,sizeof trade);
     int combat[]={game.hp,game.enemy,game.turn,game.guard,game.cleared,game.foe,
         game.ally_hp,game.ally_guard,game.select_ally,game.medicine,game.stock,game.heal};
     memcpy(state+16+3*TRACE_SIZE+MAX_MAPS,combat,sizeof combat);

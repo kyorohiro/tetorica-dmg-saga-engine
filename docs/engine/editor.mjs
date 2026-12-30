@@ -154,6 +154,10 @@ export function editProject(world,map,apply){
     const code=draft.scripts[id];
     const items=Object.keys(draft.state.items),flags=Object.keys(draft.state.flags);
     const defaults={SAY:['こんにちは。'],END:[],BATTLE:[],CLEAR:[],WARP:[draft.start.map,draft.start.x,draft.start.y]};
+    if(draft.combat?.reward){
+      defaults.INN=[8];
+      if(draft.combat.medicine) defaults.SHOP=[4];
+    }
     if(items.length) Object.assign(defaults,{GIVE:[items[0]],HAS:[items[0],code.length-1]});
     if(flags.length) Object.assign(defaults,{SET:[flags[0]],IF:[flags[0],code.length-1]});
     code.forEach((row,pc)=>{
@@ -192,6 +196,11 @@ export function editProject(world,map,apply){
         select.oninput=()=>row[1]=Number(select.value);
       }
       if(op==='BATTLE') line.append(button('編集',()=>enemies(row[1]??0)));
+      if(op==='INN'||op==='SHOP'){
+        line.append(op==='SHOP'?'薬草代':'宿泊費');
+        Object.assign(field(1,'料金'),{min:1,max:255});
+        line.append('G');
+      }
       if(op==='SAY') field(1,'会話');
       if(op==='WARP'){
         field(1,'移動先',Object.keys(draft.maps));

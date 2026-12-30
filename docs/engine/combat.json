@@ -1,5 +1,5 @@
 {
-  "hp":9, "attack":3,
+  "reward":12, "hp":9, "attack":3,
   "weapon":{"item":"spear","attack":2},
   "growth":{"flag":"victory","hp":3,"attack":1},
   "ally":{"flag":"light","name":"灯台守","hp":8,"attack":1},

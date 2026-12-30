@@ -37,7 +37,7 @@ export function fixture(art=false,world=ferry){
   scripts.forEach((name,i)=>{
     rows.push('static const Instruction code'+i+'[]={');
     for(const [op,a,b=0,c=0] of world.scripts[name]){
-      const arg=op==='BATTLE'?(a??0):op==='WARP'?id(maps,a):op==='SAY'?texts.push(a)-1:a===undefined?0:id(bits,a);
+      const arg=['INN','SHOP','BATTLE'].includes(op)?(a??0):op==='WARP'?id(maps,a):op==='SAY'?texts.push(a)-1:a===undefined?0:id(bits,a);
       rows.push('{'+[op==='IF'?'IF_FLAG':op,arg,b,c].join()+'},');
     }
     rows.push('};');

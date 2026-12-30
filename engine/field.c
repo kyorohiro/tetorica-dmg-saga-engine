@@ -16,6 +16,8 @@ static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
     s->foe=id;
     s->hp=c[0]+(field_enabled(s,c[6])?c[7]:0);
+    s->hp-=s->wounds;
+    if(s->hp<1) s->hp=1;
     s->enemy=enemy(w,id)[0];
     s->turn=1;
     s->guard=s->ally_guard=s->select_ally=false;
@@ -41,6 +43,7 @@ static void execute(const World *w, Field *s) {
         s->y=i.c;
         s->visits[i.a]++;
         break;
+    case INN: case SHOP: s->service=i.op==INN?1:2; s->price=i.a; break;
     case BATTLE: battle(w,s,i.a); break;
     case CLEAR: s->cleared=true; next=-1; break;
     case END: next=-1; break;
@@ -105,7 +108,25 @@ static void interact(const World *w, Field *s, enum Key key) {
 void field_input(const World *w, Field *s, enum Key key) {
     s->moved=0;
     if(s->cleared) return;
-    if(s->enemy){
+    if(s->service){
+        if(key==PAUSE) s->paused=!s->paused;
+        if(s->paused) return;
+        if(!s->receipt && (key==LEFT || key==RIGHT)) s->choice=key==LEFT;
+        if(key!=ACTION) return;
+        if(!s->receipt && s->choice){
+            bool inn=s->service==1;
+            if(inn?!s->wounds:s->medicine>=255) s->receipt=3;
+            else if(s->gold<s->price) s->receipt=2;
+            else {
+                s->gold-=s->price;
+                if(inn) s->wounds=0;
+                else s->medicine++;
+                s->receipt=1;
+            }
+            return;
+        }
+        s->service=s->price=s->choice=s->receipt=0;
+    } else if(s->enemy){
         if(key==PAUSE) { s->paused=!s->paused; return; }
         if(s->paused) return;
         if(!s->hp && !s->ally_hp){
@@ -160,6 +181,12 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->turn++;
             return;
         }
+        int reward=c[12+8*18];
+        if(reward){
+            s->gold+=reward;
+            if(s->gold>9999) s->gold=9999;
+            s->wounds=max_hp-(s->hp?s->hp:1);
+        }
         s->foe=s->enemy=s->hp=s->turn=s->ally_hp=s->stock=0;
         s->guard=s->select_ally=s->ally_guard=false;
     } else if (key==PAUSE) s->paused=!s->paused;
@@ -173,5 +200,5 @@ void field_input(const World *w, Field *s, enum Key key) {
         if (key!=ACTION || s->paused) return;
         s->dialogue=false;
     } else if (s->script==NO_SCRIPT) interact(w,s,key);
-    while (s->script!=NO_SCRIPT && !s->paused && !s->enemy && !s->dialogue) execute(w,s);
+    while (s->script!=NO_SCRIPT && !s->paused && !s->service && !s->enemy && !s->dialogue) execute(w,s);
 }

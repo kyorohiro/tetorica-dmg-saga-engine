@@ -17,6 +17,17 @@ export function scene(ctx,s){
     }
   }
   const message=text=>dialogue((x,y,w,h,c)=>rect(x,y+100,w,h,c),text);
+  if(s.service){
+    const inn=s.service===1;
+    if(s.receipt){
+      message(['',inn?'げんきに なった！':'くすりを てにいれた！',
+        'おかねが たりない。',inn?'げんき いっぱい！':'もちきれない。'][s.receipt]);
+    } else {
+      message((inn?'とまる？ ':'くすりを かう？ ')+s.price+'G\n  はい    いいえ');
+      for(let i=-3;i<=3;i++) rect(s.choice?16:64,131+i,4-Math.abs(i),1);
+    }
+    return;
+  }
   rect(0,0,160,144,3);
   if(s.cleared){
     label(52,16,'たびのおわり');

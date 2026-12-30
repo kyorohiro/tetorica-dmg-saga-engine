@@ -41,7 +41,11 @@ test('legacy battle and customized one-move enemy both replay through WASM',asyn
   for(const legacy of [true,false]){
     const w=structuredClone(adventure);
     w.scripts.guard=[['BATTLE'],['END']];
-    if(legacy) delete w.combat;
+    if(legacy){
+      delete w.combat;
+      w.scripts.inn=[['END']];
+      w.scripts.shop=[['END']];
+    }
     else Object.assign(w.combat.enemies[0],{hp:7,moves:[{cue:'くる！',damage:1,counter:false}]});
     const world=parseProject(JSON.stringify(w));
     const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
@@ -93,6 +97,7 @@ test('independent commands, casualties, healing and retry share one stock in JS 
 test('old ally without HP still assists on guard and accepts vertical commands',async()=>{
   const w=structuredClone(adventure);
   delete w.combat.medicine;
+  w.scripts.shop=[['END']];
   delete w.combat.ally.hp;
   w.scripts.guard=[['SET','light'],['BATTLE'],['END']];
   const world=parseProject(JSON.stringify(w));

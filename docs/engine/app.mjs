@@ -54,7 +54,7 @@ async function load(){
 }
 function draw(previous,progress=16){
   drawField(previous,progress);
-  if(s.battle||s.cleared) scene(ctx,s);
+  if(s.service||s.battle||s.cleared) scene(ctx,s);
 }
 function drawField(previous,progress){
   if(!active){
@@ -140,7 +140,7 @@ function render(previous=s){
   const team=party(world,s);
   const c=world.combat;
   $('#party').textContent=c?[
-    'Lv '+team.level,'最大HP '+team.hp,'攻撃 '+team.attack,
+    'Lv '+team.level,c.reward?'HP '+(b?.hp??team.hp-s.wounds)+'/'+team.hp:'最大HP '+team.hp,c.reward?s.gold+' G':'','攻撃 '+team.attack,
     c.weapon&&s.items.includes(c.weapon.item)?'装備 '+world.state.items[c.weapon.item]+'（攻撃 +'+c.weapon.attack+'）':'',
     team.assist?'仲間 '+c.ally.name+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',
     c.medicine?'薬草 ×'+s.medicine+'（HP +'+c.medicine.heal+'）':''
@@ -159,10 +159,25 @@ function render(previous=s){
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
     ctx.canvas.setAttribute('aria-label',status+(alive(b)?' · '+move(b).cue:''));
   }
+  if(s.service){
+    for(const button of document.querySelectorAll('.pad button')){
+      button.disabled=s.paused||!!s.receipt||!['left','right'].includes(button.dataset.key);
+    }
+    control('action').disabled=s.paused;
+    control('action').textContent=s.receipt?'A　次へ':'A　決定';
+    control('step').disabled=true;
+    const inn=s.service===1;
+    const result=['← はい / → いいえ · '+(s.choice?'はい':'いいえ'),inn?'HP 全回復':'薬草 +1',
+      '所持金が足りません',inn?'HP は満タンです':'薬草は持ちきれません'][s.receipt];
+    const status=(s.paused?'Resume で再開 · ':'')+(inn?'宿屋':'薬屋')+' · '+s.price+' G · '+result;
+    $('#speech').textContent=status;
+    ctx.canvas.setAttribute('aria-label',status);
+  }
   const e=s.event;
   $('#next').textContent=(s.paused?'一時停止中　':'')+(e?
     (s.paused?'Step → ': 'A で続行 → ')+e.script+' ['+e.pc+'] '+world.scripts[e.script][e.pc][0]:
     '会話またはマップ移動で開始');
+  if(s.service) $('#next').textContent=s.receipt?'A で続行':'支払いの確認中';
   if(b||s.cleared) $('#next').textContent=(b?'戦闘中':'クリア')+' · VRAM はフィールドの状態';
   $('#events tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
     const tr=document.createElement('tr');

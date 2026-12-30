@@ -16,7 +16,7 @@ export function party(w,s){
 export function battle(w,s,index=0){
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=team.assist?rules(w).ally.hp??0:0;
-  return {index,foe,team,hp:team.hp,enemy:foe.hp,turn:1,guard:false,
+  return {index,foe,team,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
     allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
@@ -55,7 +55,14 @@ export function fight(w,s,key){
   if(b.hp&&b.heal!==false&&(!b.guard||(!hitAlly&&action.counter))) b.enemy-=b.team.attack;
   // Older projects use a passive assist without individual HP.
   if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b.enemy-=b.team.assist;
-  if(b.enemy<=0){delete s.battle;return;}
+  if(b.enemy<=0){
+    if(w.combat?.reward){
+      s.gold=Math.min(9999,s.gold+w.combat.reward);
+      s.wounds=b.team.hp-Math.max(1,b.hp);
+    }
+    delete s.battle;
+    return;
+  }
   if(hitAlly){
     if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-action.damage);
   }else if(!b.guard) b.hp=Math.max(0,b.hp-action.damage);
@@ -68,7 +75,8 @@ export function fight(w,s,key){
 export function combatBytes(w,bits){
   const {hp,attack,ally,weapon,growth,enemies}=rules(w);
   const slot=k=>bits.indexOf(k)+1;
-  const bytes=new Uint8Array(12+8*18);
+  const bytes=new Uint8Array(12+8*18+1);
+  bytes[bytes.length-1]=w.combat?.reward??0;
   bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,slot(weapon?.item),weapon?.attack??0,
     slot(growth?.flag),growth?.hp??0,growth?.attack??0,ally?.hp??0,w.combat?.medicine?.count??0,w.combat?.medicine?.heal??0]);
   enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,(+m.counter)|(m.target==='ally'?2:0)])],12+i*18));

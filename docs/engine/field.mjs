@@ -44,7 +44,7 @@ export function objective(w,s){
 }
 
 export function start(world) {
-  return {...world.start, away:0,phase:0,moved:0,look:[],medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
+  return {...world.start, away:0,phase:0,moved:0,look:[],gold:0,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 
@@ -97,6 +97,11 @@ export function execute(world,s,onBranch) {
       s.lastActor=null; s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
+    case 'INN': case 'SHOP':
+      s.service=op==='INN'?1:2;
+      s.price=a;
+      result=a+' G';
+      break;
     case 'BATTLE': s.battle=battle(world,s,a); result=s.battle.foe.name; break;
     case 'CLEAR': s.cleared=true; next=null; result='クリア'; break;
     case 'END': {
@@ -140,7 +145,25 @@ function interact(world,s,key) {
 export function input(world,s,key) {
   s.moved=0;
   if(s.cleared) return;
-  if(s.battle){
+  if(s.service){
+    if(key==='pause') s.paused=!s.paused;
+    if(s.paused) return;
+    if(!s.receipt&&(key==='left'||key==='right')) s.choice=Number(key==='left');
+    if(key!=='action') return;
+    if(!s.receipt&&s.choice){
+      const inn=s.service===1;
+      if(inn?!s.wounds:s.medicine>=255) s.receipt=3;
+      else if(s.gold<s.price) s.receipt=2;
+      else {
+        s.gold-=s.price;
+        if(inn) s.wounds=0;
+        else s.medicine++;
+        s.receipt=1;
+      }
+      return;
+    }
+    s.service=s.price=s.choice=s.receipt=0;
+  } else if(s.battle){
     if(key==='pause') s.paused=!s.paused;
     else if(!s.paused) fight(world,s,key);
     if(s.battle) return;
@@ -156,5 +179,5 @@ export function input(world,s,key) {
   } else if (!s.event && (key==='action' || Object.hasOwn(directions,key))) {
     interact(world,s,key);
   }
-  while (s.event && !s.battle && !s.dialogue && !s.paused) execute(world,s);
+  while (s.event && !s.service && !s.battle && !s.dialogue && !s.paused) execute(world,s);
 }

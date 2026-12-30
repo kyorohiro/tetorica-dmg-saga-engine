@@ -10,15 +10,32 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false};
 
-async function machine(keys=[]){
-  const {createCpu}=await import(cpu);
+async function machine(keys=[],field=false){
+  let module=cpu;
+  if(field){
+    // One field call also executes the slot previews, checksum, save and menu return.
+    const source=readFileSync(cpu,'utf8');
+    const extended=source.replace('budget=100000;', 'budget=500000;');
+    assert.notEqual(extended,source,'Check the SM83 call budget');
+    module='data:text/javascript;base64,'+Buffer.from(extended).toString('base64');
+  }
+  const {createCpu}=await import(module);
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536), writes=[];
   let enabled=false;
   const resetBoundary=new Error('startup cleared C100–CDFF');
+  const visits=[];
   const call=createCpu(a=>{
-    if([0x5e35,0x5e43,0x10,0x18,0x5f0e,8,0x6726].includes(a)) return 0xc9; // display only
+    if(field){
+      if(a>=0xe000 && a<0xfe00) a-=0x2000;
+      if([0x10,0x18,0xa4,0x1ad,0x1f23].includes(a)) return 0xc9;
+      if(a>=0x4000 && a<0x8000){
+        if(ram[0x2100]!==1) return rom[(ram[0x2100]-1)*0x4000+a];
+        if([0x5e77,0x5eb1,0x5f2b,0x6726].includes(a)) return 0xc9;
+        if([0x5471,0x6686,0x67b6].includes(a)) visits.push(a);
+      }
+    }else if([0x5e35,0x5e43,0x10,0x18,0x5f0e,8,0x6726].includes(a)) return 0xc9; // display only
     if(a===0x1a7) return 0x3e;
     if(a===0x1a8){assert.ok(keys.length);return keys.shift();}
     if(a===0x1a9) return 0xc9;
@@ -28,8 +45,9 @@ async function machine(keys=[]){
     return ram[a];
   },(a,v)=>{
     if(a===0){enabled=v===10;return;}
-    assert.ok(a>=0xa000);
-    if(a<0xc000) assert.ok(enabled);
+    if(field && a>=0xe000 && a<0xfe00) a-=0x2000;
+    assert.ok(a>=0xa000 || (field && (a>=0x9800 || a===0x2100)));
+    if(a>=0xa000 && a<0xc000) assert.ok(enabled);
     if(a===0xc354) writes.push(v);
     ram[a]=v;
   },0xfffe,0,0);
@@ -38,11 +56,11 @@ async function machine(keys=[]){
     const state={...initial,registers:initial.registers.slice()};
     state.registers[7]=a;
     call.restore(state);
-    writes.length=0;
+    writes.length=visits.length=0;
     call(pc);
     assert.ok(!enabled);
   }
-  return {ram,rom,run,writes,resetBoundary};
+  return {ram,rom,run,writes,resetBoundary,visits};
 }
 
 test('Local SM83: travel lock persists through actual save, reset and load of each slot',local,async()=>{
@@ -131,4 +149,53 @@ test('Local SM83: adjacent cursor slots and their bulk clear stop before the tra
   }
   assert.deepEqual([...slots].sort(),[5,6,7,8]);
   assert.equal(ram[0xc354],255);
+});
+
+test('Local SM83: Start permits saving while locked and both cancel paths preserve the lock',local,async()=>{
+  const keys=[];
+  const {ram,run,writes,visits}=await machine(keys,true);
+  const down=0x80, accept=1, cancel=2;
+  for(const lock of [0,255]) for(const progress of [0x39,0x3a]){
+    for(const map of [[0x4c,0x63],[0x33,0x62]]) for(const slot of [0,1,2]) for(const action of ['save','cancel-slot','cancel-confirm']){
+      ram.fill(0);
+      ram[0xff88]=ram[0x2100]=1;
+      // All previews temporarily load the opposite lock value.
+      ram[0xc354]=255-lock;
+      for(let i=0;i<3;i++) run(0x67b6,i);
+      const before=ram.slice(0xa000,0xa480);
+      ram[0xc354]=lock;
+      ram[0xc2fc]=progress;
+      ram[0xc2a0]=0xe4;
+      ram.set(map,0xc2a5);
+      ram.set(map,0xc44b);
+      ram.set([0xcb,0,0xc9],0xc0e9);
+      ram.set([0x3e,0,0xc3],0xc0e4);
+      ram[0xff89]=8; // Start
+      keys.push(...Array(5).fill(down),accept,...Array(slot).fill(down));
+      if(action==='save') keys.push(accept,accept);
+      if(action==='cancel-slot') keys.push(cancel);
+      if(action==='cancel-confirm') keys.push(accept,cancel,cancel);
+      keys.push(cancel);
+      run(0x3039);
+      assert.equal(keys.length,0);
+      const expectedVisits=[0x5471,0x6686];
+      const expectedWrites=[...Array(4+slot).fill(255-lock),lock];
+      if(action==='save') expectedVisits.push(0x67b6);
+      if(action==='cancel-confirm'){
+        expectedVisits.push(0x6686);
+        expectedWrites.push(...Array(4).fill(255-lock),lock);
+      }
+      assert.deepEqual(visits,expectedVisits);
+      assert.deepEqual(writes,expectedWrites);
+      assert.equal(ram[0xc354],lock);
+      for(let i=0;i<3;i++){
+        const offset=i*0x180, saved=0xa000+offset;
+        if(i===slot && action==='save'){
+          assert.equal(ram[saved+0x154],lock);
+          assert.equal(ram[saved+0xfc],progress);
+          assert.deepEqual([...ram.slice(saved+0xa5,saved+0xa7)],map);
+        }else assert.deepEqual(ram.slice(saved,saved+0x180),before.slice(offset,offset+0x180));
+      }
+    }
+  }
 });

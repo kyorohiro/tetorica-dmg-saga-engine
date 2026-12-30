@@ -1,3 +1,4 @@
+import {to5131} from './route_prior26.mjs';
 import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -129,8 +130,9 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
   const initial=call.save();
   for(const [recruit,state05,start] of [
     [false,1,'direct'],[true,0,'direct'],[true,1,'direct'],
-    [true,1,'approach'],[true,1,'gate']
+    [true,1,'town'],[true,1,'approach'],[true,1,'gate']
   ]){
+    const fromTown=start==='town';
     const from26=start!=='direct';
     ram.fill(0);
     ram[0xff44]=0x90;
@@ -149,11 +151,25 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     if(from26){
       const before=counts.slice();
       for(const id of [4,7,10])before[id]--;
-      ram.set(inventory(before),0xc2d9);
-      ram[0xc2f8]=0x10;
       ram.set([0xfe,0x61],0xc2a5);
-      ram.set([0x9e,5],0xc442);
-      call(0x391d);
+      if(fromTown){
+        const prior=before.slice();
+        prior[3]--;
+        ram.set(inventory(prior),0xc2d9);
+        ram.set([0x7c,5],0xc442);
+        call(0x391d);
+        walk(to5131.join(''));
+        assert.deepEqual(events,[0x27,0x52]);
+        assert.deepEqual(transfers,[0x57c,0x585,0x6ff,0x596,0x598,0x59a,0x59c,0x59e]);
+        assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(before));
+        events.length=0;
+        transfers.splice(0,7);
+      }else{
+        ram.set(inventory(before),0xc2d9);
+        ram[0xc2f8]=0x10;
+        ram.set([0x9e,5],0xc442);
+        call(0x391d);
+      }
       at(0x5131,32,42);
       for(const [id,path] of [[4,'LLUUUUUURRUUUUUURUUULLUA'],[7,'RRUA'],[10,'LUUA']]){
         if(id===10)assert.equal(ram[0xc2f8],0x10);
@@ -164,9 +180,10 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       assert.equal(ram[0xc2f8],0x11);
       walk('UUUUU');
       at(0x4fdf,24,48);
-      walk('UUUUUUUUURRRRRRRRRRRRRU');
+      walk('UUUUUUUUURRRRRRRRRRRRR');
+      if(!fromTown)walk('U');
       at(0x4fdf,37,39);
-      assert.deepEqual(events,[0x56,0x52]);
+      assert.deepEqual(events,fromTown?[0x56]:[0x56,0x52]);
       assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],[2,0x20,13]);
       if(start==='gate'){
         compareGate('U');
@@ -194,7 +211,7 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       walk('DRRRUUUUUUURUUUUUURRRRRRRUUUURRDDRRRDDDRRDD');
       at(0x523f,14,8);
       walk('DDDDDDRRDDDDDDDRRRRRRRRRRRRRRRDDDDDDDDDDDRRRRDDRRRRRRRRDDRDD');
-      assert.deepEqual(events,[0x56,0x52,0x52]);
+      assert.deepEqual(events,fromTown?[0x56,0x52]:[0x56,0x52,0x52]);
       assert.deepEqual(transfers,[0x59e,0x5a0,0x5aa,0x5ac,0x6cc,0x6d8,0x6da]);
       assert.equal(ram[0xc2f8],0x11);
       // Only reset observations for comparison with direct entry.

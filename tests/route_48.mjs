@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 初期状態08=0、秘宝42個。06:19 から 05:F3 までを接続する。
-export function route48({ram,call,checkLocks=false}){
+export function route48({ram,call,checkLocks=false,after42=false}){
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
   function step(key){
@@ -31,8 +31,10 @@ export function route48({ram,call,checkLocks=false}){
     assert.equal(ram[0xc2d9],before+1);
     assert.equal(ram[slot],amount+1);
   }
-  ram.set([0x19,6],0xc442);
-  call(0x391d);
+  if(!after42){
+    ram.set([0x19,6],0xc442);
+    call(0x391d);
+  }
   at(0x64fb,58,30);
   if(checkLocks){
     // 状態08=0で南下を試し、同じ初期状態から本経路を続ける。

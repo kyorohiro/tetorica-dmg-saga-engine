@@ -1,3 +1,4 @@
+import {route42} from './route_42.mjs';
 import {route48} from './route_48.mjs';
 import {bootSP} from './sm83_stack.mjs';
 import {route08} from './route_08.mjs';
@@ -14,7 +15,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続移動を確認',local,async()=>{
+test('SM83 で秘宝40個からレース4枠を経て67個の門までの連続移動を確認',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -31,7 +32,7 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   const battles=[];
   let entering,terrain,fieldKeys;
-  const calls=[],starts=[];
+  const calls=[],starts=[],partyChanges=[];
   const call=createCpu(a=>{
     // 受付の二択で「はい」。出走時の自動移動は実行する。
     if(entering && a===0x391d && map()===0x5a5e && ram[0xc443]===0xf0 && ram[0xc442]===3)
@@ -75,6 +76,7 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
     return ram[a];
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
+    if((a===0xc284 || a===0xc2f6) && v!==ram[a]) partyChanges.push([calls.at(-1),a,v]);
     ram[a]=v;
   },bootSP,0,0);
   // 00:0201 sets SP. Starting at FFFE lets nested calls overwrite scroll state FFC2.
@@ -107,17 +109,22 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
     ram.set([0xcb,0,0xc9],0xc0e9);
     ram.set([0,0xc8],0xc779);
     ram[0xc2a0]=0xe4;
-    ram[0xc2fd]=0x93;
+    ram[0xc2fd]=0xff;
     const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
     ram.fill(255,0xc2b9,0xc2d9);
-    ram.set(inventory([5,5,5,5,5,5,5,5,0,0,1,0,0,1]),0xc2d9);
+    ram.set(inventory([5,5,5,5,5,4,5,4,0,0,1,0,0,1]),0xc2d9);
     ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
     skipDialogue=true;
-    route48({ram,call});
+    calls.length=partyChanges.length=0;
+    dialogue.add(0x2d00);
+    route42({ram,call,events,battles,transfers,inventory});
+    assert.deepEqual(partyChanges,[[9,0xc2f6,0x70],[9,0xc284,0xe7],[9,0xc2f6,0]]);
+    dialogue.delete(0x2d00);
+    route48({ram,call,after42:true});
     assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([6,6,6,6,5,6,6,5,0,0,1,0,0,1]));
     route08({ram,call,talks,after48:true,chests});
-    assert.deepEqual(battles,[8,3]);
+    assert.deepEqual(battles,[0x88,8,3]);
     const zero=total-49-chests.length;
     const checkInventory=(race,n)=>assert.deepEqual(ram.slice(0xc2d9,0xc2f6),
       inventory([zero,...race,n-Number(!chests.includes(4)),n,n,n-Number(!chests.includes(7)),0,1,1,0,0,1]));
@@ -209,7 +216,12 @@ test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続�
 
     const resetTrace=()=>{calls.length=battles.length=0;};
     resetTrace();
-    reach67({ram,call,walk,pos:()=>[map(),...position()],calls,battles,resetTrace});
+    reach67({ram,call,walk,pos:()=>[map(),...position()],calls,battles,resetTrace,previousMember:0xe7});
+    assert.deepEqual(partyChanges.slice(3),[
+      [0x1d8,0xc2f6,0x80],[0x1d8,0xc284,0xe8],[0x1d5,0xc2f6,0],
+      [0x77,0xc2f6,0x80],[0x41,0xc2f6,0],[0x78,0xc2f6,0x90],
+      [0x78,0xc284,0xe9],[0x1d4,0xc2f6,0],
+    ]);
     checkInventory(race,8);
   }
 });

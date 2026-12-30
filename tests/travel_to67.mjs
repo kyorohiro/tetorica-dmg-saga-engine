@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // Start just beyond the 63 gate, optionally replay without the recruit as a control.
-export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=false}){
+export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=false,previousMember=0}){
   const counts=()=>[4,5,6,7].map(id=>ram[0xc2da+2*id]);
   const before=counts();
   function cross(){
@@ -33,13 +33,13 @@ export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=
   const passes=compareSkip?4:2;
   cross();
   const party=()=>[ram[0xc2fa],ram[0xc2f6],ram[0xc284]];
-  assert.deepEqual(party(),[0xb0,0,0]);
+  assert.deepEqual(party(),[0xb0,0,previousMember]);
   walk('DDRRRRRRRRRDDDDDRRRRRRRDDDDRDDDDDDLLLLLLUU');
   walk('U'.repeat(15)+'A');
   assert.deepEqual(battles,[0x85]);
-  assert.deepEqual(party(),[0xb1,0,0]);
+  assert.deepEqual(party(),[0xb1,0,previousMember]);
   for(const path of ['DDDDDDDDDDDDDDDD','DRRRRRUURRRRDRRRRRR','DRRDDRRRRURRRU','UUA']) walk(path);
-  assert.deepEqual(party(),[0xb2,0,0]);
+  assert.deepEqual(party(),[0xb2,0,previousMember]);
   for(const path of [
     'DDDDD',
     'DLLLLLUULLLLL',
@@ -48,7 +48,7 @@ export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=
     'UURRRRRRRUULA',
   ]) walk(path);
   assert.deepEqual(pos(),[0x5dbb,35,33]);
-  assert.deepEqual(party(),[0xb3,0,0]);
+  assert.deepEqual(party(),[0xb3,0,previousMember]);
   for(const path of [
     'RDDDDLLLLLLLDD',
     'DLLLLLDDDDDDDD',

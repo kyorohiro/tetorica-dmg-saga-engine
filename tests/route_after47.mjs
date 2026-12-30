@@ -24,7 +24,7 @@ export function songMenu(ram){
   };
 }
 
-export function after47({ram,call,events,battles,transfers,arrivals,at,walk,inventory,initialCounts,bag,prior,menu}){
+export function after47({ram,call,events,battles,transfers,arrivals,at,walk,inventory,initialCounts,bag,prior,menu,onPass}){
   const n=initialCounts.reduce((a,b)=>a+b);
   events.length=battles.length=transfers.length=0;
   walk('LUUUUUULUULLLLLLLLLLDLLLLL');
@@ -75,5 +75,6 @@ export function after47({ram,call,events,battles,transfers,arrivals,at,walk,inve
     events.length=battles.length=transfers.length=0;
     route42({ram,call,events,inventory,initialCounts:counts,bag,battles,transfers,after40:true,collect});
     assert.equal(ram[0xc2d9],n+6+Number(collect));
+    if(collect)onPass?.();
   }
 }

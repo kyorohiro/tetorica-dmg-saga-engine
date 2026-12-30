@@ -1,3 +1,4 @@
+import {route48} from './route_48.mjs';
 import {after47,songMenu} from './route_after47.mjs';
 import {collect25,to501B} from './route_prior25.mjs';
 import {to5131} from './route_prior26.mjs';
@@ -16,7 +17,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門49まで歩く',local,async()=>{
+test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て48個まで歩く',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -340,7 +341,15 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門49まで
       assert.deepEqual(transfers.slice(t),[0x5b6,0x5c1,0x5c5]);
       check(0,0xe5);
       after47({ram,call,events,battles,transfers:moves,arrivals:transfers,at,walk,inventory,
-        initialCounts:counts,bag,prior:ram[0xc2f8]>>4,menu});
+        initialCounts:counts,bag,prior:ram[0xc2f8]>>4,menu,onPass(){
+          dialogue.delete(0x2d00);
+          route48({ram,call,after42:true,itemSlot:1,checkLocks:true});
+          const finalBag=bag.slice();
+          finalBag.set([0x79,0xfe],2);
+          assert.deepEqual(ram.slice(0xc2b9,0xc2d9),finalBag);
+          assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([6,6,6,6,5,6,6,5,0,0,1,0,0,1]));
+          dialogue.add(0x2d00);
+        }});
     }
   }
 });

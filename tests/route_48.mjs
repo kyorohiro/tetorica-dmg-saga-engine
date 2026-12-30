@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 初期状態08=0、秘宝42個。06:19 から 05:F3 までを接続する。
-export function route48({ram,call,checkLocks=false,after42=false}){
+export function route48({ram,call,checkLocks=false,after42=false,itemSlot=0}){
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
   function step(key){
@@ -83,14 +83,14 @@ export function route48({ram,call,checkLocks=false,after42=false}){
   run('U6');
   at(0x5822,26,4);
   step(1);
-  assert.equal(ram[0xc2b9],0x79);
+  assert.equal(ram[0xc2b9+2*itemSlot],0x79);
   run('D8');
   at(0x57c4,11,9);
   run('L5D3R7D3');
   at(0x57db,2,2);
   if(checkLocks){
     const memory=ram.slice(),cpu=call.save();
-    ram[0xc2b9]=0xff;
+    ram[0xc2b9+2*itemSlot]=0xff;
     run('D1R8D2R13U2R1U1');
     at(0x57db,24,3);
     ram.set(memory);
@@ -130,5 +130,5 @@ export function route48({ram,call,checkLocks=false,after42=false}){
   walk('LU');
   at(0x55ba,32,54);
   assert.deepEqual(status(),[2,48]);
-  assert.equal(ram[0xc2b9],0x79);
+  assert.equal(ram[0xc2b9+2*itemSlot],0x79);
 }

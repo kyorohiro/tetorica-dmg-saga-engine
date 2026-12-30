@@ -3,7 +3,7 @@
 #include <stdbool.h>
 
 enum Opcode { HAS, IF_FLAG, SAY, GIVE, SET, WARP, END, BATTLE, CLEAR, INN, SHOP };
-enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP };
+enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP, HERB };
 enum { NO_SCRIPT = -1, TRACE_SIZE = 10, MAX_MAPS = 16, MAX_ACTORS = 6 };
 
 typedef struct { enum Opcode op; int a,b,c; } Instruction;

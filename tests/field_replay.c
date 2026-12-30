@@ -8,7 +8,7 @@ int main(void) {
     int key;
     while (scanf("%d",&key)==1) {
         if (key==-1) field_start(&world,&s);
-        else if (key>=UP && key<=STEP) field_input(&world,&s,(enum Key)key);
+        else if (key>=UP && key<=HERB) field_input(&world,&s,(enum Key)key);
         else return 1;
         printf("[%d,%d,%d,%d,%u,%u,%u,%u,%d,%d,%d,%d,[",
                s.map,s.x,s.y,s.facing,s.items,s.flags,s.visits[0],s.visits[1],

@@ -145,6 +145,13 @@ function interact(world,s,key) {
 export function input(world,s,key) {
   s.moved=0;
   if(s.cleared) return;
+  if(key==='herb'){
+    if(!s.paused&&!s.event&&s.medicine&&s.wounds&&world.combat?.medicine){
+      s.wounds=Math.max(0,s.wounds-world.combat.medicine.heal);
+      s.medicine--;
+    }
+    return;
+  }
   if(s.service){
     if(key==='pause') s.paused=!s.paused;
     if(s.paused) return;

@@ -6,7 +6,7 @@ import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
 import {terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
 
-export const keys=['up','down','left','right','action','pause','step'];
+export const keys=['up','down','left','right','action','pause','step','herb'];
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
 export const bits=stateIds(ferry);
 export function id(list,name){

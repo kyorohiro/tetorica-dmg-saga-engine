@@ -184,12 +184,15 @@ function render(previous=s){
   if(s.service) $('#next').textContent=s.receipt?'A で続行':'支払いの確認中';
   if(b||s.cleared) $('#next').textContent=(b?'戦闘中':'クリア')+' · VRAM はフィールドの状態';
   if(menu){
-    control('action').textContent='A　閉じる';
+    control('action').textContent=menu.confirm?'A　決定':menu.heal?'A　薬草を使う':'A　閉じる';
     control('pause').disabled=true;
     for(const button of document.querySelectorAll('.pad button')) button.disabled=menu.total===1;
-    $('#speech').textContent=menu.description;
-    $('#next').textContent='メニュー · '+(menu.total>1?'矢印で切り替え · ':'')+'A で戻る';
-    ctx.canvas.setAttribute('aria-label',menu.name+' '+(menu.page+1)+'/'+menu.total+' '+menu.description);
+    const description=menu.confirm?
+      '薬草を1個使って HP を '+menu.heal+' 回復しますか？　← はい / → いいえ · '+(menu.yes?'はい':'いいえ'):
+      menu.description;
+    $('#speech').textContent=description;
+    $('#next').textContent='メニュー · '+(!menu.confirm&&menu.total>1?'矢印で切り替え · ':'')+'M で戻る';
+    ctx.canvas.setAttribute('aria-label',menu.name+' '+(menu.page+1)+'/'+menu.total+' '+description);
   }
   $('#events tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
     const tr=document.createElement('tr');
@@ -203,10 +206,14 @@ function render(previous=s){
 }
 const limit=8192;
 let historyKeys=[];
-function openPage(index){
+function openPage(index,recovered=0){
   const pages=menuPages(world,s);
   const page=(index+pages.length)%pages.length;
   menu={...pages[page],page,total:pages.length,gold:world.combat?.reward?s.gold:undefined};
+  if(recovered){
+    menu.recovered=recovered;
+    menu.description='HP が '+recovered+' 回復しました · '+menu.description;
+  }
   render();
 }
 $('#menu').onclick=()=>send('menu');
@@ -214,10 +221,26 @@ function send(key){
   // Inspecting the party never enters the input log or advances the town.
   if(key==='reset') menu=null;
   if(menu){
-    if(key==='menu'||key==='action'){menu=null;render();}
-    else if(key==='left'||key==='up') openPage(menu.page-1);
-    else if(key==='right'||key==='down') openPage(menu.page+1);
-    return;
+    if(key==='menu'||(key==='action'&&!menu.heal)){
+      menu=null;
+      return render();
+    }
+    if(key==='action'){
+      if(!menu.confirm){
+        menu.confirm=true;
+        menu.yes=false;
+        return render();
+      }
+      if(!menu.yes) return openPage(menu.page);
+      // Only the confirmed transaction is a replayable field input.
+      key='herb';
+    } else {
+      const prev=key==='left'||key==='up';
+      if(!prev&&key!=='right'&&key!=='down') return;
+      if(!menu.confirm) return openPage(menu.page+(prev?-1:1));
+      menu.yes=prev;
+      return render();
+    }
   }
   if(key==='menu'){
     if(!$('#menu').disabled) openPage(0);
@@ -239,6 +262,7 @@ function send(key){
     wasm.send(key);
     if(!wasm.check(s)) unavailable(Error('C と JS の内部状態が一致しません。'));
   }
+  if(key==='herb') return openPage(menu.page,menu.heal);
   render(key==='reset'?s:previous);
 }
 for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
@@ -424,7 +448,7 @@ $('#checkpoint').onclick=()=>{
 $('#resume').onclick=()=>{
   try{
     const data=JSON.parse(readLocal(slot));
-    const allowed=['up','down','left','right','action','pause','step'];
+    const allowed=['up','down','left','right','action','pause','step','herb'];
     if(data?.version!==1||typeof data.fileName!=='string'||!Array.isArray(data.keys)||
       data.keys.length>limit||data.keys.some(k=>!allowed.includes(k))) throw Error('保存形式を確認してください。');
     const next=parseProject(JSON.stringify(data.world));

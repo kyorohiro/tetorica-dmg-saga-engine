@@ -233,7 +233,7 @@ API void ferry_reset(void) {
 }
 
 API void ferry_input(int key) {
-    if(key<UP || key>STEP) return;
+    if(key<UP || key>HERB) return;
     Field before=game;
     field_input(&world,&game,(enum Key)key);
     if(before.map!=game.map || before.items!=game.items || before.flags!=game.flags ||
@@ -295,8 +295,8 @@ int main(int argc,char **argv) {
     if(raw) output(16);
     while((key=getchar())!=EOF){
         if(strchr(" \r\n\t",key)) continue;
-        const char *keys="udlraps", *k=strchr(keys,key);
-        if(!k || !key){ fputs("Expected u d l r a p s\n",stderr); return 2; }
+        const char *keys="udlrapsh", *k=strchr(keys,key);
+        if(!k || !key){ fputs("Expected u d l r a p s h\n",stderr); return 2; }
         ferry_input((int)(k-keys));
         if(raw){
             if(dx||dy) for(int i=1;i<16;i++) output(i);

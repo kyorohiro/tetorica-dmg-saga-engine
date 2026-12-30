@@ -2,7 +2,7 @@ import {encodeProject,maxMaps} from './project.mjs';
 import {stateIds} from './field.mjs';
 import {ferry} from './ferry.mjs';
 
-const keys=['up','down','left','right','action','pause','step'];
+const keys=['up','down','left','right','action','pause','step','herb'];
 
 // Mirror the C snapshot, including the current PC and the ten most recent instructions.
 export async function createFerry(bytes,world=ferry){

@@ -37,7 +37,10 @@ export function menuPages(w,s){
   if(!entries.length) entries.push(['なし','','なし']);
   for(let i=0;i<entries.length;i+=6){
     const rows=entries.slice(i,i+6);
-    pages.push({name:'もちもの',rows,description:'持ち物　'+rows.map(r=>r[2]).join(' · ')});
+    const herbs=i===0&&c?.medicine;
+    const heal=herbs&&s.medicine?Math.min(s.wounds,herbs.heal):0;
+    const reason=!herbs?'':!s.medicine?' · 薬草なし':!heal?' · HP 満タン':'';
+    pages.push({name:'もちもの',rows,heal,description:'持ち物　'+rows.map(r=>r[2]).join(' · ')+reason});
   }
   return pages;
 }

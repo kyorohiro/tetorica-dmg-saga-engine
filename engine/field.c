@@ -108,6 +108,14 @@ static void interact(const World *w, Field *s, enum Key key) {
 void field_input(const World *w, Field *s, enum Key key) {
     s->moved=0;
     if(s->cleared) return;
+    if(key==HERB){
+        if(!s->paused && s->script==NO_SCRIPT && s->medicine && s->wounds && w->combat && w->combat[11]){
+            s->wounds-=w->combat[11];
+            if(s->wounds<0) s->wounds=0;
+            s->medicine--;
+        }
+        return;
+    }
     if(s->service){
         if(key==PAUSE) s->paused=!s->paused;
         if(s->paused) return;

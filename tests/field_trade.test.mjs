@@ -11,7 +11,7 @@ async function run(w=adventure){
   const s=start(w);
   return keys=>{
     for(const ch of keys){
-      const key=({a:'action',r:'right',l:'left',d:'down',u:'up',p:'pause',s:'step'})[ch];
+      const key=({a:'action',r:'right',l:'left',d:'down',u:'up',p:'pause',s:'step',h:'herb'})[ch];
       input(w,s,key);
       c.send(key);
       assert.ok(c.check(s),key);
@@ -57,4 +57,30 @@ test('full inventory does not charge and invalid prices are rejected',async()=>{
     w.scripts.shop[0][1]=price;
     assert.throws(()=>parseProject(JSON.stringify(w)),/料金/);
   }
+});
+
+test('only field use spends a herb, caps HP and carries stock through defeat and retry',async()=>{
+  const play=await run();
+  const s=play(win.slice(0,-2));
+  play('h');
+  assert.deepEqual([s.wounds,s.medicine],[4,2]);
+  play('aaphp');
+  assert.deepEqual([s.wounds,s.medicine],[4,2]);
+  play('hh');
+  assert.deepEqual([s.wounds,s.medicine,s.gold],[0,1,12]);
+  play('l'.repeat(19)+'uah');
+  assert.deepEqual([s.battle.hp,s.battle.stock,s.medicine],[12,1,1]);
+  for(let i=0;i<20&&(s.battle.hp||s.battle.allyHp);i++) play('a');
+  play('a');
+  assert.deepEqual([s.battle.hp,s.battle.stock,s.medicine],[12,1,1]);
+});
+
+test('field herbs use the configured strength and cannot be spent twice at zero stock',async()=>{
+  const w=structuredClone(adventure);
+  w.combat.medicine={count:1,heal:2};
+  const play=await run(w);
+  const s=play(win+'hh');
+  assert.deepEqual([s.wounds,s.medicine],[2,0]);
+  play('l'.repeat(19)+'ua');
+  assert.deepEqual([s.battle.hp,s.battle.stock],[10,0]);
 });

@@ -16,6 +16,10 @@ export function scene(ctx,s,menu){
       }
     }
   }
+  function confirmUse(prompt,yes){
+    message(prompt+'\n  はい    いいえ');
+    for(let i=-3;i<=3;i++) rect(yes?16:64,131+i,4-Math.abs(i),1);
+  }
   if(menu){
     const {name,rows,page,total,gold}=menu;
     rect(0,0,160,144);
@@ -29,23 +33,27 @@ export function scene(ctx,s,menu){
       label(12,y,key);
       label(148-value.length*8,y,value);
     });
+    if(menu.confirm){
+      confirmUse('やくそうを つかう？',menu.yes);
+      return;
+    }
     rect(6,125,148,1,1);
-    label(60,131,(page+1)+' / '+total);
+    const footer=menu.recovered?'たいりょく '+menu.recovered+' かいふく':(page+1)+' / '+total;
+    label(80-4*footer.length,131,footer);
     if(total>1) for(let i=-3;i<=3;i++){
       rect(13+Math.abs(i),134+i,4-Math.abs(i),1);
       rect(143,134+i,4-Math.abs(i),1);
     }
     return;
   }
-  const message=text=>dialogue((x,y,w,h,c)=>rect(x,y+100,w,h,c),text);
+  function message(text){dialogue((x,y,w,h,c)=>rect(x,y+100,w,h,c),text);}
   if(s.service){
     const inn=s.service===1;
     if(s.receipt){
       message(['',inn?'げんきに なった！':'くすりを てにいれた！',
         'おかねが たりない。',inn?'げんき いっぱい！':'もちきれない。'][s.receipt]);
     } else {
-      message((inn?'とまる？ ':'くすりを かう？ ')+s.price+'G\n  はい    いいえ');
-      for(let i=-3;i<=3;i++) rect(s.choice?16:64,131+i,4-Math.abs(i),1);
+      confirmUse((inn?'とまる？ ':'くすりを かう？ ')+s.price+'G',s.choice);
     }
     return;
   }

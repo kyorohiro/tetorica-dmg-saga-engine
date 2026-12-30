@@ -144,6 +144,18 @@ test('00:27から05:9Eまで歩き、00:52の往復と50FEの通行条件を比�
           at(0x50fe,12+(mask===1?dx:0),12+(mask===2?dy:0));
           assert.equal(ram[0xc434],mask);
         }
+        // 到着状態のまま仮の相手を置く。会話要求を読むだけでイベントは起動しない。
+        for(const [face,d] of [...'DULR'].entries())for(let npc=0;npc<4;npc++){
+          ram.set(center);call.restore(cpuCenter);
+          const [dx,dy]=exits[d],x=12+dx,y=12+dy;
+          ram[0xc436]=face;ram[0xff89]=1;
+          ram[0xd000+y*64+x]|=128;
+          ram.set([x,0,y,0,0,0,0,0,0,0x27,0,npc],0xc600);
+          ram[0xc442]=ram[0xc443]=255;
+          call(0x3039);
+          const match=npc===0 || (npc&mask)!==0;
+          assert.deepEqual([ram[0xc442],ram[0xc443]],match?[0x27,0]:[255,255]);
+        }
         if(path!=='LLL')continue;
         // 北隣の地形属性と現在マスクだけを変え、通行と到着後の更新を分離。
         const passed=[0,0];

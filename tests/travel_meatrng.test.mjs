@@ -36,13 +36,18 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   const nextTurns=[],orders=[],firstSkips=[],secondSkips=[[],[],[]];
   const skipHistory=[], zeroAt=[];
   const allyHP=()=>Array.from({length:5},(_,slot)=>word(0xd041+256*slot));
-  let hp;
+  let hp,trace;
   let nextMenu,reference;
   let control,expected;
   let seed,consumed,before,menu,accept,party,afterGrowth,meat,input,reward;
   const call=createCpu(pc=>{
     if(skip.has(pc)||pc===0x2cbe||pc===0x28fd||pc===0x18) return 0xc9;
     const bank=r[0x2100];
+    if(bank===12 && trace && (pc===0x694e || pc===0x5744 || pc===0x6969 || pc===0x6995) && trace.at(-1)?.pc!==pc){
+      const slot=r[0xcf15], base=0xd000+256*slot;
+      trace.push({pc,id:r[0xcf13],slot,index:r[0xcf16],damage:word(0xcf74),
+        hp:word(base+0x41),dead:r[base+0x40]&128,count:r[base+1],flag:r[0xcf76]});
+    }
     if(pc===0x289f){
       const regs=call.save().registers;
       checks.push([...position(),r[0xc0a9],regs[7],regs[1]]);
@@ -70,6 +75,7 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
           eligible:[],actions:[],skipped:[]});
       }
       if(pc===0x419c){
+        trace=[];
         assert.deepEqual(allyHP(),hp);
         const order=orders.at(-1), i=r[0xd802], slot=order.slots[i];
         const offset=order.offsets[i], base=0xd000+256*slot;
@@ -78,7 +84,15 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
           assert.deepEqual([r[base+1],r[base+offset]&0x80,word(base+offset+1)],[0,128,0]);
           assert.equal(offset,64);
           assert.ok(zeroAt[slot]);
-          skipHistory.push([seed,...zeroAt[slot],orders.length,i+1,slot]);
+          const {action,id,path}=zeroAt[slot];
+          const direct=id===0x4a;
+          assert.deepEqual(path.map(t=>t.pc),[direct?0x5744:0x694e,0x6969,0x6995]);
+          for(const t of path) assert.deepEqual([t.id,t.slot,t.index],[id,slot,0]);
+          const [start,,finish]=path;
+          assert.deepEqual([start.hp,start.dead,start.count],[action.at(-1),0,1]);
+          assert.deepEqual([finish.hp,finish.dead,finish.count,finish.flag],[0,128,0,1]);
+          if(!direct) assert.ok(start.damage>=start.hp);
+          skipHistory.push([seed,...action,orders.length,i+1,slot,id,direct?null:start.damage]);
           order.skipped.push(slot);
         }
       }
@@ -89,8 +103,11 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
         orders.at(-1).actions.push([i,d-0xd0,e]);
         for(let slot=0;slot<after.length;slot++){
           if(after[slot]) zeroAt[slot]=null;
-          else if(hp[slot]) zeroAt[slot]=[orders.length,i+1,d-0xd0,e,hp[slot]];
+          else if(hp[slot]) zeroAt[slot]={
+            action:[orders.length,i+1,d-0xd0,e,hp[slot]],id:r[256*d+e+3],path:trace
+          };
         }
+        trace=null;
         hp=after;
       }
       if(pc===0x4217){
@@ -256,23 +273,23 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
       [0xc0a9,196],[0xc0a9,197],[0xc0aa,4],[0xc0ab,4],[0xc0ab,5],[0xc0ab,6]
     ]);
   }
-  // Seed, turn/position/slot/offset at HP loss, prior HP, skipped turn/position/slot.
+  // Seed, turn/position/slot/offset at HP loss, prior HP, skipped turn/position/slot, ID, damage (null for direct KO).
   assert.deepEqual(skipHistory,[
-    [13,1,5,6,0x50,324,1,7,0],
-    [40,1,5,6,0x50,324,1,7,0],
-    [57,1,6,5,0x40,100,2,1,2],
-    [57,1,9,6,0x40,73,2,7,0],
-    [58,1,7,5,0x40,100,2,1,2],
-    [60,1,5,6,0x50,324,1,7,0],
-    [102,1,6,5,0x40,51,1,7,0],
-    [109,1,6,5,0x40,51,1,7,0],
-    ...[110,111,112].map(n=>[n,2,5,6,0x50,94,2,8,0]),
-    [134,1,5,6,0x50,324,1,7,0],
-    [152,2,5,5,0x40,51,2,9,0],
-    [157,1,6,5,0x40,324,1,7,0],
-    [159,1,7,5,0x40,100,2,5,1],
-    [212,1,8,6,0x48,324,2,9,0],
-    [251,2,6,6,0x50,51,2,9,0]
+    [13,1,5,6,0x50,324,1,7,0,0x4a,null],
+    [40,1,5,6,0x50,324,1,7,0,0x4a,null],
+    [57,1,6,5,0x40,100,2,1,2,0xb6,238],
+    [57,1,9,6,0x40,73,2,7,0,0x02,229],
+    [58,1,7,5,0x40,100,2,1,2,0xb6,238],
+    [60,1,5,6,0x50,324,1,7,0,0x49,375],
+    [102,1,6,5,0x40,51,1,7,0,0x8d,251],
+    [109,1,6,5,0x40,51,1,7,0,0x8d,251],
+    ...[110,111,112].map(n=>[n,2,5,6,0x50,94,2,8,0,0x02,109]),
+    [134,1,5,6,0x50,324,1,7,0,0x4a,null],
+    [152,2,5,5,0x40,51,2,9,0,0x8d,250],
+    [157,1,6,5,0x40,324,1,7,0,0xb6,457],
+    [159,1,7,5,0x40,100,2,5,1,0xb6,238],
+    [212,1,8,6,0x48,324,2,9,0,0x4a,null],
+    [251,2,6,6,0x50,51,2,9,0,0x02,250]
   ]);
   assert.deepEqual(firstSkips,Array(7).fill([0]));
   assert.deepEqual(secondSkips[1].sort(),[...Array(11).fill(''),'0','0','0','1','2']);

@@ -2621,14 +2621,22 @@ test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
   assert.deepEqual(approaches,[['06:AE',63,0x5c,0x6af],['06:C4',63,0x5c,0x6af]]);
 });
 
-test('Local SM83: 5FF9 paths to 06:BA with and without 00:55',local,async()=>{
+test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,async()=>{
   const calls=[];
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
+  const battle=new Error('00:8E entry');
+  let gate=false;
   const {ram,call}=await routeMachine((pc,r)=>{
+    if(pc===0x391d && r[0xc443]===0 && r[0xc442]===0x8e){
+      calls.push(0x8e);
+      throw battle;
+    }
+    if(gate && dialogue.has(pc)) return 0xc9;
     if([0x1a6f,0x3249,0x212c,0x2178].includes(pc)) return 0xc9;
     if(pc===0x1ad9 || (pc===0x391d && r[0xc443]===0)) calls.push(r[0xc443]*256+r[0xc442]);
   },true);
   const base=call.save();
-  for(const [id,stage,via] of [[0xb1,0,false],[0xc5,0,false],[0xb7,3,false],[0xb1,0,true]]){
+  for(const [id,stage,via] of [[0xb1,0,false],[0xc5,0,false],[0xb7,3,false],[0xb7,3,true],[0xb1,0,true]]){
     call.restore(base);
     ram.fill(0,0xc000);
     ram[0xff88]=ram[0x2100]=7;
@@ -2636,6 +2644,10 @@ test('Local SM83: 5FF9 paths to 06:BA with and without 00:55',local,async()=>{
     ram.set([0,0xc8],0xc779);
     ram[0xc2fc]=stage<<4;
     ram[0xc302]=0xd0;
+    ram[0xc2d9]=67;
+    ram[0xc2fd]=0xf3;
+    ram[0xc0a9]=38;
+    if(stage===3) ram[0xc2f6]=0xa0;
     ram.set([id,6],0xc442);
     call(0x391d);
     calls.length=0;
@@ -2653,7 +2665,7 @@ test('Local SM83: 5FF9 paths to 06:BA with and without 00:55',local,async()=>{
     const location=()=>[ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c]+5,ram[0xc42d]+4];
     assert.deepEqual(location(),id===0xb7?[0x5ff9,30,12]:[0x5ff9,32,27]);
     if(via){
-      walk('LLLLUUULLLUUUUU');
+      walk(stage===3?'LLLLLDDDDDDD':'LLLLUUULLLUUUUU');
       assert.deepEqual(location(),[0x6174,24,23]);
       assert.equal(ram[0xc302],0xe0);
       walk('D');
@@ -2664,6 +2676,29 @@ test('Local SM83: 5FF9 paths to 06:BA with and without 00:55',local,async()=>{
     assert.deepEqual(location(),[0x6010,23,31]);
     assert.deepEqual(calls,via?[0x31,0x55,0x6c7,0x31,0x6ba]:
       id===0xb7?[0x31,0x6ba]:[0x31,0x31,0x6ba]);
+    assert.equal(ram[0xc302],via?0xe0:0xd0);
+    if(stage!==3) continue;
+    walk('RRRRRRRRRUU');
+    assert.deepEqual(location(),[0x6010,32,29]);
+    gate=true;
+    ram[0xff89]=1;
+    call(0x1a43);
+    ram[0xff89]=0;
+    gate=false;
+    call(0x1a43);
+    assert.deepEqual(location(),[0x6097,32,61]);
+    walk('UUUU');
+    for(let n=0;n<1100 && (location()[2]!==5 || ram[0xc43d]);n++)call(0x1a43);
+    assert.deepEqual(location(),[0x6097,32,5]);    walk('UUUU');
+    assert.deepEqual(location(),[0x61fe,33,38]);
+    walk('LUUUUU');
+    assert.deepEqual(location(),[0x6233,32,51]);
+    walk('UUUUUULUULUUUUULUULLUUUUUUUUUULUUUUUUURRUUURRUUURR');
+    assert.deepEqual(location(),[0x6233,32,13]);
+    walk('U');
+    ram[0xff89]=1;
+    assert.throws(()=>call(0x1a43),e=>e===battle);
+    assert.deepEqual(calls.slice(-8),[0x4d,0x6aa,0x32,4,4,0x9e,0x5c,0x8e]);
     assert.equal(ram[0xc302],via?0xe0:0xd0);
   }
 });

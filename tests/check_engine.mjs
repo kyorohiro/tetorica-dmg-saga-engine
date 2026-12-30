@@ -17,6 +17,12 @@ try {
   const press=key=>page.keyboard.press(key);
   const click=key=>page.click('[data-key="'+key+'"]');
   const read=id=>page.textContent('#'+id);
+  async function checkScale(factor){
+    const dimensions=await page.locator('canvas').evaluate(c=>
+      [c.width,c.height,c.clientWidth,c.clientHeight]);
+    assert.deepEqual(dimensions,[160,144,160*factor,144*factor]);
+  }
+  await checkScale(3);
   async function checkShades(){
     const shades=await page.locator('canvas').evaluate(canvas=>{
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
@@ -38,7 +44,14 @@ try {
   assert.equal(await read('bridge'),'開通');
   await click('pause');
   await press('a');
-  for(let i=0;i<19;i++) await press('ArrowRight');
+  // The left rail of the bridge moves from x=120 to x=104 after one step.
+  await press('ArrowRight');
+  await page.waitForFunction(()=>{
+    const ctx=document.querySelector('canvas').getContext('2d');
+    return ctx.getImageData(104,72,1,1).data[0]===170 && ctx.getImageData(107,72,1,1).data[0]===0;
+  });
+  await checkShades();
+  for(let i=1;i<19;i++) await press('ArrowRight');
   await checkShades();
   await click('up');
   await click('action');
@@ -51,7 +64,10 @@ try {
   assert.match(await read('branch'),/PC 0 · HAS pass/);
   assert.match(await read('paths'),/0 → PC 1.*1 → PC 5/);
   if(process.env.FIELD_SCREENSHOT) await page.screenshot({path:process.env.FIELD_SCREENSHOT});
+  await page.setViewportSize({width:1440,height:960});
+  await checkScale(4);
   await page.setViewportSize({width:360,height:760});
+  await checkScale(2);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await click('reset');
   assert.equal(await read('pass'),'なし');

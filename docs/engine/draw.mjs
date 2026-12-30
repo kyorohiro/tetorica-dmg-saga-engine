@@ -1,12 +1,24 @@
 import {tileAt} from './field.mjs';
 
-export function draw(ctx,world,s){
+// The player position is the top left of a 16 px sprite, in world pixels.
+export function camera(map,player){
+  const offset=(pos,size,view)=>Math.max(0,Math.min(pos+8-view/2,size*16-view));
+  return {
+    x:offset(player.x,map.rows[0].length,160),
+    y:offset(player.y,map.rows.length,144)
+  };
+}
+
+export function draw(ctx,world,s,player={x:s.x*16,y:s.y*16}){
   const ink='#000000', dark='#555555', light='#aaaaaa', paper='#ffffff';
   function box(x,y,w,h,color){
     ctx.fillStyle=color;
     ctx.fillRect(x,y,w,h);
   }
   const map=world.maps[s.map];
+  const origin=camera(map,player);
+  ctx.save();
+  ctx.translate(-origin.x,-origin.y);
   const buildings=[];
   map.rows.forEach((row,j)=>[...row].forEach((_,i)=>{
     const t=tileAt(world,s,i,j),x=i*16,y=j*16;
@@ -76,8 +88,7 @@ export function draw(ctx,world,s){
     box(x+14,y+h-9,4,9,dark);
     box(x+15,y+h-5,1,1,paper);
   }
-  function person(p,hat){
-    const x=p.x*16,y=p.y*16;
+  function person(p,hat,x,y){
     box(x+2,y+13,12,3,dark);
     box(x+3,y+3,10,12,ink);
     box(x+4,y+9,8,4,hat);
@@ -92,10 +103,11 @@ export function draw(ctx,world,s){
     box(x+3,y+3,10,1,hat);
     box(x+7,y+13,2,2,light);
   }
-  person(map.npc,paper);
-  person(s,ink);
   const x=map.npc.x*16,y=map.npc.y*16;
+  person(map.npc,paper,x,y);
+  person(s,ink,player.x,player.y);
   box(x+4,y-11,8,10,ink);
   box(x+7,y-10,2,5,paper);
   box(x+7,y-4,2,2,paper);
+  ctx.restore();
 }

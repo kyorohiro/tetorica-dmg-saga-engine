@@ -6,6 +6,24 @@ let s=start(world);
 const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let frame;
+function paint(previous){
+  cancelAnimationFrame(frame);
+  const dx=s.x-previous.x, dy=s.y-previous.y;
+  if(previous.map!==s.map || Math.abs(dx)+Math.abs(dy)!==1 || reducedMotion.matches){
+    draw(ctx,world,s);
+    return;
+  }
+  // Animation never delays inputs or advances event state.
+  const startTime=performance.now();
+  function tick(now){
+    const pixels=Math.max(0,Math.min(16,Math.round((now-startTime)*16/100)));
+    draw(ctx,world,s,{x:previous.x*16+dx*pixels,y:previous.y*16+dy*pixels});
+    if(pixels<16) frame=requestAnimationFrame(tick);
+  }
+  tick(startTime);
+}
 function compare(npc){
   const history=s.comparisons[npc.script];
   const diff=firstDifference(history);
@@ -23,9 +41,9 @@ function compare(npc){
     describe('初回',history?.first,row),
     describe('再訪',history?.latest,diff?.after??history?.latest?.branches[0]));
 }
-function render(){
+function render(previous=s){
   const map=world.maps[s.map], pass=s.items.includes('pass');
-  draw(ctx,world,s);
+  paint(previous);
   compare(map.npc);
   $('#map').textContent=map.name;
   $('#pos').textContent='X '+s.x+'  Y '+s.y;
@@ -59,9 +77,10 @@ function render(){
   }));
 }
 function send(key){
+  const previous={map:s.map,x:s.x,y:s.y};
   if(key==='reset') s=start(world);
   else input(world,s,key);
-  render();
+  render(key==='reset'?s:previous);
 }
 for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
   if (b.matches(':focus') && !b.matches(':focus-visible')) b.blur();

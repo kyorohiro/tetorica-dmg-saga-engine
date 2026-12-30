@@ -21,7 +21,7 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null,allowTileMa
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
   const call=createCpu(a=>{
-    const override=observe?.(a,ram,ram[0x2100]);
+    const override=observe?.(a,ram,ram[0x2100],rom);
     if(override!==undefined) return override;
     if(ram[0x2100]===bankNumber && stops.includes(a)){reached.push(a);return 0xc9;}
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
@@ -1647,15 +1647,21 @@ test('Local SM83: compare forced movement preview for all attributes 80–BF',lo
   }
 });
 
-test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,async()=>{
-  const rebuilds=[], refresh=[];
-  const {rom,ram,call}=await machine(7,[],false,(pc,r,bank)=>{
-    if(pc===0x3b1f) refresh.push(r[0xc2fd]&15);
-    if(pc===0x2232) rebuilds.push(r[0xc2fd]&15);
+function routeMachine(observe){
+  return machine(7,[],false,(pc,r,bank,rom)=>{
+    observe(pc,r,bank);
     // Skip video transfers, waits and drawing. Keep event dispatch and scrolling counters.
     if([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
         0x2104,0x2155,0x29e2].includes(pc)) return 0xc9;
     if(pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
+  });
+}
+
+test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,async()=>{
+  const rebuilds=[], refresh=[];
+  const {rom,ram,call}=await routeMachine((pc,r)=>{
+    if(pc===0x3b1f) refresh.push(r[0xc2fd]&15);
+    if(pc===0x2232) rebuilds.push(r[0xc2fd]&15);
   });
   const terrain=commands(rom,0x6097);
   for(let n=0;n<16;n++){
@@ -1730,5 +1736,109 @@ test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,as
     step(63,[0xab,6]);
     assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x10,0x60]);
     assert.equal(ram[0xc2f6],0xb0);
+  }
+});
+
+test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB',local,async()=>{
+  const scene=new Error('first scripted move'), trace=[];
+  const {ram,call}=await routeMachine((pc,r,bank)=>{
+    if(pc===0x710 && bank===11){
+      const address=r[0xffa2]+256*r[0xffa3];
+      trace.push(address);
+      if(address===0x602c) throw scene;
+    }
+  });
+  const initial=call.save();
+  for(let n=0;n<16;n++){
+    call.restore(initial);
+    ram.fill(0,0xc000,0xe000);
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set([0,0xc8],0xc779);
+    ram[0xc2f6]=0xb0;
+    ram[0xc2fc]=n*16+4;
+    ram[0xc2fd]=0xe3;
+    ram[0xc2a0]=0xe4;
+    call(0x0f48);
+    assert.equal(ram[0xc284],0xeb);
+    ram[0xc294]=0; // Already consumed.
+    const member=ram.slice(0xc280,0xc2a0);
+    ram.set([0x97,0x60],0xc2a5);
+    ram.set([27,59,80,64],0xc42c);
+    ram.set([0xab,6],0xc442);
+    call(0x391d);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x10,0x60]);
+    assert.equal(Boolean(ram[0xd020+30*64]&128),n<=1);
+    // Force the trigger tile even when an NPC blocks the approach.
+    function visit(x,y,arg=255,type=255){
+      ram[0xd000+((ram[0xc42d]+4)&255)*64+ram[0xc42c]+5]&=127;
+      ram.set([x-5,y-4,80,64],0xc42c);
+      const pos=0xd000+64*y+x;
+      assert.equal(ram[pos]&128,0);
+      if(type===255) assert.equal(ram[0xc520+(ram[pos]&31)],1);
+      ram[pos]|=128;
+      call(0x27d2);
+      assert.deepEqual([...ram.slice(0xc442,0xc444)],[arg,type]);
+      call(0x391d);
+    }
+    trace.length=0;
+    if(n<3){
+      assert.throws(()=>visit(32,36,0x85,0),e=>e===scene);
+      assert.deepEqual(trace,[0x6025,0x602c]);
+      continue;
+    }
+    for(let y=30;y<42;y++) visit(32,y,y===36?0x85:255,y===36?0:255);
+    assert.deepEqual(trace,[0x6025,0x6028,0x415c,0x602b]);
+    visit(32,42,0xa9,6);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0xf9,0x5f]);
+    for(let x=32;x<=40;x++) visit(x,14);
+    visit(40,13,0xbb,6);
+    assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x7e,0x60]);
+    assert.equal(ram[0xc2f6],0xb0);
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
+  }
+});
+
+test('Local SM83: 00:85 post-battle handlers select Father before 06:B7',local,async()=>{
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  const {rom,ram,call}=await routeMachine(()=>{});
+  const entry=scriptEntry(rom,0,0x85);
+  for(let n=0;n<3;n++){
+    const state=new Uint8Array(32);
+    state[0]=11;
+    state[12]=n;
+    state[13]=4;
+    const pending=dialogue(rom,entry,state);
+    assert.equal(pending.end,'battle');
+    assert.equal(pending.steps.at(-1).pc,0x612d);
+    const {steps,end}=dialogue(rom,entry,state,[0]);
+    assert.equal(end,'finished');
+    const path=steps.filter(s=>s.op===9 || (s.after!=null && [0,12].includes(s.id)) ||
+      s.member!=null || s.type===6);
+    assert.ok(path.every(s=>s.bank===11));
+    assert.deepEqual(path.map(s=>s.pc),[0x612d,0x6153,0x6291,0x63d3,0x47ce,0x63db,0x63dd]);
+    const join=path.find(s=>s.member!=null);
+    assert.equal(join.member,0xea);
+    assert.equal(textRun(rom,15,join.nameAddress,4).text.trim(),'ちちおや');
+    assert.equal(path.at(-1).event,0xb7);
+
+    // Run only the state and party handlers on the path predicted for battle result 0.
+    ram.fill(0,0xc000,0xe000);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram[0xc2a0]=0xe4;
+    ram[0xc2f6]=0xb0;
+    ram[0xc2fc]=n*16+4;
+    call(0x0f48);
+    assert.equal(ram[0xc284],0xeb);
+    for(const step of steps){
+      if(step.type===6) break;
+      if(step.after==null && step.member==null) continue;
+      ram[0xff88]=ram[0x2100]=step.bank;
+      ram.set([(step.pc+1)&255,(step.pc+1)>>8],0xffa2);
+      call(rom.readUInt16LE(0x13d7+2*step.op));
+    }
+    assert.equal(ram[0xc2f6]>>4,10);
+    assert.equal(ram[0xc284],0xea);
+    assert.equal(ram[0xc2fc]>>4,n+3);
   }
 });

@@ -2173,22 +2173,44 @@ test('Local SM83: 06:A5 preserves the fifth member on entry to 07:5FC9',local,as
   route.check(0x5fc9,37,32,0xd3);
 });
 
-test('Local SM83: approach 00:84 from 06:A5 and follow both 45 branches to battle 02',local,async()=>{
-  const battle=Error('fixed encounter setup');
+test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only after refresh',local,async()=>{
+  const refresh=[];
+  const occupied=r=>[26,27,28].map(y=>r[0xd000+y*64+21]>>7);
+  let terrain;
   const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
   const trace=[];
   let talking=false;
   const route=await westExit(38,(pc,r,call)=>{
     if(!talking) return;
     if(skip.has(pc)) return 0xc9; // text, waits and redraw
-    if(pc===0x710 && r[0x2100]===11){
+    const bank=r[0x2100];
+    if(bank===13){
+      // Substitute the post-action victory condition, keeping the result check.
+      if(pc===0x4000){
+        terrain=r.slice(0xd000,0xe000);
+        r.fill(0,0xd000,0xd800);
+        r[0xd001]=1;
+        r[0xd50a]=255;
+      }
+      if(pc>=0x4000 && pc<=0x4002) return [0xc3,0x17,0x42][pc-0x4000];
+      if([0x20,0x4152,0x437e,0x1915].includes(pc)) return 0xc9;
+    }
+    if(pc===0xf10){
+      assert.equal(r[0xc763],0);
+      r.set(terrain,0xd000); // substitute the skipped field restoration
+      terrain=null;
+    }
+    if(pc===0x710 && bank===11){
       const at=r[0xffa2]+256*r[0xffa3];
-      if([0x6007,0x6009,0x5f3c,0x600c,0x600d].includes(at)) trace.push(at);
+      if([0x600f,0x6013,0x6023,0x6024].includes(at))
+        refresh.push([at,r[0xc2fb]&15,r[0xc302]>>4,...occupied(r)]);
+      if([0x6007,0x6009,0x5f3c,0x600c,0x600d,0x601c].includes(at)) trace.push(at);
     }
     if(pc===0x190f){
       assert.equal(r[0xc7f3],2);
       assert.equal(call.save().registers[1],2);
-      throw battle;
+      trace.push(pc);
+      return 0xc9; // skip battle presentation and setup
     }
   });
   const {ram,call,step,check,scripts}=route;
@@ -2203,17 +2225,26 @@ test('Local SM83: approach 00:84 from 06:A5 and follow both 45 branches to battl
   check(0x5fc9,21,25,0xd3);
   assert.ok(ram[0xd000+26*64+21]&128);
   assert.equal(ram[0xc2a1],0);
+  ram.set(readFileSync(file).subarray(0xe6,0xef),0xc0e0);
   const before=ram.slice(), cpu=call.save();
   talking=true;
   for(const count of [0,1,255]){
     ram.set(before);
     call.restore(cpu);
     ram[0xc2a1]=count;
+    refresh.length=0;
     trace.length=0;
     scripts.length=0;
     ram[0xff89]=1;
-    assert.throws(()=>call(0x1a43),e=>e===battle);
+    call(0x1a43);
+    ram[0xff89]=0;
     assert.deepEqual(scripts,[[0x84,25]]);
-    assert.deepEqual(trace,count===0?[0x6007,0x600d]:[0x6007,0x6009,0x5f3c,0x600c,0x600d]);
+    assert.deepEqual(trace,count===0?[0x6007,0x600d,0x190f]:
+      [0x6007,0x6009,0x5f3c,0x600c,0x600d,0x190f,0x601c]);
+    assert.deepEqual(refresh,[
+      [0x600f,0,0,1,1,1],[0x6013,1,0,1,1,1],
+      [0x6023,1,13,1,1,1],[0x6024,1,13,0,0,0]
+    ]);
+    for(let y=26;y<=28;y++) assert.deepEqual(step(128),[21,y]);
   }
 });

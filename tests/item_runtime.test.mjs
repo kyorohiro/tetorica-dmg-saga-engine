@@ -2052,12 +2052,14 @@ test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,asyn
 
 async function southBelt(options){
   const {ram,call,mapId,position,member,transfers,scripts,step}=await returnMap(options);
-  function check(map,x,y,flags){
+  function check(map,x,y,flags,heart=member[0x14]){
     assert.equal(mapId(),map);
     assert.deepEqual(position(),[x,y]);
     assert.equal(ram[0xc2fd],flags);
     assert.equal(ram[0xc2f6],0xb0);
-    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
+    const expected=member.slice();
+    expected[0x14]=heart;
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),expected);
   }
   for(let x=28;x>=22;x--) assert.deepEqual(step(32),[x,41]);
   check(0x5fe8,32,2,0xef);
@@ -2173,7 +2175,17 @@ test('Local SM83: 06:A5 preserves the fifth member on entry to 07:5FC9',local,as
   route.check(0x5fc9,37,32,0xd3);
 });
 
-test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only after refresh',local,async()=>{
+const northernApproach=[[64,1],[16,1],[64,3],[32,2],[64,3],[16,2],
+                        [64,3],[32,2],[64,3],[16,1],[64,4],[32,16],[128,10]];
+
+function walkNorthernPath(step,reverse=false){
+  const opposite={16:32,32:16,64:128,128:64};
+  for(const [key,count] of reverse?[...northernApproach].reverse():northernApproach){
+    for(let i=0;i<count;i++) step(reverse?opposite[key]:key);
+  }
+}
+
+test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only after refresh and checks re-entry',local,async()=>{
   const refresh=[];
   const occupied=r=>[26,27,28].map(y=>r[0xd000+y*64+21]>>7);
   let terrain;
@@ -2193,7 +2205,10 @@ test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only aft
         r[0xd50a]=255;
       }
       if(pc>=0x4000 && pc<=0x4002) return [0xc3,0x17,0x42][pc-0x4000];
-      if([0x20,0x4152,0x437e,0x1915].includes(pc)) return 0xc9;
+      // Change input at the second read. Keep 4160 -> 01F2 -> 06F4
+      // so FF8B is cleared before field party addresses are calculated.
+      if(pc===0x4157) r[0xff89]=2;
+      if([0x20,0x550,0x437e,0x1915].includes(pc)) return 0xc9;
     }
     if(pc===0xf10){
       assert.equal(r[0xc763],0);
@@ -2202,9 +2217,13 @@ test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only aft
     }
     if(pc===0x710 && bank===11){
       const at=r[0xffa2]+256*r[0xffa3];
+      if(at===0x6019 || at===0x601a){
+        assert.deepEqual([r[0xff8b],r[0xc2f6]>>4,r[0xc293],r[0xc294]],
+          [0,11,0x7c,Number(at===0x601a)]);
+      }
       if([0x600f,0x6013,0x6023,0x6024].includes(at))
         refresh.push([at,r[0xc2fb]&15,r[0xc302]>>4,...occupied(r)]);
-      if([0x6007,0x6009,0x5f3c,0x600c,0x600d,0x601c].includes(at)) trace.push(at);
+      if([0x6007,0x6009,0x5f3c,0x600c,0x600d,0x6019,0x601a,0x601c].includes(at)) trace.push(at);
     }
     if(pc===0x190f){
       assert.equal(r[0xc7f3],2);
@@ -2217,18 +2236,15 @@ test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only aft
   ram[0xc0a9]=38;
   northStairs(route);
   check(0x5fc9,37,32,0xd3);
-  // The northern actor at (21,26) blocks access to the middle actor.
-  for(const [key,count] of [[64,1],[16,1],[64,3],[32,2],[64,3],[16,2],
-                            [64,3],[32,2],[64,3],[16,1],[64,4],[32,16],[128,10]]){
-    for(let i=0;i<count;i++) step(key);
-  }
+  walkNorthernPath(step);
   check(0x5fc9,21,25,0xd3);
   assert.ok(ram[0xd000+26*64+21]&128);
   assert.equal(ram[0xc2a1],0);
   ram.set(readFileSync(file).subarray(0xe6,0xef),0xc0e0);
   const before=ram.slice(), cpu=call.save();
   talking=true;
-  for(const count of [0,1,255]){
+  // Continue from the original counter value after testing both alternatives.
+  for(const count of [1,255,0]){
     ram.set(before);
     call.restore(cpu);
     ram[0xc2a1]=count;
@@ -2239,12 +2255,48 @@ test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only aft
     call(0x1a43);
     ram[0xff89]=0;
     assert.deepEqual(scripts,[[0x84,25]]);
-    assert.deepEqual(trace,count===0?[0x6007,0x600d,0x190f]:
-      [0x6007,0x6009,0x5f3c,0x600c,0x600d,0x190f,0x601c]);
+    assert.deepEqual(trace,count===0?[0x6007,0x600d,0x190f,0x6019,0x601a]:
+      [0x6007,0x6009,0x5f3c,0x600c,0x600d,0x190f,0x6019,0x601a,0x601c]);
     assert.deepEqual(refresh,[
       [0x600f,0,0,1,1,1],[0x6013,1,0,1,1,1],
       [0x6023,1,13,1,1,1],[0x6024,1,13,0,0,0]
     ]);
     for(let y=26;y<=28;y++) assert.deepEqual(step(128),[21,y]);
   }
+  talking=false;
+  for(let i=0;i<3;i++)step(64);
+  check(0x5fc9,21,25,0xd3,1);
+  walkNorthernPath(step,true);
+  check(0x5fc9,37,32,0xd3,1);
+  step(128);
+  check(0x5f48,44,34,0xd3,1);
+  assert.deepEqual(route.transfers.at(-1),[6,0xa4]);
+  assert.equal(ram[0xc2fb]&15,1);
+  assert.equal(ram[0xc302]>>4,13);
+  // Re-enter once without changing either state.
+  checkReentry(route);
 });
+
+function checkReentry({ram,call,step,check,transfers}){
+  const before=ram.slice(), cpu=call.save();
+  verify(1,13);
+  for(let state0b=0;state0b<16;state0b++) for(let state18=0;state18<16;state18++){
+    ram.set(before);
+    call.restore(cpu);
+    ram[0xc2fb]=(ram[0xc2fb]&0xf0)|state0b;
+    ram[0xc302]=(ram[0xc302]&15)|(state18<<4);
+    verify(state0b,state18);
+  }
+  function verify(state0b,state18){
+    transfers.length=0;
+    step(64);
+    assert.deepEqual(transfers,[[6,0xa5]]);
+    check(0x5fc9,37,32,0xd3,1);
+    assert.equal(ram[0xc2fb]&15,state0b);
+    assert.equal(ram[0xc302]>>4,state18);
+    for(let y=26;y<=28;y++) assert.equal(Boolean(ram[0xd000+y*64+21]&128),state0b===0);
+    walkNorthernPath(step);
+    check(0x5fc9,21,25,0xd3,1);
+    for(let y=26;y<=28;y++) assert.deepEqual(step(128),[21,state0b===0?25:y]);
+  }
+}

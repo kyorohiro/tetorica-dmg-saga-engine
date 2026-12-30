@@ -1,4 +1,4 @@
-import {route42} from './route_42.mjs';
+import {after47,songMenu} from './route_after47.mjs';
 import {route40} from './route_40.mjs';
 import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
@@ -27,16 +27,11 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
   const battles=[];
   let terrain,fieldKeys;
-  let keys=null;
   const arrivals=[];
+  const menu=songMenu(ram);
   const call=createCpu(a=>{
-    if(keys){
-      // 二択と曲選択の入力だけをポーリングごとに供給する。
-      if(a===0x68f)ram[0xff89]=0;
-      if([0xa4,0x10,0x18,0x1a9,0x1ad].includes(a)) return 0xc9;
-      if(a===0x1a7)return 0x3e;
-      if(a===0x1a8){assert.ok(keys.length);return keys.shift();}
-    }
+    const override=menu.read(a);
+    if(override!==undefined)return override;
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
     if(a===0x190f){
@@ -72,7 +67,7 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
   },(a,v)=>{
-    assert.ok(a>=0xc000 || a===0x2100 || (keys && a>=0x9800 && a<0xa000));
+    assert.ok(a>=0xc000 || a===0x2100 || (menu.active && a>=0x9800 && a<0xa000));
     if(a===0xc2f9) changes.push(v>>4);
     if(a>=0xc2da && a<0xc2ea && !(a&1)) gains.push([(a-0xc2da)/2,v,battles.length]);
     ram[a]=v;
@@ -172,61 +167,6 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     const n=initialCounts.reduce((a,b)=>a+b);
     if(n<35){at(0x5000,40,2);continue;}
     at(0x61fe,48,30);
-    events.length=battles.length=transfers.length=0;
-    walk('LUUUUUULUULLLLLLLLLLDLLLLL');
-    at(0x5321,32,2);
-    for(let j=0;j<1200 && ram[0xc2a5]+256*ram[0xc2a6]===0x5321;j++){
-      const y=(ram[0xc42d]+4)&255;
-      ram[0xff89]=(y>=7 && y<=58)||y===63?0:128;
-      call(0x1a43);
-    }
-    at(0x52fb,28,9);
-    walk('DDDDDDDDDDDDRRRRRRRRRRU');
-    at(0x5366,32,37);
-    walk('UULULLLLLU');
-    at(0x5366,26,34);
-    if(prior===4){
-      const saved=ram.slice(), cpuState=call.save(), length=events.length;
-      for(let index=0;index<=17;index++){
-        if(index===7)continue;
-        arrivals.length=0;
-        keys=index===17?[1,2]:[1,...Array(index).fill(16),1];
-        walk('A');
-        assert.deepEqual(keys,[]);
-        at(0x5366,26,34);
-        assert.equal(ram[0xc2f9]>>4,0);
-        assert.deepEqual(arrivals,[]);
-        ram.set(saved);
-        call.restore(cpuState);
-        events.length=length;
-      }
-    }
-    arrivals.length=0;
-    keys=[1,...Array(7).fill(16),1];
-    walk('A');
-    assert.deepEqual(keys,[]);
-    keys=null;
-    assert.deepEqual(arrivals,[0x6cd]);
-    at(0x53ac,29,4);
-    assert.equal(ram[0xc2f9]>>4,1);
-    walk('DDDDDLDA');
-    assert.equal(ram[0xc2f9]>>4,2);
-    walk('DDDDD');
-    at(0x53ac,14,10);
-    walk('LLLLLLLLLUUUUUURRURRRDDD'+'DDDDDDD'+'DDLLLULLUUUUURUUUA'+'DDDDDRDD');
-    at(0x54a2,10,10);
-    assert.deepEqual(arrivals,[0x6cd,0x54c,0x5d0,0x5d4,0x5d6,0x550,0x573,0x54e]);
-    assert.deepEqual(events,[4,4,0x32,0x96,0x57,8,0x29,0x186]);
-    assert.deepEqual(transfers,[0x5e8,0x5ca,0x54c,0x5d0,0x5d4,0x5d6,0x54e]);
-    const counts=route40({ram,call,events,inventory,initialCounts,afterArrival:true});
-    assert.equal(ram[0xc2d9],n+4);
-    const saved=ram.slice(), cpuState=call.save();
-    for(const collect of prior?[false,true]:[false]){
-      ram.set(saved);
-      call.restore(cpuState);
-      events.length=battles.length=transfers.length=0;
-      route42({ram,call,events,inventory,initialCounts:counts,battles,transfers,after40:true,collect});
-      assert.equal(ram[0xc2d9],n+6+Number(collect));
-    }
+    after47({ram,call,events,battles,transfers,arrivals,at,walk,inventory,initialCounts,prior,menu});
   }
 });

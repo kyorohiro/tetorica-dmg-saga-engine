@@ -1,3 +1,4 @@
+import {after47,songMenu} from './route_after47.mjs';
 import {collect25,to501B} from './route_prior25.mjs';
 import {to5131} from './route_prior26.mjs';
 import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
@@ -15,7 +16,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで歩く',local,async()=>{
+test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門49まで歩く',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -27,10 +28,13 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
-  const battles=[];
+  const battles=[], moves=[];
   let terrain,fieldKeys;
   let trace;
+  const menu=songMenu(ram);
   const call=createCpu(a=>{
+    const override=menu.read(a);
+    if(override!==undefined)return override;
     if(trace && a===0x710){
       trace.push({bank:ram[0x2100],pc:ram[0xffa2]+256*ram[0xffa3],state:ram[0xc305]>>4,y:ram[0xc42d]+4});
     }
@@ -61,6 +65,7 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       ram[0xff89]=fieldKeys;
       assert.equal(ram[0xff8b],0);
     }
+    if(a===0x1ad9)moves.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x1bf0) transfers.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc443]*256+ram[0xc442]);
     if(skip.has(a) || a===0x28a1 || dialogue.has(a)) return 0xc9;
@@ -68,7 +73,7 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
   },(a,v)=>{
-    assert.ok(a>=0xc000 || a===0x2100);
+    assert.ok(a>=0xc000 || a===0x2100 || (menu.active && a>=0x9800 && a<0xa000));
     if(trace && a===0xc305)trace.writes.push([call.save().pc,v>>4]);
     if(a===0xc2f8) changes.push(v>>4);
     if([0xc2da,0xc2dc,0xc2de].includes(a)) gains.push([(a-0xc2da)/2,v,battles.length]);
@@ -334,6 +339,8 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       assert.deepEqual(events.slice(e),[0x59,0x32,4,4,0x47]);
       assert.deepEqual(transfers.slice(t),[0x5b6,0x5c1,0x5c5]);
       check(0,0xe5);
+      after47({ram,call,events,battles,transfers:moves,arrivals:transfers,at,walk,inventory,
+        initialCounts:counts,bag,prior:ram[0xc2f8]>>4,menu});
     }
   }
 });

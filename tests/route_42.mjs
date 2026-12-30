@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 05:E8から開始。39個の場合は01:74の取得で42個に届く。
-export function route42({ram,call,events,battles,transfers,inventory,initialCounts,after40=false,collect=false}){
+export function route42({ram,call,events,battles,transfers,inventory,initialCounts,bag=new Uint8Array(32).fill(255),after40=false,collect=false}){
   const start=ram[0xc2d9];
   assert.ok(start===39 || start===40);
   const counts=initialCounts?.slice() ?? [start===40?5:4,5,5,5,5,4,5,4,0,0,1,0,0,1];
@@ -96,8 +96,8 @@ export function route42({ram,call,events,battles,transfers,inventory,initialCoun
     route.push(0x5f0,0x61b,0x619);
     assert.deepEqual(events.slice(-4),[4,4,0x32,0x98]);
     assert.deepEqual([ram[0xc2fd],ram[0xc2fa]>>4],[0x93,0]);
-    assert.ok(ram.slice(0xc2b9,0xc2d9).every(v=>v===255));
   }
   assert.deepEqual(transfers,route);
+  assert.deepEqual(ram.slice(0xc2b9,0xc2d9),bag);
   assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(counts));
 }

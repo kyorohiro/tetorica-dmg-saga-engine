@@ -68,7 +68,8 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
         steps++;
         execute(world,s,branch);
       }
-      enqueue(s);
+      // Assume a win after any retries. A clear has no outgoing moves.
+      if(!s.cleared) enqueue(s);
       if(!complete) break search;
     }
   }

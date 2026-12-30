@@ -71,6 +71,8 @@ export function execute(world,s,onBranch) {
       s.lastActor=null; s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
+    case 'BATTLE': s.battle=battle(); result='潮ガニ'; break;
+    case 'CLEAR': s.cleared=true; next=null; result='クリア'; break;
     case 'END': {
       const history=s.comparisons[s.event.actor];
       if (history) (history.latest??history.first).complete=true;
@@ -108,8 +110,31 @@ function interact(world,s,key) {
 }
 
 // One input per call. A paused event advances only with Step.
+function battle(){return {hp:9,enemy:12,turn:1,guard:false};}
+function fight(s,key){
+  const b=s.battle;
+  if(!b.hp){
+    if(key==='action') s.battle=battle();
+    return;
+  }
+  if(key!=='action'){
+    if(key==='up'||key==='left') b.guard=false;
+    if(key==='down'||key==='right') b.guard=true;
+    return;
+  }
+  const strong=b.turn%2===0;
+  if(!b.guard||strong) b.enemy-=3;
+  if(!b.enemy){delete s.battle;return;}
+  if(!b.guard) b.hp=Math.max(0,b.hp-(strong?8:2));
+  b.turn++;
+}
 export function input(world,s,key) {
-  if (key==='pause') s.paused=!s.paused;
+  if(s.cleared) return;
+  if(s.battle){
+    if(key==='pause') s.paused=!s.paused;
+    else if(!s.paused) fight(s,key);
+    if(s.battle) return;
+  } else if (key==='pause') s.paused=!s.paused;
   else if (key==='step') {
     if (!s.paused || !s.event) return;
     s.dialogue=null;
@@ -121,5 +146,5 @@ export function input(world,s,key) {
   } else if (!s.event && (key==='action' || Object.hasOwn(directions,key))) {
     interact(world,s,key);
   }
-  while (s.event && !s.dialogue && !s.paused) execute(world,s);
+  while (s.event && !s.battle && !s.dialogue && !s.paused) execute(world,s);
 }

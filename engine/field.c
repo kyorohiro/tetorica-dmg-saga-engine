@@ -7,6 +7,13 @@ void field_start(const World *w, Field *s) {
     s->visits[s->map]=1;
 }
 
+static void battle(Field *s) {
+    s->hp=9;
+    s->enemy=12;
+    s->turn=1;
+    s->guard=false;
+}
+
 static void execute(const World *w, Field *s) {
     int pc=s->pc, next=pc+1;
     Instruction i=w->scripts[s->script][pc];
@@ -22,6 +29,8 @@ static void execute(const World *w, Field *s) {
         s->y=i.c;
         s->visits[i.a]++;
         break;
+    case BATTLE: battle(s); break;
+    case CLEAR: s->cleared=true; next=-1; break;
     case END: next=-1; break;
     }
     if (s->count<TRACE_SIZE) s->count++;
@@ -56,7 +65,30 @@ static void interact(const World *w, Field *s, enum Key key) {
 }
 
 void field_input(const World *w, Field *s, enum Key key) {
-    if (key==PAUSE) s->paused=!s->paused;
+    if(s->cleared) return;
+    if(s->enemy){
+        if(key==PAUSE) { s->paused=!s->paused; return; }
+        if(s->paused) return;
+        if(!s->hp){
+            if(key==ACTION) battle(s);
+            return;
+        }
+        if(key!=ACTION){
+            if(key==LEFT || key==UP) s->guard=false;
+            if(key==RIGHT || key==DOWN) s->guard=true;
+            return;
+        }
+        bool strong=s->turn%2==0;
+        if(!s->guard || strong) s->enemy-=3;
+        if(s->enemy){
+            if(!s->guard) s->hp-=strong?8:2;
+            if(s->hp<0) s->hp=0;
+            s->turn++;
+            return;
+        }
+        s->hp=s->turn=0;
+        s->guard=false;
+    } else if (key==PAUSE) s->paused=!s->paused;
     else if (key==STEP) {
         if (s->paused && s->script!=NO_SCRIPT) {
             s->dialogue=false;
@@ -67,5 +99,5 @@ void field_input(const World *w, Field *s, enum Key key) {
         if (key!=ACTION || s->paused) return;
         s->dialogue=false;
     } else if (s->script==NO_SCRIPT) interact(w,s,key);
-    while (s->script!=NO_SCRIPT && !s->paused && !s->dialogue) execute(w,s);
+    while (s->script!=NO_SCRIPT && !s->paused && !s->enemy && !s->dialogue) execute(w,s);
 }

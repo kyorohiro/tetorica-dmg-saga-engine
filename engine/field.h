@@ -2,7 +2,7 @@
 #define FIELD_H
 #include <stdbool.h>
 
-enum Opcode { HAS, IF_FLAG, SAY, GIVE, SET, WARP, END };
+enum Opcode { HAS, IF_FLAG, SAY, GIVE, SET, WARP, END, BATTLE, CLEAR };
 enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP };
 enum { NO_SCRIPT = -1, TRACE_SIZE = 10, MAX_MAPS = 16, MAX_ACTORS = 6 };
 
@@ -22,7 +22,8 @@ typedef struct {
 typedef struct { int script,pc,next; } Trace;
 typedef struct {
     int map,x,y,facing,script,pc;
-    bool paused,dialogue;
+    bool paused,dialogue,guard,cleared;
+    int hp,enemy,turn;
     unsigned items,flags,visits[MAX_MAPS];
     Trace trace[TRACE_SIZE];
     int count;

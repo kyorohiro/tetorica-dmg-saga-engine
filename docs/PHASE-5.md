@@ -29,3 +29,7 @@
 [JS 描画](engine/draw.mjs) · [C 描画](../engine/ferry.c) · [転送形式](engine/project.mjs) · [比較テスト](../tests/field_raster.test.mjs)
 
 リポジトリ直下で `sh tools/build_ferry_wasm.sh`、`node --test tests/field*.test.mjs tests/visits.test.mjs`、`node tests/check_engine.mjs` を実行する。「森の鍵」の上記経路で JS・C99・WASM の78フレーム全画素、JS・WASM の VRAM と OAM を照合した。
+
+## イベントの生成
+
+宝箱は中身を、扉は必要な品（不要も可）と行き先のマスを選ぶ。所持を条件に開いた絵に変わり、取得済みの箱は空になる。同じ品を複数の箱に指定すると取得状態を共有する。鍵は消費しない。生成時に他の配置とイベントを共有していた場合は新しいイベントに分ける。生成後は命令単位の変更、取り消し、書き出しができる。

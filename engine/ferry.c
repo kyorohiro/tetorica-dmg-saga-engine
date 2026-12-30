@@ -218,7 +218,9 @@ API const uint8_t *ferry_frame(int progress) {
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_vram(void) { return video.vram; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_oam(void) { return video.oam; }
 EMSCRIPTEN_KEEPALIVE const int *ferry_state(void) {
-    static int state[16+3*TRACE_SIZE+MAX_MAPS];
+    static int state[16+3*TRACE_SIZE+MAX_MAPS+5];
+    int combat[]={game.hp,game.enemy,game.turn,game.guard,game.cleared};
+    memcpy(state+16+3*TRACE_SIZE+MAX_MAPS,combat,sizeof combat);
     int values[]={game.map,game.x,game.y,game.facing,game.items,game.flags,
         game.paused,game.dialogue,game.script,
         game.script==NO_SCRIPT?-1:game.pc,video.scx,video.scy,video.wy,used,revision,game.count};

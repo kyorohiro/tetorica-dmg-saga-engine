@@ -17,7 +17,11 @@ int main(void) {
             Trace t=s.trace[j];
             printf("%s[%d,%d,%d]",j?",":"",t.script,t.pc,t.next);
         }
+#ifdef CHECK_BATTLE
+        printf("],%d,%d,%d,%d,%d]\n",s.hp,s.enemy,s.turn,s.guard,s.cleared);
+#else
         puts("]]");
+#endif
     }
     return 0;
 }

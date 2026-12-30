@@ -6,7 +6,7 @@ export const maxBytes=128*1024;
 export const maxMaps=16;
 const maxActors=6, mapSize=3+5*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
-const ops=['HAS','IF','SAY','GIVE','SET','WARP','END'];
+const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR'];
 const facing=['up','down','left','right'];
 // Projects written before state declarations had these implicit IDs.
 function legacyState(){
@@ -83,7 +83,7 @@ export function parseProject(text){
       const at=name+' PC '+pc;
       check(Array.isArray(row)&&ops.includes(row[0]),at+' の命令');
       const [op,a,b,c]=row;
-      check(row.length===[3,3,2,2,2,4,1][ops.indexOf(op)],at+' の引数');
+      check(row.length===[3,3,2,2,2,4,1,1,1][ops.indexOf(op)],at+' の引数');
       if(op==='HAS'||op==='GIVE') check(typeof a==='string'&&Object.hasOwn(w.state.items,a),at+' のアイテム');
       if(op==='IF'||op==='SET') check(typeof a==='string'&&Object.hasOwn(w.state.flags,a),at+' のフラグ');
       if(op==='IF'||op==='HAS') check(Number.isInteger(b)&&b>pc&&b<code.length,at+' の分岐先');
@@ -128,7 +128,7 @@ export function encodeProject(w){
   });
   let count=0;
   scripts.forEach((name,i)=>w.scripts[name].forEach(([op,a,b=0,c=0],pc)=>{
-    let arg=op==='WARP'?maps.indexOf(a):op==='END'?0:bits.indexOf(a);
+    let arg=op==='WARP'?maps.indexOf(a):a===undefined?0:bits.indexOf(a);
     if(op==='SAY'){
       arg=count++;
       const chars=[...a.replaceAll(' ','　').normalize('NFD')];

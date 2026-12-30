@@ -143,7 +143,7 @@ export function editProject(world,map,apply){
     if(!id) return;
     const code=draft.scripts[id];
     const items=Object.keys(draft.state.items),flags=Object.keys(draft.state.flags);
-    const defaults={SAY:['こんにちは。'],END:[],WARP:[draft.start.map,draft.start.x,draft.start.y]};
+    const defaults={SAY:['こんにちは。'],END:[],BATTLE:[],CLEAR:[],WARP:[draft.start.map,draft.start.x,draft.start.y]};
     if(items.length) Object.assign(defaults,{GIVE:[items[0]],HAS:[items[0],code.length-1]});
     if(flags.length) Object.assign(defaults,{SET:[flags[0]],IF:[flags[0],code.length-1]});
     code.forEach((row,pc)=>{

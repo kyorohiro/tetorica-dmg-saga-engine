@@ -1,3 +1,5 @@
+import {adventure} from './adventure.mjs';
+import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
 import {editProject} from './editor.mjs';
 import {analyze} from './reach.mjs';
@@ -50,6 +52,10 @@ async function load(){
   $('#wasm').disabled=false;
 }
 function draw(previous,progress=16){
+  drawField(previous,progress);
+  if(s.battle||s.cleared) scene(ctx,s);
+}
+function drawField(previous,progress){
   if(!active){
     inspect(renderField(s,progress===16?undefined:walkPose(previous,s,progress,foot)));
     return;
@@ -129,10 +135,23 @@ function render(previous=s){
   control('step').disabled=!s.paused||!s.event;
   control('action').disabled=!!s.event && (!s.dialogue||s.paused);
   for(const b of document.querySelectorAll('.pad button')) b.disabled=!!s.event;
+  const b=s.battle;
+  control('pause').disabled=!!s.cleared;
+  control('action').textContent=s.cleared?'A　タイトルへ':b?(b.hp?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
+  if(b||s.cleared){
+    for(const button of document.querySelectorAll('.pad button')) button.disabled=!b?.hp||s.paused;
+    control('action').disabled=!!b&&s.paused;
+    control('step').disabled=true;
+    const status=s.cleared?'クリア · A でタイトルへ':!b.hp?'敗北 · A で再挑戦':
+      '第'+b.turn+'ターン · HP '+b.hp+'/9 · 潮ガニ '+b.enemy+'/12 · ← 攻撃 / → 防御 · 選択中 '+(b.guard?'防御':'攻撃');
+    $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
+    ctx.canvas.setAttribute('aria-label',status+(b?.hp&&b.turn%2===0?' · 大波を防いで反撃！':''));
+  }
   const e=s.event;
   $('#next').textContent=(s.paused?'一時停止中　':'')+(e?
     (s.paused?'Step → ': 'A で続行 → ')+e.script+' ['+e.pc+'] '+world.scripts[e.script][e.pc][0]:
     '会話またはマップ移動で開始');
+  if(b||s.cleared) $('#next').textContent=(b?'戦闘中':'クリア')+' · VRAM はフィールドの状態';
   $('#events tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
     const tr=document.createElement('tr');
     for(const v of [script,pc,op,result]){
@@ -146,6 +165,10 @@ function render(previous=s){
 const limit=8192;
 let historyKeys=[];
 function send(key){
+  if(s.cleared&&key!=='reset'){
+    if(key==='action') showTitle();
+    return;
+  }
   if(key==='reset') historyKeys=[];
   else if(historyKeys.length<=limit) historyKeys.push(key);
   $('#saved').textContent=historyKeys.length>limit?'保存可能な操作数を超えました':'';
@@ -237,7 +260,7 @@ function replaceWorld(next,name){
   foot=0;
   renderField=display(ctx,world);
   $('#restore').disabled=world===ferry;
-  $('#project').textContent=name+(world===ferry?' · 標準データ':' · 読み込み完了');
+  $('#project').textContent=name+(world===ferry?' · 戦闘なし':world===adventure?' · 短編RPG':' · 読み込み完了');
   render();
 }
 for(const name of ['shore','seed','key']) $('#'+name).onclick=async()=>{
@@ -321,7 +344,7 @@ function enter(){
 $('#home').onclick=showTitle;
 $('#back').onclick=enter;
 $('#begin').onclick=()=>{
-  replaceWorld(ferry,'ferry.json');
+  replaceWorld(adventure,'adventure.json');
   enter();
 };
 $('#settings').onclick=()=>$('#preferences').showModal();

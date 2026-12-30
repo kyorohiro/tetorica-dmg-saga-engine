@@ -1,5 +1,6 @@
 import {pickup} from './pickup.mjs';
 import {raceComparison,raceMaps} from './race.mjs';
+import {revisit,revisitView} from './revisit.mjs';
 import {showVisits} from './visits.mjs';
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
@@ -511,12 +512,12 @@ function previewTalk(first) {
     : '候補 '+first.number+' ('+id+') · '+directions[first.direction]+' → '+directions[result.direction]+' · '+detail;
   if (first===walker && result.kind==='script') {
     const {x,y}=initialMoves[side];
-    previewScript(out,result,{address:current.address,x,y,direction:side^1});
+    previewScript(out,result,{address:current.address,x,y,direction:side^1},{first,side});
   }
   out.hidden=false;
 }
 
-function previewScript(out,result,player) {
+function previewScript(out,result,player,talk) {
   const heading=out.textContent;
   show([]);
   function show(answers) {
@@ -660,7 +661,8 @@ function previewScript(out,result,player) {
       out.append(back);
     }
     const moves=transfers(rom,steps,values,bits,{player,saved:assumedReturn});
-    if (end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null)) {
+    const canApply=end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null);
+    if (canApply) {
       const apply=document.createElement('button');
       apply.textContent='終了時の状態・Bit を仮入力に反映';
       apply.onclick=()=>{
@@ -678,6 +680,10 @@ function previewScript(out,result,player) {
       moves.forEach((move,i)=>out.append(transferView(move,i ? moves[i-1] : initial)));
     }
     out.append(trace);
+    if(talk && canApply){
+      const comparison=revisit(rom,current,terrain,values,bits,talk.first,talk.side,steps);
+      out.append(revisitView(talk.first,steps,values,bits,comparison));
+    }
   }
 }
 function drawWalk() {

@@ -171,6 +171,17 @@ async function checkLocalRom(page,errors) {
   assert.ok(await page.isHidden('#talkResult'));
   assert.ok(await page.locator('#player option[value="3"]').evaluate(el=>el.disabled));
   assert.match(await page.textContent('#routes'),/右 · 候補 3 が占有/);
+  await page.click('#reset');
+  for(const [map,n,label] of [['4A0A',11,/候補 11 → 12/],['5131',3,/配置なし/],['501B',6,/命令15の分岐が変化 · 0B:4A49/]]){
+    await page.fill('#filter',map);
+    await page.click('nav button');
+    await page.click('tbody tr:nth-child('+n+') button');
+    await page.selectOption('#player','0');
+    await page.click('#talk');
+    await page.click('.revisit summary');
+    assert.match(await page.textContent('.revisit summary'),label);
+    if(n===6) assert.match(await page.textContent('.revisit'),/状態 04 = 0 · 範囲内.*状態 04 = 1 · 範囲外/s);
+  }
   await page.fill('#filter','501B');
   await page.click('nav button');
   for (const value of [0,1,2]) {
@@ -332,7 +343,7 @@ async function checkLocalRom(page,errors) {
   await page.getByText('戦闘から復帰と仮定').click();
   assert.match(await page.textContent('#talkResult ol'),/直前の戦闘.*状態 06 = 3 → 4/);
   assert.equal(await progress.inputValue(),'3');
-  await page.getByText('終了時の状態・Bit').click();
+  await page.getByRole('button',{name:'終了時の状態・Bit'}).click();
   assert.equal(await progress.inputValue(),'4');
   await page.click('#reset');
   await page.fill('#filter','5A5E');

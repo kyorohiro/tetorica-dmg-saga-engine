@@ -10,7 +10,7 @@ try {
   page.setDefaultTimeout(3000);
   await page.route('**/*', route=>{
     const path=new URL(route.request().url()).pathname;
-    if(!/^\/engine\/(?:[a-z]+\.(?:mjs|css|wasm))?$/.test(path)) return route.abort();
+    if(!/^\/engine\/(?:[a-z]+\.(?:mjs|css|wasm|json))?$/.test(path)) return route.abort();
     return route.fulfill({path:resolve('docs',path.slice(1)+(path.endsWith('/')?'index.html':''))});
   });
   await page.goto('http://localhost/engine/');
@@ -125,6 +125,30 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await view('events');
   assert.ok(await page.isVisible('#bridge'));
+  const download=page.waitForEvent('download');
+  await page.click('#save');
+  const data=JSON.parse(await (await download).createReadStream().then(async stream=>{
+    let text='';
+    for await(const chunk of stream) text+=chunk;
+    return text;
+  }));
+  data.maps.river.name='試験港';
+  data.scripts.guard[1][1]='おはよう！';
+  const open=()=>page.setInputFiles('#file',{name:'demo.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify(data))});
+  await open();
+  await page.waitForFunction(()=>document.querySelector('#map').textContent==='試験港');
+  await press('a');
+  assert.match(await page.getAttribute('.screen canvas','aria-label'),/おはよう/);
+  await switchTo('wasm');
+  await switchTo('js');
+  data.scripts.guard[0][2]=0;
+  await open();
+  await page.waitForFunction(()=>document.querySelector('#project').textContent.includes('読込失敗'));
+  assert.match(await page.getAttribute('.screen canvas','aria-label'),/おはよう/);
+  await page.click('#restore');
+  assert.equal(await read('map'),'西岸の渡し場');
+  await switchTo('wasm');
   let release;
   const wait=new Promise(resolve=>{release=resolve;});
   await page.route('**/ferry.wasm',async route=>{

@@ -6,7 +6,7 @@ GB版『魔界塔士Sa・Ga』と『Sa・Ga2 秘宝伝説』のゲームシス�
 
 [公開ページ](https://kyorohiro.github.io/tetorica-dmg-saga-engine/) · [ROM不要の渡し場デモ](https://kyorohiro.github.io/tetorica-dmg-saga-engine/viewer/?demo)
 
-[Phase 2　灯台の渡し場](docs/PHASE-2.md) · [自作フィールドを歩く](docs/engine/)　下記のローカルサーバーで [/engine/](http://127.0.0.1:8080/engine/) を開く。
+[Phase 3　外部フィールドデータ](docs/PHASE-3.md) · [Phase 2　灯台の渡し場](docs/PHASE-2.md) · [自作フィールドを歩く](docs/engine/)　下記のローカルサーバーで [/engine/](http://127.0.0.1:8080/engine/) を開く。
 
 ## ローカルのROM置き場
 

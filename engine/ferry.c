@@ -13,6 +13,37 @@ typedef struct { int x,y,w,h,color; } Rect;
 typedef struct { int first,count; } Brush;
 #include "ferry.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+// Validated by project.mjs before transfer. No pointers cross the JS boundary.
+static uint8_t project[4+2*164+16*64*4+64*70];
+static const char *grid[2][10];
+static Map maps[2];
+static Instruction code[16][64];
+static const Instruction *scripts[16];
+static const uint8_t *messages[64];
+static World world;
+
+EMSCRIPTEN_KEEPALIVE uint8_t *ferry_data(unsigned size) {
+    return size==sizeof project ? project : NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
+    world=(World){maps,scripts,project[0],project[1],project[2],project[3],0};
+    const uint8_t *p=project+4;
+    for(int i=0;i<2;i++,p+=164){
+        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],p[3]};
+        for(int y=0;y<10;y++) grid[i][y]=(const char *)(p+4+y*16);
+    }
+    for(int i=0;i<16;i++){
+        scripts[i]=code[i];
+        for(int j=0;j<64;j++,p+=4)
+            code[i][j]=(Instruction){(enum Opcode)p[0],p[1],p[2],p[3]};
+    }
+    for(int i=0;i<64;i++,p+=70) messages[i]=p;
+}
+#endif
+
 static FieldVideo video;
 static uint8_t sheet[32*32*16];
 static int cols, used;
@@ -130,7 +161,6 @@ static void compose(const Field *s,int x,int y,int pose) {
 }
 
 #ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
 #define API EMSCRIPTEN_KEEPALIVE
 #else
 #define API static

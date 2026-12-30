@@ -31,7 +31,7 @@ function background(world,s){
     const seed=(i*7+j*13+i*j)%11;
 
     ground(box,x,y,t,seed,i>0 && tileAt(world,s,i-1,j)!=='~');
-    if((t==='H'||t==='L') && row[i-1]!==t && map.rows[j-1][i]!==t){
+    if((t==='H'||t==='L') && row[i-1]!==t && map.rows[j-1]?.[i]!==t){
       buildings.push({x,y,t});
     }
   }));

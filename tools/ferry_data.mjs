@@ -13,31 +13,33 @@ export function id(list,name){
 }
 
 // Generate data only. Neither implementation supplies the other's control flow.
-export function fixture(art=false){
-  const rows=[],texts=[];
+export function fixture(art=false,world=ferry){
+  const maps=Object.keys(world.maps),scripts=Object.keys(world.scripts);
+  const rows=['#ifndef __EMSCRIPTEN__'],texts=[];
   assert.equal(maps.length,2);
   for(const [i,name] of maps.entries()){
-    const m=ferry.maps[name];
+    const m=world.maps[name];
     assert.ok(m.rows.every(r=>r.length===m.rows[0].length));
     rows.push('static const char *rows'+i+'[]={'+m.rows.map(r=>JSON.stringify(r)).join()+'};');
   }
   rows.push('static const Map maps[]={');
   maps.forEach((name,i)=>{
-    const {rows:grid,npc,exit}=ferry.maps[name];
+    const {rows:grid,npc,exit}=world.maps[name];
     rows.push('{rows'+i+','+[grid[0].length,grid.length,npc.x,npc.y,id(scripts,npc.script),id(scripts,exit)].join()+'},');
   });
   rows.push('};');
   scripts.forEach((name,i)=>{
     rows.push('static const Instruction code'+i+'[]={');
-    for(const [op,a,b=0,c=0] of ferry.scripts[name]){
+    for(const [op,a,b=0,c=0] of world.scripts[name]){
       const arg=op==='WARP'?id(maps,a):op==='SAY'?texts.push(a)-1:op==='END'?0:id(bits,a);
       rows.push('{'+[op==='IF'?'IF_FLAG':op,arg,b,c].join()+'},');
     }
     rows.push('};');
   });
   rows.push('static const Instruction *scripts[]={'+scripts.map((_,i)=>'code'+i).join()+'};');
-  const {map,x,y,facing}=ferry.start;
+  const {map,x,y,facing}=world.start;
   rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),id(bits,'pass')].join()+'};');
+  rows.push('#endif');
   if(art) rows.push(artData(texts));
   return rows.join('\n');
 }
@@ -72,6 +74,6 @@ function artData(texts){
     const bytes=[...text.replaceAll(' ','　').normalize('NFD')].map(c=>c==='\n'?254:id(chars,c));
     return '(const uint8_t[]){'+bytes.join()+',255}';
   });
-  rows.push('static const uint8_t *const messages[]={'+lines.join(',\n')+'};');
+  rows.push('#ifndef __EMSCRIPTEN__','static const uint8_t *const messages[]={'+(lines.join(',\n')||'0')+'};','#endif');
   return rows.join('\n');
 }

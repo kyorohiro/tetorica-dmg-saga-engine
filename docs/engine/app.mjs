@@ -1,14 +1,15 @@
 import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
-import {ferry as world} from './ferry.mjs';
+import {ferry} from './ferry.mjs';
+import {maxBytes,parseProject} from './project.mjs';
 import {start,input,firstDifference} from './field.mjs';
 import {display,walkPose} from './draw.mjs';
 
-let s=start(world);
+let world=ferry,s=start(world);
 const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
-const renderField=display(ctx,world);
+let renderField=display(ctx,world);
 const inspect=inspector();
 const image=ctx.createImageData(160,144);
 let wasm,active=false,pending=[];
@@ -34,6 +35,7 @@ async function load(){
     const response=await fetch(new URL('./ferry.wasm',import.meta.url));
     if(!response.ok) throw Error(response.statusText);
     wasm=await createFerry(await response.arrayBuffer());
+    if(world!==ferry) wasm.configure(world);
     for(const key of pending) wasm.send(key);
     pending=null;
   } catch {
@@ -110,7 +112,7 @@ function render(previous=s){
     s.flags.light?'灯台に明かりがともった。渡し守にもう一度話してみよう。':
     s.map==='river'?'橋を渡り、右端の矢印から灯台へ。':'灯台の右にいる灯台守に話しかけよう。';
   $('#speech').textContent=s.dialogue?map.npc.name+(s.paused?' · Step で次へ':' · A で次へ'):
-    s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
+    s.event?'イベントを実行中。Step で次へ。':s.hint||(world===ferry?goal:map.name+' · '+map.npc.name);
   ctx.canvas.setAttribute('aria-label',s.dialogue?map.npc.name+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人');
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
@@ -154,5 +156,42 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();
   if(!event.repeat||key!=='action') send(key);
 });
+let fileName='ferry.json',request=0;
+function replaceWorld(next,name){
+  wasm?.configure(next);
+  if(pending) pending=[];
+  world=next;
+  fileName=name;
+  s=start(world);
+  foot=0;
+  renderField=display(ctx,world);
+  $('#restore').disabled=world===ferry;
+  $('#project').textContent=name+(world===ferry?' · 標準データ':' · 読み込み完了');
+  render();
+}
+$('#open').onclick=()=>$('#file').click();
+$('#file').onchange=async event=>{
+  const file=event.target.files[0];
+  if(!file) return;
+  event.target.value='';
+  const id=++request;
+  try {
+    if(file.size>maxBytes) throw Error('128 KiB 以下のファイルを選んでください。');
+    const text=await file.text();
+    if(id===request) replaceWorld(parseProject(text),file.name);
+  } catch(e){
+    if(id===request) $('#project').textContent=fileName+' を継続中。読込失敗　'+e.message;
+  }
+};
+$('#restore').onclick=()=>{ request++; replaceWorld(ferry,'ferry.json'); };
+$('#save').onclick=()=>{
+  const link=document.createElement('a');
+  const pretty=JSON.stringify(world,null,2);
+  const text=new TextEncoder().encode(pretty).length<=maxBytes?pretty:JSON.stringify(world);
+  link.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  link.download=fileName.replace(/\.json$/i,'')+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
 render();
 load();

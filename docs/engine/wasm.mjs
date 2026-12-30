@@ -1,14 +1,25 @@
 import {ferry} from './ferry.mjs';
 
 const keys=['up','down','left','right','action','pause','step'];
-const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
+import {encodeProject} from './project.mjs';
 
 // Mirror the C snapshot, including the current PC and the ten most recent instructions.
-export async function createFerry(bytes){
+export async function createFerry(bytes,world=ferry){
   const {instance}=await WebAssembly.instantiate(bytes);
   const c=instance.exports;
   c._initialize();
-  c.ferry_reset();
+  let maps,scripts;
+  function configure(world){
+    maps=Object.keys(world.maps);
+    scripts=Object.keys(world.scripts);
+    const data=encodeProject(world);
+    const address=c.ferry_data(data.length);
+    if(!address) throw Error('Incompatible field data');
+    new Uint8Array(c.memory.buffer,address,data.length).set(data);
+    c.ferry_configure();
+    c.ferry_reset();
+  }
+  configure(world);
   const buffer=c.memory.buffer;
   const state=new Int32Array(buffer,c.ferry_state(),48);
   const oam=new Uint8Array(buffer,c.ferry_oam(),160);
@@ -40,5 +51,5 @@ export async function createFerry(bytes){
     video.wy=state[14];
     return {pixels,video};
   }
-  return {send,check,frame};
+  return {send,check,frame,configure};
 }

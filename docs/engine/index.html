@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>灯台の渡し場 · Tetorica DMG</title>
 <link rel="stylesheet" href="style.css">
-<header><a href="../">← Tetorica DMG</a><span>PHASE 02　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
+<header><a href="../">← Tetorica DMG</a><span>PHASE 03　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
 <main>
 <section>
 <div class="heading">
@@ -27,6 +27,13 @@
 <button data-key="action">A　話す / 次へ</button>
 </div>
 <p>黒い帽子を矢印キーで移動。相手の方を向いて A または Enter。</p>
+<div class="project">
+<input type="file" id="file" accept=".json,application/json" hidden>
+<button id="open">JSON を開く</button>
+<button id="save">書き出す</button>
+<button id="restore" disabled>標準に戻す</button>
+</div>
+<p id="project" role="status">ferry.json · 標準データ</p>
 </section>
 <section>
 <div class="bar"><nav aria-label="解析表示">

@@ -670,6 +670,7 @@ test('Local Goddess joins before 06:4D but leaves before the recovery in event 0
   assert.ok(!run([1]).steps.some(s=>s.id===0 || s.op===0x3e));
   assert.equal(run([0]).end,'battle');
   const result=run([0,0]);
+  assert.deepEqual(result.steps.find(s=>s.pc===0x680f).writes,[[0xc354,255]]);
   assert.equal(result.end,'finished');
   assert.deepEqual(result.steps.filter(s=>s.id===0 || s.op===9 || s.op===0x3e)
     .map(s=>[s.bank,s.pc,s.op,s.after??s.returned??s.includeFifth]),[
@@ -727,5 +728,20 @@ test('Local return route 06:C4 to 06:AF meets the 00:04 direction switch before 
     assert.deepEqual(moves.map(e=>e.arg),[n===5 || n===15?0:1]);
     assert.equal(steps.find(s=>s.id===15 && s.after!=null).after,n===4?15:n===5?3:n===15?5:4);
     assert.ok(!steps.some(s=>s.id===0 && s.after!=null));
+  }
+});
+
+test('Local Door and Teleport scripts retain Goddess and select consecutive transfer records',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file);
+  for(let i=0;i<16;i++){
+    const state=new Uint8Array(32), flags=new Uint8Array(flagCount);
+    state.set([3,4,14,15],12);
+    state[0]=11;
+    const result=dialogue(rom,scriptEntry(rom,0,0x60+i),state,[]);
+    assert.equal(result.end,'finished');
+    const events=transfers(rom,result.steps,state,flags);
+    assert.deepEqual(events.map(({event:e})=>[e.type,e.arg,e.destination]),[[14,16+i,0x6fc0+4*i]]);
+    for(const step of result.steps) applyStep(step,state,flags);
+    assert.deepEqual([state[0],state[13]],[11,4]);
   }
 });

@@ -579,6 +579,7 @@ function previewScript(out,result,player,talk) {
       if (s.events) action+=' · フィールド処理';
       else if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
       if (s.writes) action+=' → '+describeWrites(s.writes)+' → 続行';
+      if (s.op===0x4c) action+=' · ドアとテレポートのフィールド使用を禁止';
       if (s.op===0x34) action+=' · 仲間の作成（01:5006、枠1〜3）'+
         (s.creationComplete ? ' · 作成完了と仮定して復帰（メンバー情報は未反映）' : '');
       if (s.op===0x4d) action+=' · 入力待ち後に 00:0200 へ';

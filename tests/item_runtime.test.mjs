@@ -2401,6 +2401,7 @@ test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occup
   talking=false;
   const state=()=>[ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc2fd],ram[0xc2d9],ram[0xc293],ram[0xc294]];
   assert.deepEqual(state(),[11,0x34,0xef,67,0x7c,1]);
+  assert.equal(ram[0xc354],0);
   walk(128,21);
   assert.deepEqual(events,[[6,0xbf],[1,0xe6],[7,2]]);
   assert.deepEqual(position(),[32,33]);
@@ -2480,5 +2481,56 @@ test('Local SM83: post-battle 01:E7 removes the hall blocker on return without r
     assert.equal(ram[0xc2f6]>>4,0);
     assert.equal(ram[0xd8a0],talk?0x41:0xc1);
     assert.equal(ram[0xd660]>>7,Number(talk));
+  }
+});
+
+test('Local SM83: C354 gates Door and Teleport before destination selection',local,async()=>{
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  let choice;
+  const dispatch=new Error('stop at first dialogue instruction');
+  const {rom,ram,call,reached}=await machine(1,[0x5e0d,8,0x1b9,0x195,0x5f22,0x5eb1],false,(pc,r,bank,bytes)=>{
+    if(pc===0x1b9) r[0xff8c]=choice;
+    if(pc===0x191b) return 0xc9;
+    if(pc===0x710) throw dispatch;
+    if(pc>=0x4000 && pc<0x8000 && bank!==1) return bytes[(bank-1)*0x4000+pc];
+  });
+  const initial=call.save();
+  for(const [id,name,count] of [[0x77,'ドア',3],[0xf3,'テレポート',30]]){
+    assert.equal(textRun(rom,15,0x6640+8*id,8).text.trim(),name);
+    assert.equal(rom[0x33e80+id],count);
+    function use(lock,index){
+      choice=index;
+      call.restore(initial);
+      reached.length=0;
+      ram.fill(0,0xc000);
+      ram[0xff88]=ram[0x2100]=1;
+      ram.set([0xcb,0,0xc9],0xc0e9);
+      ram.set([0x3e,0,0xc3],0xc0e4);
+      ram.set([0,0xc8],0xc779);
+      ram[0xc2a0]=0xe4;
+      ram[0xc207]=100;
+      ram[0xc20f]=ram[0xcff0]=id;
+      ram[0xc210]=count;
+      ram[0xc2f6]=0xb0;
+      ram[0xc2fc]=0x34;
+      ram.set([0x33,0x62],0xc2a5);
+      ram[0xc354]=lock;
+      call(0x5bc6);
+    }
+    for(let lock=1;lock<256;lock++){
+      use(lock,0);
+      assert.deepEqual(reached,[]);
+      assert.deepEqual([ram[0xffb2],ram[0xff9f],ram[0xc210]],[19,19,count]);
+    }
+    use(0,255);
+    assert.deepEqual(reached,[0x5e0d,8,8,0x1b9]);
+    assert.equal(ram[0xc210],count);
+    // Inject selector results independently of the unlocked menu entries.
+    for(let i=0;i<16;i++){
+      assert.throws(()=>use(0,i),e=>e===dispatch);
+      assert.deepEqual([...call.save().registers.slice(2,4)],[0,0x60+i]);
+      assert.equal(ram[0xffa2]+256*ram[0xffa3],scriptEntry(rom,0,0x60+i).pc);
+      assert.equal(ram[0xc210],count-1);
+    }
   }
 });

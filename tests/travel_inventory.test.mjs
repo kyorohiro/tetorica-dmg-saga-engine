@@ -83,3 +83,31 @@ test('00:85の秘宝消去後も開封済みの箱は復活せず、未開封の
   reset();
   place(last,true);
 });
+
+test('F0:18 combines slot counts with masks but always writes total 78',local,async()=>{
+  const {createCpu}=await import(cpu);
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const ram=new Uint8Array(65536);
+  const call=createCpu(a=>{
+    if(a===0x3c93) return 0xc9; // omit refresh
+    if(a<0x4000) return rom[a];
+    if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
+    return ram[a];
+  },(a,v)=>{
+    assert.ok(a>=0xc000 || a===0x2100);
+    ram[a]=v;
+  },0xfffe,0,0);
+  for(let seed=0;seed<256;seed++){
+    ram[0xff88]=ram[0x2100]=11;
+    ram.set([0x36,0x65],0xffa2);
+    ram.fill(seed,0xc2d9,0xc2f6);
+    call(0x710);
+    assert.equal(ram[0xffa2]+256*ram[0xffa3],0x6539);
+    assert.equal(ram[0xc2d9],78);
+    for(let n=0;n<14;n++){
+      assert.equal(ram[0xc2da+2*n],seed|(n<8?9:1));
+      assert.equal(ram[0xc2db+2*n],rom[0x33f80+n]);
+    }
+  }
+});

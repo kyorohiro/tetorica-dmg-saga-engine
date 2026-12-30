@@ -278,6 +278,8 @@ function describeFieldEvent(e) {
     ' を入手（仮定） · 最初の空き枠へ。満杯なら入れ替える枠を選ぶまで待機。'+
     '初期使用回数 '+(e.item.uses===0xfe?'表示なし':e.item.uses)+'（0C:'+hex(e.item.usesAddress)+'）';
   if (e.slot!=null) text+=' · '+hex(e.slot)+' と C2D9 を各+1 · '+hex(e.slot+1)+' ← 0C:'+hex(0x7f80+e.arg);
+  if (e.type===0xf0 && e.arg===0x17) text+=' · 秘宝を全消去（14枠の個数と付随値、合計を0にする。開封記録は残る）';
+  if (e.type===0xf0 && e.arg===0x18) text+=' · 秘宝の合計を78個に設定。個数は番号00〜07で OR $09、08〜0Dで OR $01。付随値は0C:7F80から再読込';
   if (e.writes) text+=' · '+describeWrites(e.writes);
   return text;
 }

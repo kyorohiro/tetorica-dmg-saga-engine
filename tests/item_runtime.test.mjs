@@ -2620,3 +2620,50 @@ test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
   }
   assert.deepEqual(approaches,[['06:AE',63,0x5c,0x6af],['06:C4',63,0x5c,0x6af]]);
 });
+
+test('Local SM83: 5FF9 paths to 06:BA with and without 00:55',local,async()=>{
+  const calls=[];
+  const {ram,call}=await routeMachine((pc,r)=>{
+    if([0x1a6f,0x3249,0x212c,0x2178].includes(pc)) return 0xc9;
+    if(pc===0x1ad9 || (pc===0x391d && r[0xc443]===0)) calls.push(r[0xc443]*256+r[0xc442]);
+  },true);
+  const base=call.save();
+  for(const [id,stage,via] of [[0xb1,0,false],[0xc5,0,false],[0xb7,3,false],[0xb1,0,true]]){
+    call.restore(base);
+    ram.fill(0,0xc000);
+    ram[0xff88]=ram[0x2100]=7;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set([0,0xc8],0xc779);
+    ram[0xc2fc]=stage<<4;
+    ram[0xc302]=0xd0;
+    ram.set([id,6],0xc442);
+    call(0x391d);
+    calls.length=0;
+    call(0x1a43);
+    function walk(path){
+      for(const c of path){
+        ram[0xff89]={L:32,R:16,U:64,D:128}[c];
+        call(0x1a43);
+        ram[0xff89]=0;
+        for(let n=0;n<16 && ram[0xc43d];n++) call(0x1a43);
+        assert.equal(ram[0xc43d],0);
+        call(0x1a43);
+      }
+    }
+    const location=()=>[ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c]+5,ram[0xc42d]+4];
+    assert.deepEqual(location(),id===0xb7?[0x5ff9,30,12]:[0x5ff9,32,27]);
+    if(via){
+      walk('LLLLUUULLLUUUUU');
+      assert.deepEqual(location(),[0x6174,24,23]);
+      assert.equal(ram[0xc302],0xe0);
+      walk('D');
+      assert.deepEqual(location(),[0x5ff9,25,20]);
+      walk('RRRRRUUUUUUUUR');
+    }else if(id===0xb7) walk('R');
+    else walk('LL'+'U'.repeat(15)+'R');
+    assert.deepEqual(location(),[0x6010,23,31]);
+    assert.deepEqual(calls,via?[0x31,0x55,0x6c7,0x31,0x6ba]:
+      id===0xb7?[0x31,0x6ba]:[0x31,0x31,0x6ba]);
+    assert.equal(ram[0xc302],via?0xe0:0xd0);
+  }
+});

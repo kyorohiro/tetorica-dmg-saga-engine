@@ -1964,10 +1964,13 @@ test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 reset
   }
 });
 
-async function returnMap({randomIndex=0,observe,allowTileMap=false}={}){
+async function returnMap({randomIndex=0,observe,allowTileMap=false,fromHall=false}={}){
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
+  const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
+  let atGate=false;
   const transfers=[], scripts=[];
   const {rom,ram,call}=await routeMachine((pc,r)=>{
+    if(atGate && dialogue.has(pc)) return 0xc9;
     const override=observe?.(pc,r,call);
     if(override!==undefined) return override;
     if(skip.has(pc)) return 0xc9; // loop back edge, random actor movement, graphics
@@ -1985,13 +1988,59 @@ async function returnMap({randomIndex=0,observe,allowTileMap=false}={}){
   call(0x0f48);
   ram[0xc294]=0;
   const member=ram.slice(0xc280,0xc2a0);
-  ram.set([0x7e,0x60],0xc2a5);
-  ram.set([27,253,80,64],0xc42c);
-  ram.set([0xac,6],0xc442);
+  ram.set(fromHall?[0x33,0x62]:[0x7e,0x60],0xc2a5);
+  ram.set([27,fromHall?48:253,80,64],0xc42c);
+  ram.set([fromHall?0xc4:0xac,6],0xc442);
   call(0x391d);
   const mapId=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[ram[0xc42c]+5,(ram[0xc42d]+4)&255];
   assert.equal(mapId(),0x61fe);
+  if(fromHall){
+    const walk=(key,n)=>{for(let i=0;i<n;i++) step(key);};
+    const check=(map,y,flags)=>{
+      assert.equal(mapId(),map);
+      assert.deepEqual(position(),[32,y]);
+      assert.equal(ram[0xc2fd],flags);
+    };
+    const ride=y=>{
+      for(let i=0;i<1100 && (position()[1]!==y || ram[0xc43d]);i++) call(0x1a43);
+      assert.equal(ram[0xc43d],0);
+    };
+    check(0x61fe,34,0xef);
+    walk(128,3);
+    step(16);
+    check(0x6097,2,0xef);
+    walk(128,4);
+    ride(59);
+    check(0x6097,59,0xe3);
+    walk(128,3);
+    call(0x1a43);
+    check(0x6010,29,0xe3);
+    walk(128,13);
+    check(0x5ff9,13,0xe3);
+    step(128);
+    walk(16,8);
+    step(64);
+    check(0x607e,61,0xf3);
+    walk(64,3);
+    ride(5);
+    walk(64,3);
+    check(0x607e,2,0xff);
+    atGate=true;
+    ram[0xff89]=1;
+    call(0x1a43);
+    ram[0xff89]=0;
+    atGate=false;
+    check(0x607e,1,0xff);
+    call(0x1a43);
+    assert.equal(mapId(),0x61fe);
+    assert.equal(ram[0xc2fd],0xff);
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
+    assert.deepEqual(transfers,[[6,0xaf],[6,0xab],[6,0xa9],[6,0xbb],[6,0xac]]);
+    assert.deepEqual(scripts,[[4,6],[4,58],[0x32,61],[0x9d,62],[0x85,36],
+      [0x32,61],[4,58],[4,6],[0x4c,2]]);
+    transfers.length=scripts.length=0;
+  }
   assert.deepEqual(position(),[29,41]);
   function step(key){
     ram[0xff89]=key;
@@ -2061,10 +2110,11 @@ async function southBelt(options){
     expected[0x14]=heart;
     assert.deepEqual(ram.slice(0xc280,0xc2a0),expected);
   }
+  const flag=options?.fromHall?0x10:0;
   for(let x=28;x>=22;x--) assert.deepEqual(step(32),[x,41]);
-  check(0x5fe8,32,2,0xef);
+  check(0x5fe8,32,2,0xef|flag);
   for(let y=3;y<=6;y++) assert.deepEqual(step(128),[32,y]);
-  check(0x5fe8,32,7,0xe5);
+  check(0x5fe8,32,7,0xe5|flag);
   // No further direction input until the belt has moved past the south end.
   for(let y=8;y<=59;y++){
     for(let i=0;i<17;i++){
@@ -2072,10 +2122,10 @@ async function southBelt(options){
       if(!ram[0xc43d]) break;
     }
     assert.equal(ram[0xc43d],0);
-    check(0x5fe8,32,y,y===59?0xe3:0xe5);
+    check(0x5fe8,32,y,(y===59?0xe3:0xe5)|flag);
   }
   step(128);
-  check(0x5fe8,32,60,0xe3);
+  check(0x5fe8,32,60,0xe3|flag);
   step(128);
   check(0x5fe8,32,61,0xf3);
   assert.deepEqual(step(128),[32,62]);
@@ -2091,8 +2141,8 @@ test('Local SM83: 06:8F south belt and 00:9C carry Goddess through 06:8C',local,
   await southBelt();
 });
 
-async function westExit(randomIndex,observe,allowTileMap=false){
-  const route=await southBelt({randomIndex,observe,allowTileMap});
+async function westExit(randomIndex,observe,options={}){
+  const route=await southBelt({randomIndex,observe,...options});
   // From (57,8) walk around the east edge, then approach the east 06:A7 tile.
   for(const [key,count] of [[16,1],[128,8],[32,28],[64,3]]){
     for(let i=0;i<count;i++) route.step(key);
@@ -2118,7 +2168,7 @@ test('Local SM83: encounter on 07:5F24 enters display setup before 06:A7',local,
     }
     if(pc===0x2e1e) r[0xff44]=lines[i++];
     if(pc===0x2e28) throw display;
-  },true),e=>e===display);
+  },{allowTileMap:true}),e=>e===display);
   assert.equal(i,lines.length);
   assert.deepEqual(trace,[0x28a1,0x1b66,0x0ede,0x191e,0x2ddc,0x2df9]);
 });
@@ -2231,7 +2281,7 @@ test('Local SM83: 00:84 battle 02 return opens the three occupied tiles only aft
       trace.push(pc);
       return 0xc9; // skip battle presentation and setup
     }
-  });
+  },{fromHall:true});
   const {ram,call,step,check,scripts}=route;
   ram[0xc0a9]=38;
   northStairs(route);

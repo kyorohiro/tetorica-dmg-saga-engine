@@ -1,0 +1,70 @@
+// Interpreter for the trusted two-map ferry fixture.
+#include "field.h"
+#include <string.h>
+
+void field_start(const World *w, Field *s) {
+    *s=(Field){.map=w->map,.x=w->x,.y=w->y,.facing=w->facing,.script=NO_SCRIPT};
+    s->visits[s->map]=1;
+}
+
+static void execute(const World *w, Field *s) {
+    int pc=s->pc, next=pc+1;
+    Instruction i=w->scripts[s->script][pc];
+    switch(i.op) {
+    case HAS:     if (s->items & (1u<<i.a)) next=i.b; break;
+    case IF_FLAG: if (s->flags & (1u<<i.a)) next=i.b; break;
+    case GIVE: s->items |= 1u<<i.a; break;
+    case SET: s->flags |= 1u<<i.a; break;
+    case SAY: s->dialogue=true; break;
+    case WARP:
+        s->map=i.a;
+        s->x=i.b;
+        s->y=i.c;
+        s->visits[i.a]++;
+        break;
+    case END: next=-1; break;
+    }
+    if (s->count<TRACE_SIZE) s->count++;
+    memmove(s->trace+1,s->trace,(s->count-1)*sizeof(Trace));
+    s->trace[0]=(Trace){s->script,pc,next};
+    if (next<0) s->script=NO_SCRIPT;
+    s->pc=next;
+}
+
+static void interact(const World *w, Field *s, enum Key key) {
+    static const int dx[]={0,0,-1,1}, dy[]={-1,1,0,0};
+    const Map *m=&w->maps[s->map];
+    if (key!=ACTION) s->facing=key;
+    int x=s->x+dx[s->facing], y=s->y+dy[s->facing];
+    if (x==m->npc_x && y==m->npc_y) {
+        if (key==ACTION) {
+            s->script=m->npc;
+            s->pc=0;
+        }
+        return;
+    }
+    if (key==ACTION || x<0 || y<0 || x>=m->width || y>=m->height) return;
+    char t=m->rows[y][x];
+    if (t=='<' || t=='>') {
+        s->script=m->exit;
+        s->pc=0;
+    } else if (strchr(".:f",t) || (t=='=' && (s->items & (1u<<w->bridge_item)))) {
+        s->x=x;
+        s->y=y;
+    }
+}
+
+void field_input(const World *w, Field *s, enum Key key) {
+    if (key==PAUSE) s->paused=!s->paused;
+    else if (key==STEP) {
+        if (s->paused && s->script!=NO_SCRIPT) {
+            s->dialogue=false;
+            execute(w,s);
+        }
+        return;
+    } else if (s->dialogue) {
+        if (key!=ACTION || s->paused) return;
+        s->dialogue=false;
+    } else if (s->script==NO_SCRIPT) interact(w,s,key);
+    while (s->script!=NO_SCRIPT && !s->paused && !s->dialogue) execute(w,s);
+}

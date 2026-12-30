@@ -495,6 +495,12 @@ function previewTalk(first,answers=[]) {
       if (s.order!=null) action+=' · 並び順を初期化 · C2A0 ← $'+hex(s.order);
       if (s.search!=null) action+=' · '+s.members+'人分と C2B9 から $'+hex(s.search)+' を検索'+
         (s.skip==null ? '' : s.skip ? ' · 一致なし → 4バイト飛ばす' : ' · 一致 → 続行');
+      if (s.op===0x47) {
+        action+=' · 選択結果 FF8C';
+        if (s.selection!=null) action+=' = $'+hex(s.selection);
+        if (s.selection===255) action+=' · FFB0 と C31A を保持';
+        else if (s.selectedValue!=null) action+=' · 0F:'+hex(s.lookup)+' → FFB0 と C31A に $'+hex(s.selectedValue);
+      }
       if (s.threshold!=null) action+=' · '+s.field+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
         ' が '+s.threshold+comparison(s.op)+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
       if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
@@ -527,12 +533,12 @@ function previewTalk(first,answers=[]) {
       list.append(item);
     }
     const last=steps.at(-1);
-    const reasons={battleStatus:'戦闘状態 C763 未確定',search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
+    const reasons={selection:'選択結果 FF8C 未指定',battleStatus:'戦闘状態 C763 未確定',search:'検索結果待ち',counter:last?.field+' の値が未指定',choice:'入力待ち',battle:'戦闘結果待ち',unsupported:'未対応命令 $'+hex(last?.op??0),boundary:'バンク境界',
       invalid:'表の参照先が範囲外',exception:'通常呼び出し以外',revisit:'再帰呼び出し',limit:dialogueLimit+'ステップの上限',fieldLimit:'フィールド処理の上限',restart:'起動処理への移行'};
     trace.append(summary,list);
     const status=end==='finished' ? 'スクリプト終了' : reasons[end]+'で追跡停止';
     out.append('静的予測 · '+status+'。状態の変更は反映操作までこの表示内のみ。');
-    if (end==='counter') {
+    if (end==='counter' || end==='selection') {
       const form=document.createElement('form');
       const label=document.createElement('label');
       label.textContent='命令 '+hex(last.op)+' · '+last.field+' の仮の値（10進） ';
@@ -541,7 +547,18 @@ function previewTalk(first,answers=[]) {
       label.append(input);
       const button=document.createElement('button');
       button.textContent='続行';
-      form.append(label,button,' '+last.threshold+comparison(last.op));
+      form.append(label,button);
+      if (end==='selection') form.append(' 255 で保持。実際に選べる範囲は未確認。');
+      else {
+        form.append(' '+last.threshold+comparison(last.op));
+        if (last.op===0x44) {
+          const prior=steps.findLast(s=>s.op===0x47);
+          if (prior?.selectedValue!=null) {
+            input.value=prior.selectedValue;
+            form.append(' 直前の命令47の書き込み値を仮入力。');
+          }
+        }
+      }
       form.onsubmit=event=>{
         event.preventDefault();
         previewTalk(first,[...answers,input.valueAsNumber]);

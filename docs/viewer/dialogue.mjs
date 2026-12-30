@@ -196,6 +196,21 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=2+step.skip;
       continue;
     }
+    if (op===0x47) {
+      // 00:0FC7 consumes the menu result, not a script operand.
+      step.field='FF8C';
+      const index=answers[decision++];
+      if (!Number.isInteger(index) || index<0 || index>255) return {steps,end:'selection'};
+      step.selection=index;
+      if (index!==255) {
+        step.lookup=0x7aee+index;
+        const source=14*0x4000+step.lookup;
+        if (source>=rom.length) return {steps,end:'boundary'};
+        step.selectedValue=rom[source];
+      }
+      pc++;
+      continue;
+    }
     if (op===0x44) {
       // 00:0C08 reads FF B0 anew. Zero is a comparison operand too.
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};

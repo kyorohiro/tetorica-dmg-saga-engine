@@ -456,11 +456,27 @@ test('44 compares zero too and requests a fresh FFB0 on the next read',()=>{
   assert.equal(dialogue(rom,start,[],[1]).steps.at(-1).pc,start.pc+6);
 });
 
+test('47 reads the selected byte from bank 15 and consumes no operand',()=>{
+  const rom=new Uint8Array(0x40000);
+  rom.set([0x47,0],start.pc);
+  for(const bad of [undefined,-1,256,0.5]) assert.equal(dialogue(rom,start,[],[bad]).end,'selection');
+  for(const index of [0,1,254,255]){
+    rom[0x3faee+index]=123;
+    const {steps,end}=dialogue(rom,start,[],[index]);
+    assert.equal(end,'finished');
+    assert.equal(steps[1].pc,start.pc+1);
+    assert.equal(steps[0].selectedValue,index===255?undefined:123);
+  }
+  const short=rom.subarray(0,0x3faee);
+  assert.equal(dialogue(short,start,[],[0]).end,'boundary');
+  assert.equal(dialogue(short,start,[],[255]).end,'finished');
+});
+
 test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file);
   const maps=inventory(rom.subarray(0x1c000,0x20000));
   const targets=new Set([0x5444,0x5458,0x5463,0x547f,0x54a2,0x54f7]);
-  const writes=new Set(), routes=new Set(), ends={};
+  const writes=new Set(), routes=new Set(), ends={}, selections={};
   for(let n=0;n<16;n++){
     const state=new Uint8Array(32);
     state[6]=n;
@@ -475,6 +491,12 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
           assert.ok(answers.length<32);
           const {steps,end}=dialogue(rom,entry,state,answers);
           const last=steps.at(-1);
+          if(end==='selection'){
+            const site=last.bank.toString(16)+'/'+last.pc.toString(16);
+            selections[site]=(selections[site]??0)+1;
+            paths.push([...answers,0],[...answers,255]);
+            continue;
+          }
           if(end==='choice'||end==='search'||end==='battle'||end==='counter'){
             const t=last.threshold;
             const options=end==='battle'?[0]:end!=='counter'?[0,1]:
@@ -502,7 +524,8 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
       }
     }
   }
-  assert.deepEqual(ends,{finished:7588,exception:48,'34':16,'47':147,'40':96,'4c':16});
+  assert.deepEqual(selections,{'b/4786':147});
+  assert.deepEqual(ends,{finished:7888,exception:48,'34':16,'40':96,'4c':16});
   assert.deepEqual(writes,new Set([
     '5366/0/8/b/474c=1','53ac/0/29/b/4aeb=2','541f/1/86/a/58ba=3',
     '54a2/1/94/a/5baf=4','547f/1/93/a/5ba7=5','547f/1/92/a/5a45=6',

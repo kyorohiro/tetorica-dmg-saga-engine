@@ -731,3 +731,17 @@ test('Local SM83: dialogue 44 compares FFB0 and skips exactly four bytes on mism
     assert.equal(ram[0xffa2]+256*ram[0xffa3],value===9?0x473e:0x4742);
   }
 });
+
+test('Local SM83: dialogue 47 maps FF8C or preserves both registers on FF',local,async()=>{
+  const {rom,ram,call}=await machine(11,[0x14e3,8,0x18dc,0x1518]);
+  const handler=rom.readUInt16LE(0x13d7+2*0x47);
+  assert.equal(handler,0x0fc7);
+  for(let index=0;index<=255;index++){
+    ram[0xff8c]=index;
+    ram[0xffb0]=0x41;
+    ram[0xc31a]=0x42;
+    call(handler);
+    const value=rom[0x3faee+index];
+    assert.deepEqual([ram[0xffb0],ram[0xc31a]],index===255?[0x41,0x42]:[value,value]);
+  }
+});

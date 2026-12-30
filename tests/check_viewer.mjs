@@ -333,6 +333,15 @@ async function checkLocalRom(page,errors) {
   await page.fill('#talkResult form input','9');
   await page.click('#talkResult form button');
   assert.match(await page.textContent('#talkResult ol'),/0B:474C/);
+  await page.click('#talk');
+  await page.getByRole('button',{name:'0 で続行',exact:true}).click();
+  assert.match(await page.textContent('#talkResult form'),/FF8C/);
+  await page.fill('#talkResult form input','7');
+  await page.click('#talkResult form button');
+  assert.match(await page.textContent('#talkResult ol'),/0F:7AF5.*C31A に \$09/);
+  assert.equal(await page.inputValue('#talkResult form input'),'9');
+  await page.click('#talkResult form button');
+  assert.match(await page.textContent('#talkResult ol'),/0B:474C/);
   await page.fill('#filter','59E8');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(3) button');

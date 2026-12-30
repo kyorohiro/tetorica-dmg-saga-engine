@@ -153,7 +153,7 @@
 | `44` | 動作 | [日本版でも FFB0 が引数と異なると4バイト飛ばす](PHASE-1.md#命令44の再検査) | [2192-2198](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2192-L2198) |
 | `45` | 動作 | 値が引数未満なら4バイト飛ばす | [2201-2207](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2201-L2207) |
 | `46` | 部分 | バンク切り替えを伴う複数の呼び出し | [2765-2777](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2765-L2777) |
-| `47` | 部分 | ウィンドウ処理と別バンク読み取り | [2870-2887](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2870-L2887) |
+| `47` | 部分 | [引数なし。FF8C が FF 以外なら 0F:7AEE＋選択値の1バイトを FFB0 と C31A に書く](PHASE-1.md#命令47の選択結果と命令44) | [2870-2887](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2870-L2887) |
 | `48` | 部分 | 2バイトを読んで別バンク処理へ。3F と呼び先が異なる | [2320-2328](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2320-L2328) |
 | `49` | 部分 | セーブRAMを有効にして複数領域を参照。セーブ実行とは未確定 | [2245-2295](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2245-L2295) |
 | `4A` | 部分 | 2箇所に定数を書き込む。用途不明 | [3738-3743](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3738-L3743) |

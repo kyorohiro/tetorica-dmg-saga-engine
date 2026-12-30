@@ -1,4 +1,4 @@
-import {bootSP,seedMenuStack} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP,seedMenuStack} from './sm83_stack.mjs';
 import {reach67} from './travel_to67.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -1679,7 +1679,7 @@ test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,as
   for(let n=0;n<16;n++){
     ram.fill(0,0xc000,0xe000);
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2f6]=0xb0;
     ram[0xc2fc]=4;
     ram[0xc2fd]=n;
@@ -1767,7 +1767,7 @@ test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB to the 06:A
     call.restore(initial);
     ram.fill(0,0xc000,0xe000);
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2f6]=0xb0;
     ram[0xc2fc]=n*16+4;
     ram[0xc2fd]=0xe3;
@@ -1923,7 +1923,7 @@ test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 reset
     ram.fill(0,0xc000);
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2a0]=0xe4;
     ram[0xc2f6]=0xb0;
     ram[0xc2fc]=0x34;
@@ -1980,7 +1980,7 @@ async function returnMap({randomIndex=0,observe,allowTileMap=false,arrival,fromH
     if(pc===0x391d && r[0xc443]===0) scripts.push([r[0xc442],(r[0xc42d]+4)&255]);
   },true,allowTileMap);
   ram.set([0xcb,0,0xc9],0xc0e9);
-  ram.set([0,0xc8],0xc779);
+  seedDialogueStack(ram);
   ram[0xc2a0]=0xe4;
   ram[0xc2f6]=0xb0;
   ram[0xc2fc]=0x34;
@@ -2364,7 +2364,7 @@ test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occup
     if(pc===0x391d && r[0xc443]<10) events.push([r[0xc443],r[0xc442]]);
   },true);
   ram.set([0xcb,0,0xc9],0xc0e9);
-  ram.set([0,0xc8],0xc779);
+  seedDialogueStack(ram);
   ram[0xc2a0]=0xe4;
   ram[0xc2fd]=0xef;
   ram[0xc2d9]=67;
@@ -2449,7 +2449,7 @@ test('Local SM83: post-battle 01:E7 removes the hall blocker on return without r
     }
   },true);
   ram.set([0xcb,0,0xc9],0xc0e9);
-  ram.set([0,0xc8],0xc779);
+  seedDialogueStack(ram);
   ram[0xc2a0]=0xe4;
   ram[0xc354]=255; // 4C before the battle
   ram[0xc2fc]=0x39; // 00:42 success branch, state 00 remains zero
@@ -2511,7 +2511,7 @@ test('Local SM83: C354 gates Door and Teleport before destination selection',loc
       ram[0xff88]=ram[0x2100]=1;
       ram.set([0xcb,0,0xc9],0xc0e9);
       ram.set([0x3e,0,0xc3],0xc0e4);
-      ram.set([0,0xc8],0xc779);
+      seedDialogueStack(ram);
       ram[0xc2a0]=0xe4;
       ram[0xc207]=100;
       ram[0xc20f]=ram[0xcff0]=id;
@@ -2551,7 +2551,7 @@ test('Local SM83: state 18 limits the Door and Teleport cursor, independent of s
       call.restore(initial);
       ram.fill(0,0xc000);
       ram[0xff88]=ram[0x2100]=1;
-      ram.set([0,0xc8],0xc779);
+      seedDialogueStack(ram);
       ram.set([0xcb,0,0xc9],0xc0e9);
       ram.set([0x3e,0,0xc3],0xc0e4);
       ram[0xc2a0]=0xe4;
@@ -2688,7 +2688,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     ram.fill(0,0xc000);
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
     ram[0xc2fc]=stage<<4;
     ram[0xc302]=0xd0;
@@ -2913,7 +2913,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       menu.ram[0xff88]=menu.ram[0x2100]=1;
       menu.ram.set(rom.subarray(0xe6,0xef),0xc0e0);
       menu.ram.set(ram.subarray(0xc200,0xc380),0xc200);
-      menu.ram.set([0,0xc8],0xc779);
+      seedDialogueStack(menu.ram);
       menu.ram.set([0xcb,0,0xc9],0xc0e9);
       menu.ram.set([0x3e,0,0xc3],0xc0e4);
       menu.ram[0xc207]=100;
@@ -2972,7 +2972,7 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
     if(pc===0x1ad9 || (pc===0x391d && r[0xc443]<=1)) calls.push(r[0xc443]*256+r[0xc442]);
   },3000000,true);
   ram.set([0xcb,0,0xc9],0xc0e9);
-  ram.set([0,0xc8],0xc779);
+  seedDialogueStack(ram);
   ram.set(rom.subarray(0xe6,0xef),0xc0e0);
   ram[0xff44]=0x90;
   ram[0xc2a0]=0xe4;

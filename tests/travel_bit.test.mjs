@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -37,7 +37,7 @@ test('会話ビット3Aによる一覧と再読の変化',local,async()=>{
     },bootSP,0,0);
     r[0x2100]=r[0xff88]=7;
     r.set([0xcb,0,0xc9],0xc0e9);
-    r.set([0,0xc8],0xc779);
+    seedDialogueStack(r);
     r[0xc2f6]=0xa0;
     r[0xc2fc]=3<<4;
     r[0xc2fd]=0xf3;

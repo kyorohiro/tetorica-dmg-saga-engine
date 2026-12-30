@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -84,7 +84,7 @@ test('SM83 で状態08の進行と秘宝取得を確認',local,async()=>{
     battles.length=events.length=changes.length=0;
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2a0]=0xe4;
     ram[0xc2fd]=0xa3;
     ram[0xc2d9]=48;

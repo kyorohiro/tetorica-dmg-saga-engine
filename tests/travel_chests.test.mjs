@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -119,7 +119,7 @@ test('SM83 で秘宝の箱と01:9Fの再入力を確認',local,async()=>{
     events.length=0;
     skipDialogue=false;
     ram[0xff88]=ram[0x2100]=7;
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2a0]=0xe4;
     ram[0xc2fa]=j<<4;
     ram.set([0x5a,6],0xc442);

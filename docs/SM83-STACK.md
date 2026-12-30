@@ -22,3 +22,9 @@
 ```sh
 node --test tests/travel_finish.test.mjs tests/travel_racepath.test.mjs tests/travel_unlock.test.mjs tests/item_runtime.test.mjs
 ```
+
+## 会話の退避領域
+
+CPU の SP と独立した C779〜C77A は、通常版の 00:0262 に合わせて CCA0 から始める。部分実行でこの初期化を飛ばす場合は `seedDialogueStack(ram)` を呼ぶ。以前の C800 は[選曲の前に二択の窓で上書きされた](TRAVEL-CCSTACK.md)。
+
+変更前の32ファイル111試験を再実行し、既に CCA0 だった選曲経路と新規3ファイルを合わせた115試験が通過した。会話復帰のポインター期待値も基点を変更した。各試験が検査する結果の比較で、RAM全体の一致や全会話の最大深度は未確認。

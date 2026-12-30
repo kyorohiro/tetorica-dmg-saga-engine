@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -248,7 +248,7 @@ test('Local SM83: 01:E8 ending keeps the lock until startup clears work RAM',loc
     ram[0xc0a9]=38;
     ram.set([0xcb,0,0xc9],0xc0e9);
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram.set([0x4c,0x63],0xc2a5);
     ram.set([27,38,80,64],0xc42c);
     ram.set([0xbf,6],0xc442);

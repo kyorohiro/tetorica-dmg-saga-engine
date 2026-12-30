@@ -1,7 +1,7 @@
 import {route40} from './route_40.mjs';
 import {route42} from './route_42.mjs';
 import {route48} from './route_48.mjs';
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {route08} from './route_08.mjs';
 import {reach67} from './travel_to67.mjs';
 import {test} from 'node:test';
@@ -108,7 +108,7 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     battles.length=events.length=transfers.length=0;
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2a0]=0xe4;
     ram[0xc2fd]=0xff;
     const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);

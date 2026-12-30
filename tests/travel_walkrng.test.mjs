@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -69,7 +69,7 @@ test('07:5F24 通常歩行から初回遭遇までの乱数位置',local,async()
     r[a]=v;
   },bootSP,0,0);
   r[0xff88]=r[0x2100]=7;
-  r.set([0,0xc8],0xc779);
+  seedDialogueStack(r);
   r.set([0xcb,0,0xc9],0xc0e9);
   r[0xc2a0]=0xe4;
   r[0xc2f6]=0xb0;

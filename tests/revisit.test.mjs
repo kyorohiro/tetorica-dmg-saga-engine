@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
@@ -115,7 +115,7 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
     function visit(state,flags,target,trace,counter){
       const ram=new Uint8Array(65536);
       ram.set([0xcb,0,0xc9],0xc0e9);
-      ram.set([0,0xc8],0xc779);
+      seedDialogueStack(ram);
       ram[0xff88]=ram[0x2100]=7;
       state.forEach((v,i)=>ram[0xc2f6+(i>>1)]|=v<<(i%2?0:4));
       flags.forEach((v,i)=>ram[0xc306+(i>>3)]|=v<<(i&7));
@@ -155,7 +155,7 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
           fetched.push([...entry,op]);
           if(returning){
             returns.push([returning,...entry,ram[0xc77d]]);
-            assert.equal(ram[0xc779]+256*ram[0xc77a],0xc800+4*ram[0xc77d]);
+            assert.equal(ram[0xc779]+256*ram[0xc77a],0xcca0+4*ram[0xc77d]);
             returning=null;
           }
           if(!result.branch || (op===0x1a && counter==null) || ((op===0 || op===0x0e) && ram[0xc77d]===1 && !inText)) throw stop;

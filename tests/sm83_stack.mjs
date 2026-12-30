@@ -8,3 +8,8 @@ export function seedMenuStack(ram,call){
   ram[0xc7d7]=sp&255;
   ram[0xc7d8]=sp>>8;
 }
+
+// Japanese Rev 0, 00:0262. C800 is screen memory (see TRAVEL-CCSTACK).
+export function seedDialogueStack(ram) {
+  ram.set([0xa0,0xcc],0xc779);
+}

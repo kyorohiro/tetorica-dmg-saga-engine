@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -54,7 +54,7 @@ test('Local SM83: revisit 00:55 after 00:8E',local,async()=>{
     ram.fill(0);
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
     ram[0xc2a0]=0xe4;
     ram[0xc2fc]=0x30|d;

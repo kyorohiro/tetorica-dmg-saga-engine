@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -65,7 +65,7 @@ test('Local SM83: state 18 assignment, guard and increment drive the next travel
 
     // Keep C302 untouched while switching to the field item handler.
     ram[0xff88]=ram[0x2100]=1;
-    ram.set([0,0xc8],0xc779);
+    seedDialogueStack(ram);
     ram.set([0xcb,0,0xc9],0xc0e9);
     ram.set([0x3e,0,0xc3],0xc0e4);
     ram[0xc2a0]=0xe4;

@@ -1,6 +1,6 @@
 import {route42} from './route_42.mjs';
 import {route40} from './route_40.mjs';
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -89,7 +89,7 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
     // 00:0262 初期化値。C800 は選曲中に上書きされる。
-    ram.set([0xa0,0xcc],0xc779);
+    seedDialogueStack(ram);
     ram[0xc2a0]=0xe4;
     ram[0xc2fd]=0xff;
     ram.fill(255,0xc2b9,0xc2d9);

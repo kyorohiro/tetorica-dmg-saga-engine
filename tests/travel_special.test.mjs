@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -60,7 +60,7 @@ test('SM83 敗北時の一時転送と復帰位置を区別する',local,async()
   },bootSP,0,0);
   ram[0xff88]=ram[0x2100]=7;
   ram.set([0xcb,0,0xc9],0xc0e9);
-  ram.set([0,0xc8],0xc779);
+  seedDialogueStack(ram);
   ram[0xc2a0]=0xe4;
 
   ram[0xff44]=0x90;

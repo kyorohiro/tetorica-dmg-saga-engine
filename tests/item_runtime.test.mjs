@@ -4,6 +4,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {baseline,inventory} from '../docs/viewer/maps.mjs';
+import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
 
 const file='w/roms/SaGa2.gb';
 const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
@@ -581,22 +582,48 @@ test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=
 
 test('Local SM83: same form and declined meat preserve spent HP and uses through same-map battle return',local,async()=>{
   const snapshots=[];
-  let party;
+  let party,reward,input,rebuild,rebuilds;
+  const seen=new Set();
   const path=[];
-  const {ram,rom,call,reached}=await machine(13,[0x01dd,0x4152],true,(pc,r,bank)=>{
+  const {ram,rom,call,reached}=await machine(13,[0x4152],true,(pc,r,bank)=>{
     // Keep the event caller and bank trampoline, entering battle at victory.
     if(bank===13 && pc>=0x4000 && pc<=0x4002) return [0xc3,0x88,0x42][pc-0x4000];
-    if(bank===13 && pc===0x434e) party=r.slice(0xc200,0xc2a0);
+    if(bank===1){
+      if([0x6f6f,0x01ef,0xac,0x174,8,0x10,0x18].includes(pc)) return 0xc9;
+      if(pc===0x01b9){
+        path.push(pc);
+        assert.ok(input.length);
+        r[0xff8c]=input.shift();
+        return 0xc9;
+      }
+    }
+    if(bank===13 && pc===0x434e){
+      party=r.slice(0xc200,0xc2a0);
+      // Terrain unpacking reuses battle RAM, including the reward flags.
+      reward=r.slice(0xd845,0xd848);
+      // Run one full unpack per outcome for each enemy and input sequence.
+      rebuild=!seen.has(reward[0]!==0);
+      seen.add(reward[0]!==0);
+    }
+    if(pc===0x28fd && rebuild){
+      assert.deepEqual(r.slice(0xd000,0xe000),tiles);
+      rebuilds++;
+    }
     if([0x28f4,0x1ec2,0x2fb1,0x2232,0x28fd,0x0f0d,0x0f14].includes(pc)) path.push(pc);
     if(bank===3 && pc===0xac) return 0xc9; // sprite transfer
-    if(pc===0x2232 || pc===0x28fd) return 0xc9; // map rebuild and display tail
-    if(bank===1 && pc>=0x4000 && pc<0x8000) return rom[pc];
+    if((pc===0x2232 && !rebuild) || pc===0x28fd) return 0xc9; // map rebuild and display tail
+    if([1,8,9].includes(bank) && pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
     if(bank===13 && [0x4292,0x42b8,0x4349,0x434e,0x4359].includes(pc)){
       snapshots.push([pc,r[0xc204],r[0xc207]+256*r[0xc208],r[0xc210],r[0xc212]]);
     }
   });
+  const map=commands(rom,0x5943);
+  const tiles=drawTiles(map,new Uint8Array(32),rom);
   const spent=[111,7,4,2];
-  for(const enemy of [80,81]) for(const choice of [0,255]){
+  // Accept, decline, or cancel member selection and then decline.
+  for(const enemy of [80,81]) for(const choices of [[0,0],[255],[0,255,255]]){
+    rebuilds=0;
+    seen.clear();
     let drops=0;
     for(let seed=0;seed<256;seed++){
       ram.fill(0,0xc000,0xe000);
@@ -614,22 +641,25 @@ test('Local SM83: same form and declined meat preserve spent HP and uses through
       ram[0xd017]=2;
       ram[0xd500]=1;
       ram[0xd50a]=enemy;
-      ram[0xff8c]=choice;
+      input=choices.slice();
+      ram.set([map.offset&255,map.offset>>8,map.set],0xc44e);
       ram[0xc0a6]=seed;
       ram[0xc77a]=0xce; // scratch storage for 14FC / 1535
       snapshots.length=reached.length=path.length=0;
       call(0x0f04);
-      assert.deepEqual(path,[0x28f4,0x1ec2,0x2fb1,0x2232,0x28fd,0x0f0d,0x0f14]);
+      const offered=reward[0]!==0;
+      assert.deepEqual(path,[...(offered?choices.map(()=>0x01b9):[]),
+        0x28f4,0x1ec2,0x2fb1,0x2232,0x28fd,0x0f0d,0x0f14]);
       assert.deepEqual(ram.slice(0xc200,0xc2a0),party);
-      const offered=ram[0xd845]!==0;
+
       if(offered) drops++;
-      const eaten=offered && choice===0;
+      const eaten=offered && choices.at(-1)===0;
       const changed=eaten && enemy===81;
       const result=changed?[96,392,30,15]:spent;
-      assert.deepEqual(reached,[{script:8},...(offered?[0x01dd]:[]),
+      assert.deepEqual(reached,[{script:8},
         ...(eaten?[{script:9}]:[]),{script:10},0x4152]);
-      if(eaten) assert.equal(ram[0xd847],changed?96:111);
-      assert.equal(ram[0xd846],Number(changed));
+      if(eaten) assert.equal(reward[2],changed?96:111);
+      assert.equal(reward[1],Number(changed));
       assert.deepEqual(snapshots,[
         [0x4292,...spent],...(eaten?[[0x42b8,...spent]]:[]),
         [0x4349,...result],[0x434e,...result],[0x4359,...result]
@@ -638,5 +668,6 @@ test('Local SM83: same form and declined meat preserve spent HP and uses through
       assert.deepEqual([ram[0xc20f],ram[0xc211]],changed?[128,129]:[140,181]);
     }
     assert.equal(drops,66);
+    assert.equal(rebuilds,2);
   }
 });

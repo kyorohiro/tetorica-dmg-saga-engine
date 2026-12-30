@@ -2934,3 +2934,107 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
   }
   assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat()]);
 });
+
+test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
+  const calls=[],battles=[];
+  let victories=0,terrain,fieldKeys;
+  const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x28a1,0x2cbe]);
+  const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    if(pc===0x3844 || pc===0x3887) return 0;
+    if(skip.has(pc)) return 0xc9;
+    if(pc===0x190f){
+      battles.push(r[0xc7f3]);
+      return 0xc9;
+    }
+    // Use the same post-action victory fixture as 00:84.
+    if(bank===13){
+      if(pc===0x4000){
+        terrain=r.slice(0xd000,0xe000);
+        r.fill(0,0xd000,0xd800);
+        r[0xd001]=1;
+        r[0xd50a]=255;
+      }
+      if(pc>=0x4000 && pc<=0x4002) return [0xc3,0x17,0x42][pc-0x4000];
+      if(pc===0x4157){fieldKeys=r[0xff89];r[0xff89]=2;}
+      if([0x20,0x550,0x437e,0x1915].includes(pc)) return 0xc9;
+    }
+    if(pc===0xf10){
+      r[0xff89]=fieldKeys;
+      assert.equal(r[0xc7f3],battles[victories++]);
+      assert.equal(r[0xc763],0);
+      r.set(terrain,0xd000);
+      terrain=null;
+    }
+    if([0x1a6f,0x3249,0x212c,0x2178].includes(pc)) return 0xc9;
+    if(pc===0x1ad9 || (pc===0x391d && r[0xc443]<=1)) calls.push(r[0xc443]*256+r[0xc442]);
+  },3000000,true);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  ram.set([0,0xc8],0xc779);
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff44]=0x90;
+  ram[0xc2a0]=0xe4;
+  ram[0xc2d9]=63;
+  ram[0xc2fd]=0xb3;
+  ram[0xc0a9]=38;
+  function walk(path){
+    for(const k of path){
+      ram[0xff89]={U:64,D:128,L:32,R:16,A:1}[k];
+      call(0x1a43);
+      ram[0xff89]=0;
+      for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
+      call(0x1a43);
+    }
+  }
+  function pos(){return [ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c]+5,(ram[0xc42d]+4)&255]}
+  const start=ram.slice(),cpuState=call.save();
+  for(const stage of [8,10,9]){
+    ram.set(start);
+    call.restore(cpuState);
+    calls.length=battles.length=victories=0;
+    ram[0xc2f6]=stage<<4;
+    ram.set([0x3c,6],0xc442);
+    call(0x391d);call(0x1a43);
+    assert.deepEqual(pos(),[0x5b1b,16,12]);
+    walk('DDLLDDDDDDDDDDDRRRRRUUU');
+    walk('UUA');
+    assert.deepEqual(pos(),[0x5b4b,32,42]);
+    assert.deepEqual(calls,[0x641,0x3c]);
+    if(stage!==9){
+      assert.deepEqual(battles,[]);
+      assert.equal(ram[0xc2fb]>>4,0);
+      walk('UU');
+      assert.deepEqual(pos(),[0x5b4b,32,42]);
+      continue;
+    }
+    assert.deepEqual(battles,[0xdc]);
+    assert.equal(ram[0xc2fb]>>4,1);
+  }
+  // Continue the stage 9 branch, keeping all three battle returns and transfers.
+  for(const p of ["UU",'UULLLLLLLLLLLLLUUULU','UUUUUUUUUURRRRRRRRRRRDD',
+    'RRRRRRRRRRUUURRRRRDDDDDDDDDDDDDDDDDLLLLLULLU','LLLLLUULLLUULLLU',
+    'UUULLLUUUUUUUUUUUUURRRRRRRRRRRRUURRRRUU','UULLDDLLDLLLDDDDDDLLLLLLLUUUUUUUURUU',
+    'UULLDDDDDDDLLLLLLUUUUUULLLUUU','UURRDDDDDDDRRRRRRRRRRRRUUUUUUURUU','UULLDDDDDDDLLLLLUUUUUUUUU',
+  ]){
+    walk(p);
+  }
+  assert.deepEqual(pos(),[0x5c12,20,19]);
+  walk('UUUUA');
+  assert.equal(ram[0xc2fb]>>4,3);
+  walk('UUA');
+  assert.deepEqual(pos(),[0x5c45,27,20]);
+  assert.equal(ram[0xc2d9],63);
+  walk('UUUUA');
+  assert.deepEqual(battles,[0xdc,4,0x84]);
+  assert.equal(victories,3);
+  assert.deepEqual(pos(),[0x5b1b,16,12]);
+  assert.equal(ram[0xc2fb]>>4,4);
+  assert.equal(ram[0xc2d9],67);
+  assert.deepEqual([4,5,6,7].map(id=>ram[0xc2da+2*id]),[1,1,1,1]);
+  walk('UUUU');
+  for(let n=0;n<1100 && (pos()[2]!==5 || ram[0xc43d]);n++)call(0x1a43);
+  walk('UUUDDRRRRRRURURU');
+  assert.deepEqual(pos(),[0x61fe,15,31]);
+  assert.equal(ram[0xc2d9],67);
+  assert.deepEqual(calls,[0x641,0x3c,0x645,0x647,0x649,0x64f,0xaa,
+    0x657,0x65b,0x65f,0x663,0x665,0x1d2,0x1d3,0x1d4,0x63b,0x32,4,4,0x4c,0x63f]);
+});

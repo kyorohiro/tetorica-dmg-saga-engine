@@ -897,3 +897,55 @@ test('Local SM83: 16 choice and dialogue cursor',local,async()=>{
     assert.equal(ram[0xff88],11);
   }
 });
+
+test('Local SM83: 09 checks party before enemies and retries only on yes with state 0B clear',local,async()=>{
+  let attempts,answer,prompts,restart;
+  const results=[];
+  const {ram,rom,call}=await machine(11,[],false,(pc,r,bank)=>{
+    // Enter at the post-action-list check. Keep the bank switch and dialogue save/restore.
+    if(bank===13 && pc===0x4000){
+      assert.equal(r[0xc763],0);
+      assert.ok(attempts.length);
+      const [party,enemy]=attempts.shift();
+      r.fill(0,0xd000,0xd800);
+      if(party>=0) r[0xd001+party*256]=1;
+      if(enemy>=0) r[0xd501+enemy*256]=1;
+      r[0xd50a]=255;
+      return 0xc3;
+    }
+    if(bank===13 && pc===0x4001) return 0x17;
+    if(bank===13 && pc===0x4002) return 0x42;
+    if(bank===13 && [0x4152,0x437e,0x1915].includes(pc)) return 0xc9;
+    if(bank===13 && pc>=0x4000 && pc<0x8000) return rom[0x30000+pc];
+    if(pc===0x20) return 0xc9;
+    if(pc===0xf10) results.push([r[0xc763],r[0xd85e]]);
+    if(pc===0x1490){ prompts++; return 0x3e; }
+    if(pc===0x1491) return answer;
+    if(pc===0x1492) return 0xc9;
+    if(pc===0x200){ restart=true; return 0xc9; }
+  });
+  for(const [party,enemy] of [[-1,0],[-1,2],[-1,-1],[0,-1],[4,-1]])
+    for(const state of [0,1,15]) for(const choice of [0,1]) for(const count of [0,254,255]){
+      ram.fill(0,0xc000);
+      ram[0xff88]=ram[0x2100]=11;
+      ram.set([0,0xce],0xc779);
+      ram[0xc2fb]=0xa0|state;
+      ram[0xc2a1]=count;
+      ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+      ram[0xc763]=0xff;
+      answer=choice;
+      prompts=0;
+      restart=false;
+      results.length=0;
+      const lost=party<0, retry=lost && !state && !choice;
+      attempts=[[party,enemy]];
+      if(retry) attempts.push([0,-1]);
+      call(0xef7);
+      assert.equal(ram[0xff88],11);
+      assert.equal(attempts.length,0);
+      assert.deepEqual(results,retry?[[1,1],[0,0]]:lost?[[1,1]]:[[0,0]]);
+      assert.equal(prompts,Number(lost && !state));
+      assert.equal(restart,lost && !retry);
+      assert.equal(ram[0xc2a1],Math.min(255,count+Number(retry)));
+    }
+});

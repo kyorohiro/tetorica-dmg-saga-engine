@@ -1649,7 +1649,8 @@ test('Local SM83: compare forced movement preview for all attributes 80–BF',lo
 
 function routeMachine(observe){
   return machine(7,[],false,(pc,r,bank,rom)=>{
-    observe(pc,r,bank);
+    const override=observe(pc,r,bank);
+    if(override!==undefined) return override;
     // Skip video transfers, waits and drawing. Keep event dispatch and scrolling counters.
     if([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
         0x2104,0x2155,0x29e2].includes(pc)) return 0xc9;
@@ -1888,5 +1889,68 @@ test('Local preview: 07:607E north gate conversation branches at C2D9=67',local,
     assert.deepEqual(steps.filter(s=>s.op===0x19).map(s=>[s.type,s.event]),
       count<67?[[1,0x37]]:[[0,0x2f],[0xf0,1]]);
     assert.deepEqual(steps.filter(s=>s.id===16).map(s=>s.after),count<67?[]:[1,0]);
+  }
+});
+
+test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 resets',local,async()=>{
+  const arrival=new Error('start of 07:61FE terrain expansion');
+  const snapshots=[];
+  const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570,
+    0x3249,0x1a6f]); // text, waits, random NPC movement and field loop back edge
+  const {ram,call}=await routeMachine((pc,r,bank)=>{
+    if(skip.has(pc)) return 0xc9;
+    if(pc===0x710 && bank===11){
+      const script=r[0xffa2]+256*r[0xffa3];
+      if([0x5460,0x5462,0x5466,0x5177,0x5187].includes(script))
+        snapshots.push([script,r[0xc2fe]>>4,Boolean(r[0xd060]&128),(r[0xc42d]+4)&255]);
+    }
+    if(pc===0x2232 && r[0xc2a5]===0xfe && r[0xc2a6]===0x61) throw arrival;
+  });
+  const initial=call.save();
+  for(let count=0;count<256;count++){
+    call.restore(initial);
+    ram.fill(0,0xc000);
+    ram[0xff88]=ram[0x2100]=7;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set([0,0xc8],0xc779);
+    ram[0xc2a0]=0xe4;
+    ram[0xc2f6]=0xb0;
+    ram[0xc2fc]=0x34;
+    ram[0xc2fd]=0xe3;
+    call(0x0f48);
+    ram[0xc294]=0;
+    const member=ram.slice(0xc280,0xc2a0);
+    ram.set([0xf9,0x5f],0xc2a5);
+    ram.set([35,9,80,64],0xc42c);
+    ram.set([0xbb,6],0xc442);
+    call(0x391d);
+    // Place the player at (32,2) after the belt, facing the occupied exit.
+    ram[0xd020+61*64]&=127;
+    ram[0xd0a0]|=128;
+    ram.set([27,254,80,64],0xc42c);
+    ram[0xc2fd]=0xef;
+    ram[0xc2d9]=count;
+    ram[0xc436]=1;
+    ram[0xc438]=1;
+    ram[0xff89]=1;
+    ram.fill(255,0xc442,0xc444);
+    snapshots.length=0;
+    call(0x3039);
+    assert.deepEqual([...ram.slice(0xc442,0xc444)],[0x4c,0]);
+    call(0x391d);
+    ram[0xff89]=0;
+    assert.deepEqual(snapshots,[[0x5460,0,true,2],...(count<67?
+      [[0x5462,0,true,2]]:[[0x5466,0,true,2],[0x5177,1,false,2],[0x5187,0,true,1]])]);
+    if(count<67){
+      call(0x1a43);
+      assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x7e,0x60]);
+      assert.equal(ram[0xc42d],254);
+    }else{
+      assert.throws(()=>call(0x1a43),e=>e===arrival);
+      assert.deepEqual([...ram.slice(0xc442,0xc444)],[0xac,6]);
+      assert.deepEqual([...ram.slice(0xc42c,0xc430)],[24,37,80,64]);
+    }
+    assert.equal(ram[0xc2f6],0xb0);
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
   }
 });

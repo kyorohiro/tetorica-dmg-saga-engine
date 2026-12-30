@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-// 05:E8から開始。39個は門で停止、40個は06:19へ到達する。
-export function route42({ram,call,events,battles,transfers,inventory,initialCounts,after40=false}){
+// 05:E8から開始。39個の場合は01:74の取得で42個に届く。
+export function route42({ram,call,events,battles,transfers,inventory,initialCounts,after40=false,collect=false}){
   const start=ram[0xc2d9];
   assert.ok(start===39 || start===40);
   const counts=initialCounts?.slice() ?? [start===40?5:4,5,5,5,5,4,5,4,0,0,1,0,0,1];
@@ -56,6 +56,20 @@ export function route42({ram,call,events,battles,transfers,inventory,initialCoun
   counts[7]++;
   assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(counts));
 
+  if(collect){
+    assert.deepEqual([start,ram[0xc2f8]>>4,ram[0xc2f9]&15],[39,7,6]);
+    walk('U3');
+    at(0x51de,17,14);
+    ram[0xff89]=1;
+    call(0x1a43);
+    ram[0xff89]=0;
+    assert.equal(events.at(-1),0x174);
+    assert.equal(ram[0xc2f9]&15,7);
+    counts[6]++;
+    assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(counts));
+    walk('D2');
+    at(0x51de,17,16);
+  }
   walk('D2');
   at(0x5150,15,10);
   walk('D1L5D4R5D7L1D13');
@@ -70,9 +84,9 @@ export function route42({ram,call,events,battles,transfers,inventory,initialCoun
   at(0x61fe,32,20);
   walk('L4');
   gate(0x5533);
-  assert.deepEqual(events,[0x48,4,4,0x32,0x97,9,0x32,4,4,0x47,0x48,0x49].slice(after40?1:0));
+  assert.deepEqual(events,[0x48,4,4,0x32,0x97,9,...(collect?[0x174]:[]),0x32,4,4,0x47,0x48,0x49].slice(after40?1:0));
   const route=[0x5e9,0x5ef,0x5ed,0x6d2,0x5a2,0x5c1,0x5c5,0x5e8,0x5e9,0x5ef].slice(after40?1:0);
-  if(start===39){
+  if(start===39 && !collect){
     at(0x5533,40,2);
   }else{
     at(0x61fe,26,22);

@@ -27,7 +27,16 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
   const battles=[];
   let terrain,fieldKeys;
+  let keys=null;
+  const arrivals=[];
   const call=createCpu(a=>{
+    if(keys){
+      // 二択と曲選択の入力だけをポーリングごとに供給する。
+      if(a===0x68f)ram[0xff89]=0;
+      if([0xa4,0x10,0x18,0x1a9,0x1ad].includes(a)) return 0xc9;
+      if(a===0x1a7)return 0x3e;
+      if(a===0x1a8){assert.ok(keys.length);return keys.shift();}
+    }
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
     if(a===0x190f){
@@ -55,6 +64,7 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
       ram[0xff89]=fieldKeys;
       assert.equal(ram[0xff8b],0);
     }
+    if(a===0x1bf0) arrivals.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x1ad9) transfers.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc443]*256+ram[0xc442]);
     if(skip.has(a) || a===0x28a1 || dialogue.has(a)) return 0xc9;
@@ -62,7 +72,7 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
   },(a,v)=>{
-    assert.ok(a>=0xc000 || a===0x2100);
+    assert.ok(a>=0xc000 || a===0x2100 || (keys && a>=0x9800 && a<0xa000));
     if(a===0xc2f9) changes.push(v>>4);
     if(a>=0xc2da && a<0xc2ea && !(a&1)) gains.push([(a-0xc2da)/2,v,battles.length]);
     ram[a]=v;
@@ -78,7 +88,8 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     battles.length=events.length=changes.length=gains.length=transfers.length=0;
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
-    ram.set([0,0xc8],0xc779);
+    // 00:0262 初期化値。C800 は選曲中に上書きされる。
+    ram.set([0xa0,0xcc],0xc779);
     ram[0xc2a0]=0xe4;
     ram[0xc2fd]=0xff;
     ram.fill(255,0xc2b9,0xc2d9);
@@ -116,9 +127,11 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     }
   }
   const paths=['UUUULLUUUUUUUULUUU','DDRDDDDDDDDRRRRRRRUURUUUUU','DDDDDDLLLLLLLLLLLUUUU'];
-  for(let mask=0;mask<8;mask++){
+  for(const prior of [0,4,5]) for(let mask=0;mask<8;mask++){
     const initialCounts=[4,4,4,4,4,3,4,4,0,0,1,0,0,1];
+    if(prior)initialCounts[6]--;
     reset(0,initialCounts);
+    ram[0xc2f8]=prior<<4;
     ram.set([0xdf,6],0xc442);
     call(0x391d);
     at(0x52c9,2,25);
@@ -148,10 +161,11 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     }
     assert.deepEqual(active,remaining);
 
-    // 地図間の移動は省略。取得済みビットと所持欄を保持して門を検査する。
-    ram.set([0xc1,5],0xc442);
-    call(0x391d);
-    walk('U'.repeat(60));
+    walk('UUUURUUUUUUUUUUURRRRRUUUU');
+    at(0x4fdf,46,24);
+    walk('DDLLULUUUUULLLLLLLLLLULLULULULLUULUULULULLLL');
+    at(0x5000,32,61);
+    walk('U'.repeat(59));
     at(0x5000,32,2);
     walk('DDRRRRRRURURU');
     assert.equal(events.at(-1),0x47);
@@ -159,17 +173,60 @@ test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査
     if(n<35){at(0x5000,40,2);continue;}
     at(0x61fe,48,30);
     events.length=battles.length=transfers.length=0;
-    ram.set([0x4c,5],0xc442);
-    call(0x391d);
-    walk('UUUADDD');
+    walk('LUUUUUULUULLLLLLLLLLDLLLLL');
+    at(0x5321,32,2);
+    for(let j=0;j<1200 && ram[0xc2a5]+256*ram[0xc2a6]===0x5321;j++){
+      const y=(ram[0xc42d]+4)&255;
+      ram[0xff89]=(y>=7 && y<=58)||y===63?0:128;
+      call(0x1a43);
+    }
+    at(0x52fb,28,9);
+    walk('DDDDDDDDDDDDRRRRRRRRRRU');
+    at(0x5366,32,37);
+    walk('UULULLLLLU');
+    at(0x5366,26,34);
+    if(prior===4){
+      const saved=ram.slice(), cpuState=call.save(), length=events.length;
+      for(let index=0;index<=17;index++){
+        if(index===7)continue;
+        arrivals.length=0;
+        keys=index===17?[1,2]:[1,...Array(index).fill(16),1];
+        walk('A');
+        assert.deepEqual(keys,[]);
+        at(0x5366,26,34);
+        assert.equal(ram[0xc2f9]>>4,0);
+        assert.deepEqual(arrivals,[]);
+        ram.set(saved);
+        call.restore(cpuState);
+        events.length=length;
+      }
+    }
+    arrivals.length=0;
+    keys=[1,...Array(7).fill(16),1];
+    walk('A');
+    assert.deepEqual(keys,[]);
+    keys=null;
+    assert.deepEqual(arrivals,[0x6cd]);
+    at(0x53ac,29,4);
+    assert.equal(ram[0xc2f9]>>4,1);
+    walk('DDDDDLDA');
+    assert.equal(ram[0xc2f9]>>4,2);
+    walk('DDDDD');
+    at(0x53ac,14,10);
     walk('LLLLLLLLLUUUUUURRURRRDDD'+'DDDDDDD'+'DDLLLULLUUUUURUUUA'+'DDDDDRDD');
     at(0x54a2,10,10);
-    assert.deepEqual(events,[0x29,0x186]);
-    assert.deepEqual(transfers,[0x5ce,0x54c,0x5d0,0x5d4,0x5d6,0x54e]);
+    assert.deepEqual(arrivals,[0x6cd,0x54c,0x5d0,0x5d4,0x5d6,0x550,0x573,0x54e]);
+    assert.deepEqual(events,[4,4,0x32,0x96,0x57,8,0x29,0x186]);
+    assert.deepEqual(transfers,[0x5e8,0x5ca,0x54c,0x5d0,0x5d4,0x5d6,0x54e]);
     const counts=route40({ram,call,events,inventory,initialCounts,afterArrival:true});
     assert.equal(ram[0xc2d9],n+4);
-    events.length=battles.length=transfers.length=0;
-    route42({ram,call,events,inventory,initialCounts:counts,battles,transfers,after40:true});
-    assert.equal(ram[0xc2d9],n+6);
+    const saved=ram.slice(), cpuState=call.save();
+    for(const collect of prior?[false,true]:[false]){
+      ram.set(saved);
+      call.restore(cpuState);
+      events.length=battles.length=transfers.length=0;
+      route42({ram,call,events,inventory,initialCounts:counts,battles,transfers,after40:true,collect});
+      assert.equal(ram[0xc2d9],n+6+Number(collect));
+    }
   }
 });

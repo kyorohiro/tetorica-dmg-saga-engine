@@ -1,3 +1,4 @@
+import {route08} from './route_08.mjs';
 import {route48} from './route_48.mjs';
 import {after47,songMenu} from './route_after47.mjs';
 import {collect25,to501B} from './route_prior25.mjs';
@@ -17,7 +18,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て48個まで歩く',local,async()=>{
+test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門4Aまで歩く',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -348,6 +349,26 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て48個まで
           finalBag.set([0x79,0xfe],2);
           assert.deepEqual(ram.slice(0xc2b9,0xc2d9),finalBag);
           assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([6,6,6,6,5,6,6,5,0,0,1,0,0,1]));
+          const snapshot=ram.slice(), state=call.save();
+          for(const chests of [[],[4],[7],[4,7],[7,4]]){
+            for(const talks of [0,1,2,3]){
+              ram.set(snapshot);
+              call.restore(state);
+              battles.length=0;
+              route08({ram,call,after48:true,chests,talks});
+              const total=Math.min(59,57+chests.length+talks);
+              assert.deepEqual(battles,[3]);
+              assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([
+                total-49-chests.length,7,7,6,chests.includes(4)?7:6,7,7,chests.includes(7)?7:6,0,1,1,0,0,1]));
+              assert.deepEqual(ram.slice(0xc2b9,0xc2d9),finalBag);
+              const offset=moves.length;
+              walk('U');
+              assert.equal(events.at(-1),0x4a);
+              if(total===59)at(0x61fe,23,29);
+              else at(0x559f,40,2);
+              assert.deepEqual(moves.slice(offset),total===59?[0x61c]:[]);
+            }
+          }
           dialogue.add(0x2d00);
         }});
     }

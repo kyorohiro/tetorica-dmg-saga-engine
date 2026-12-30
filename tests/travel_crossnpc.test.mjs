@@ -147,7 +147,7 @@ test('転送から歩いて固定枠を正面にし、C434別に会話要求を�
   }
 });
 
-test('06:15から転送を挟まずに58CCを歩き、固定枠の有無を比較する',local,async()=>{
+test('06:15から58CCを歩き、途中のA入力と固定枠の有無を比較する',local,async()=>{
   const {ram,call,events,transfers,walk,pos,map,enter}=await runtime();
   const north='UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRRRRRDDDDDDDDDD';
   for(const state of [0,1]){
@@ -155,6 +155,11 @@ test('06:15から転送を挟まずに58CCを歩き、固定枠の有無を比�
     assert.deepEqual(pos(),[2,22,0]);
     walk(north);
     assert.deepEqual(pos(),[22,13,2]);
+    if(state){
+      walk('DA');
+      assert.deepEqual(events,[0]);
+      events.length=0;
+    }
     walk('DD');
     assert.deepEqual(pos(),state?[22,13,2]:[22,15,2]);
     assert.deepEqual(transfers,[0x615]);
@@ -163,30 +168,50 @@ test('06:15から転送を挟まずに58CCを歩き、固定枠の有無を比�
 
   enter(0x15,6,1);
   const queue=[],seen=new Set(),target=new Set(),exits=new Set();
+  const poses=process.env.TETORICA_CROSSNPC_POSES==='1';
+  const talks=new Set(), unopened=new Set(), arrivals=new Set();
   let triggered=false;
+  const boxes=()=>((ram[0xc30c]>>4)&1)|((ram[0xc310]&1)<<1);
   function enqueue(){
     const [x,y,mask]=pos();
-    const key=[x,y,mask,ram[0xc436],ram[0xc43d],...ram.slice(0xc2f6,0xc316)].join(',');
+    const fields=[x,y,mask,ram[0xc436],ram[0xc43d],...ram.slice(0xc2f6,0xc316)];
+    if(poses) fields.push(ram[0xc605],ram[0xc615],ram[0xc625]);
+    const key=fields.join(',');
     if(seen.has(key))return;
     seen.add(key);
-    if(x===22 && y===15)target.add(mask);
+    if(!boxes() && ram[0xc605]===2) unopened.add(key);
+    if(x===22 && y===15){
+      target.add(mask);
+      arrivals.add(boxes());
+    }
     queue.push([ram.slice(),call.save()]);
   }
   enqueue();
   while(queue.length){
     const [memory,cpuState]=queue.shift();
-    for(const k of 'UDLR'){
+    for(const k of 'UDLRA'){
       ram.set(memory);
       call.restore(cpuState);
       events.length=transfers.length=0;
+      const before=pos();
       walk(k);
+      if(k==='A'){
+        assert.deepEqual(pos(),before);
+        assert.deepEqual(transfers,[]);
+        // 固定枠3件の +05（向き・姿勢）だけは変わり得る。
+        for(let i=0xc600;i<0xc630;i++) if((i&15)!==5)assert.equal(ram[i],memory[i]);
+        if(events.length){
+          assert.deepEqual(events,[0]);
+          talks.add([...before,ram[0xc436],ram[0xc605]].join(','));
+        }
+      }
       if(transfers.length){
         transfers.forEach(id=>exits.add(id));
         continue;
       }
       assert.equal(map(),0x58cc);
       assert.equal(ram[0xc2fe]&15,1);
-      if(events.length){
+      if(k!=='A' && events.length){
         triggered=true;
         assert.deepEqual(events,[0x30]);
         assert.deepEqual(pos(),[22,18,1]);
@@ -195,7 +220,10 @@ test('06:15から転送を挟まずに58CCを歩き、固定枠の有無を比�
     }
   }
   assert.ok(triggered);
-  assert.equal(seen.size,605);
+  assert.equal(unopened.size,605);
+  assert.equal(seen.size,poses?10869:2417);
+  assert.deepEqual(arrivals,new Set([0,1,2,3]));
+  assert.deepEqual(talks,new Set(['21,14,1,3,162','22,13,2,0,82','22,15,1,1,2']));
   assert.deepEqual([...exits],[0x616]);
   assert.deepEqual([...target],[1]);
 });

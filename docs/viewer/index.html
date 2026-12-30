@@ -7,6 +7,13 @@
 <header><a href="../"><strong>Tetorica <span>DMG</span></strong></a> NPC 配置調査
 <button id="demo">渡し場のデモ</button><button id="open">ROM を開く</button><input hidden id="rom" type="file" accept=".gb"></header>
 <p id="status" role="status">Sa・Ga2 日本版 Rev 0（256 KiB）を選択してください。ファイルはブラウザー内だけで処理します。</p>
+<details id="visits" hidden>
+<summary>渡し場の別例 · 初回と再訪の違いを見る</summary>
+<p>同じ位置の渡し守に、入場ごとに一度話します。下の地図の状態とは独立した自作例です。空欄は処理なし。</p>
+<label>選び方 <select><option value="A">A · 配置で選ぶ</option><option value="B">B · 会話中に選ぶ</option></select></label>
+<button id="reenter">もう一度入る</button> <button id="restartVisits">新規開始（初回と2回目）</button>
+<dl></dl><output></output>
+</details>
 <main hidden>
 <aside>
 <h2>マップ参照先 <small id="total"></small></h2>

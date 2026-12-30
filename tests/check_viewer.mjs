@@ -25,6 +25,15 @@ try {
   assert.notEqual(await bridge(),water);
   await page.click('nav a:first-child');
   await page.waitForSelector('tbody tr');
+  await page.click('#visits summary');
+  assert.equal(await page.textContent('#visits .different dt'),'配置');
+  await page.selectOption('#visits select','B');
+  assert.equal(await page.textContent('#visits .different dt'),'会話分岐');
+  await page.click('#reenter');
+  assert.match(await page.textContent('#visits dl'),/3回目.*通行証を発行しました通行証を確認しました/);
+  await page.click('#restartVisits');
+  assert.match(await page.textContent('#visits dl'),/2回目/);
+  await page.click('#visits summary');
   assert.equal(await page.inputValue('#controls input'),'1');
   for (const [state,message] of [['1','はしをわたれるよ'],['0','はしをなおしているよ']]) {
     await page.fill('#controls input',state);

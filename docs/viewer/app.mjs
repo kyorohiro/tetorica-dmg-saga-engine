@@ -1,5 +1,6 @@
 import {pickup} from './pickup.mjs';
 import {raceComparison,raceMaps} from './race.mjs';
+import {showVisits} from './visits.mjs';
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit, musicChoices, terrainBranch} from './dialogue.mjs';
@@ -752,6 +753,9 @@ $('#walkPlay').onclick = () => {
 
 function load(data, demo=false, state=0) {
   refreshLink=undefined;
+  const visits=$('#visits');
+  visits.hidden=!demo;
+  if(demo) showVisits(visits);
   ({maps,rom}=data);
   $('#status').textContent=demo
     ? '自作デモ · 渡し場　状態 00 を 0（工事中）と 1（開通後）に切り替え、候補1の下にプレイヤーを置いて話しかけてみましょう。'

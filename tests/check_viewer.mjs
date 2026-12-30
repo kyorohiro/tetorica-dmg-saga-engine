@@ -182,6 +182,13 @@ async function checkLocalRom(page,errors) {
     assert.match(await page.textContent('.revisit summary'),label);
     if(n===6) assert.match(await page.textContent('.revisit'),/状態 04 = 0 · 範囲内.*状態 04 = 1 · 範囲外/s);
   }
+  await page.fill('#filter','55BA');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(12) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  await page.click('.revisit summary');
+  assert.match(await page.textContent('.revisit'),/0A:5F5E.*秘宝の合計.*47個と仮定 → 0A:5F60.*48個と仮定 → 0A:5F64/s);
   await page.fill('#filter','501B');
   await page.click('nav button');
   for (const value of [0,1,2]) {

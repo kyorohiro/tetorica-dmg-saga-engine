@@ -20,6 +20,19 @@ export function revisit(rom,map,terrain,values,bits,actor,side,steps) {
   if(entry.kind!=='script') return {...change,kind:entry.kind};
   const run=dialogue(rom,entry,state);
   const result={...change,kind:'script',...run};
+  const last=run.steps.at(-1);
+  // Only compare a first unanswered relic count, with no earlier choices.
+  if(run.end==='counter' && last.op===0x1a){
+    const alternatives=[last.threshold-1,last.threshold].map(value=>{
+      const trial=dialogue(rom,entry,state,[value]);
+      const index=run.steps.length-1;
+      const decision=trial.steps[index];
+      if(trial.end!=='finished' || decision?.pc!==last.pc || decision.bank!==last.bank ||
+        decision.counter!==value || !trial.steps[index+1]) return null;
+      return {value,steps:trial.steps.slice(index+1)};
+    });
+    if(alternatives.every(Boolean)) result.alternatives=alternatives;
+  }
   if(actor.number!==next.number) return result;
   for(let i=0;i<Math.min(steps.length,run.steps.length);i++){
     const a=steps[i], b=run.steps[i];
@@ -55,7 +68,16 @@ export function revisitView(actor,steps,values,bits,comparison){
   describe('今回',actor,steps,branch?.[0]);
   if(kind==='script'){
     describe('再訪',next,comparison.steps,branch?.[1]);
-    if(comparison.end!=='finished') panel.append('再訪の追跡停止 · '+address(comparison.steps.at(-1))+'（'+comparison.end+'）');
+    if(comparison.alternatives){
+      const last=comparison.steps.at(-1);
+      panel.append(address(last)+' · 命令1A · 秘宝の合計（C2D9）が不明のため、境界の前後を比較');
+      for(const {value,steps:tail} of comparison.alternatives){
+        const line=document.createElement('p');
+        line.textContent=value+'個と仮定 → '+address(tail[0]);
+        for(const block of dialogueBlocks(tail)) line.append('\n'+block);
+        panel.append(line);
+      }
+    } else if(comparison.end!=='finished') panel.append('再訪の追跡停止 · '+address(comparison.steps.at(-1))+'（'+comparison.end+'）');
   } else {
     panel.append(({absent:'再訪時は同じ座標にNPCなし',alternate:'状態1Fによる別処理',
       unavailable:'同じ位置からの会話不可',blocked:'地形マスク不一致',up:'取得処理',special:'特殊処理'})[kind]??'通常会話を判定できません');

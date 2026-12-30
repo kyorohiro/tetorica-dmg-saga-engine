@@ -37,7 +37,11 @@ function survey(check){
         if(map.address===0x501b && actor.number===6){
           assert.deepEqual(result.branch.map(s=>[s.pc,s.value,s.pass]),[[0x4a49,0,true],[0x4a49,1,false]]);
         }
-        if(map.address===0x55ba && actor.number===12) assert.equal(result.end,'counter');
+        if(map.address===0x55ba && result.end==='counter'){
+          assert.deepEqual(result.alternatives.map(a=>[a.value,a.steps[0].pc,a.steps.at(-1).pc]),
+            [[47,0x5f60,0x4b13],[48,0x5f64,0x4b13]]);
+          assert.equal(result.steps.at(-1).counter,undefined);
+        }
       }
     }
   }
@@ -104,15 +108,17 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 },async()=>{
   const {createCpu}=await import(cpu);
+  const paths=[0,0];
   let entries=0, absent=0, decisions=0, calls=0, texts=0, pending=0, names=0;
   survey((rom,map,steps,result,{actor,side,move,terrain,values,bits})=>{
-    function visit(state,flags,target,trace){
+    function visit(state,flags,target,trace,counter){
       const ram=new Uint8Array(65536);
       ram.set([0xcb,0,0xc9],0xc0e9);
       ram.set([0,0xc8],0xc779);
       ram[0xff88]=ram[0x2100]=7;
       state.forEach((v,i)=>ram[0xc2f6+(i>>1)]|=v<<(i%2?0:4));
       flags.forEach((v,i)=>ram[0xc306+(i>>3)]|=v<<(i&7));
+      if(counter!=null) ram[0xc2d9]=counter;
       ram.set(drawTiles(terrain,state,rom),0xd000);
       const attrs=0x1f000+terrain.set*32;
       ram.set(rom.subarray(attrs,attrs+32),0xc520);
@@ -122,12 +128,16 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
       const stop=Error('script checkpoint');
       const fetched=[];
       const decisionsSeen=[], returns=[];
-      let returning, inText=false;
+      let returning, comparison, inText=false;
       let searched=false, slot, entry;
       const call=createCpu(a=>{
         if(a===0x710) entry=[ram[0x2100],ram[0xffa2]+256*ram[0xffa3]];
         if(a===0xbdc) decisionsSeen.push({id:call.save().registers[3]&31}); // E before 063E
         if(a===0xbdf) decisionsSeen.at(-1).value=call.save().registers[7];
+        if(a===0xbed){ // CP B after loading C2D9
+          const r=call.save().registers;
+          comparison=[r[7],r[0]];
+        }
         if(a===0x1570){
           assert.equal(ram[0xc71d],3);
           assert.deepEqual(ram.slice(0xc785,0xc78d),new Uint8Array(rom.subarray(0x3ee58,0x3ee60)));
@@ -147,7 +157,7 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
             assert.equal(ram[0xc779]+256*ram[0xc77a],0xc800+4*ram[0xc77d]);
             returning=null;
           }
-          if(!result.branch || op===0x1a || ((op===0 || op===0x0e) && ram[0xc77d]===1 && !inText)) throw stop;
+          if(!result.branch || (op===0x1a && counter==null) || ((op===0 || op===0x0e) && ram[0xc77d]===1 && !inText)) throw stop;
           assert.ok(fetched.length<2048);
         }
         // Skip glyphs, line breaks, name output, input waits and field redraw.
@@ -202,6 +212,16 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
         assert.deepEqual(decisionsSeen,trace.filter(s=>s.op===0x15).map(({id,value})=>({id,value})),label);
         assert.deepEqual(returns,resumes,label);
         assert.deepEqual(stack,trace.at(-1).op===0x1a?[0x19]:[],label);
+        if(counter!=null){
+          const high=counter>=48;
+          assert.deepEqual(comparison,[counter,48],label);
+          assert.deepEqual(fetched[4],[10,high?0x5f64:0x5f60,high?0x72:0x19],label);
+          assert.deepEqual(returns,high?[[0x19,11,0x4b13,1]]:
+            [[0x19,10,0x5f63,2],[0x19,11,0x4b13,1]],label);
+          assert.deepEqual(fetched.at(-1),[11,0x4b13,0],label);
+          paths[Number(high)]++;
+          return;
+        }
         pending+=stack.length;
         texts+=returns.filter(([op])=>op===0x4b).length;
         decisions+=decisionsSeen.length;
@@ -211,7 +231,16 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
     }
     visit(values,bits,actor,steps);
     visit(result.state,result.flags,result.next,result.steps);
+    if(result.end==='counter' && map.address===0x55ba){
+      const entry=interaction(rom,result.next,move,side,result.state[31]);
+      for(let counter=0;counter<256;counter++){
+        const run=dialogue(rom,entry,result.state,[counter]);
+        assert.equal(run.end,'finished');
+        visit(result.state,result.flags,result.next,run.steps,counter);
+      }
+    }
   });
+  assert.deepEqual(paths,[6*48,6*208]);
   assert.deepEqual({entries,absent,decisions,calls,texts,pending,names},
     {entries:645,absent:27,decisions:62,calls:61,texts:51,pending:6,names:8});
 });

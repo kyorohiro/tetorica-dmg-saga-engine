@@ -1,0 +1,33 @@
+*{box-sizing:border-box}
+body{background:#10191c;color:#eff7ee;margin:auto;padding:0 3vw;max-width:1240px;font:15px/1.6 system-ui,sans-serif}
+a{color:#a1e8cc;text-decoration:none}
+header,.bar,.controls,.pad{display:flex;align-items:center;gap:8px}
+header,.controls{justify-content:space-between}
+header{padding:15px 0;border-bottom:1px solid #405353;font-weight:bold}
+header span,code,small{color:#ffc577;font: bold 13px monospace}
+main{display:grid;grid-template-columns:1.45fr 1fr;gap:3vw;padding:18px 0}
+section{min-width:0}
+h1,h2{margin:0 auto 0 0}
+h1{font-size:26px;margin-bottom:10px}
+h2{font-size:18px}
+.screen,dl{background:#192b2f;border:1px solid #405353;border-radius:10px;overflow:hidden}
+.screen .bar{justify-content:space-between;padding:7px 14px}
+canvas{display:block;width:100%;image-rendering:pixelated}
+#speech{padding:10px 14px;min-height:4.6em}
+button{font:inherit;font-weight:bold;color:inherit;background:#23383c;border:1px solid #506969;padding:5px 12px;border-radius:6px;touch-action:manipulation;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:enabled:hover{border-color:#a1e8cc}
+.controls{margin-top:12px}
+.controls button{min-height:44px}
+.pad button{width:44px;padding:0;font-size:20px}
+[data-key=action],button[aria-pressed=true]{background:#a1e8cc;color:#122522}
+p{font-size:13px;color:#bdd0ce;margin:10px 0}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px;padding:12px 16px;margin:12px 0 20px}
+dd{color:#a1e8cc;font-weight:bold;text-align:right}
+table{border-collapse:collapse;width:100%;text-align:left;table-layout:fixed;font:14px/1.5 monospace}
+th,td{padding:6px;border-bottom:1px solid #354648;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th{font:13px system-ui;color:#bdd0ce}
+th:first-child{width:76px}th:nth-child(2){width:36px}th:nth-child(3){width:58px}
+tbody tr:first-child{color:#ffc577;background:#312e25}
+#next{color:#a1e8cc}
+@media(max-width:800px){main{grid-template-columns:1fr}header span{display:none}.pad{gap:4px}.controls{font-size:13px}.controls button{padding:5px}}

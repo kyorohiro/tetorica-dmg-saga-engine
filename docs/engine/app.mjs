@@ -1,0 +1,60 @@
+import {ferry as world} from './ferry.mjs';
+import {start,input} from './field.mjs';
+import {draw} from './draw.mjs';
+
+let s=start(world);
+const $=selector=>document.querySelector(selector);
+const control=key=>$('[data-key="'+key+'"]');
+const ctx=$('canvas').getContext('2d');
+function render(){
+  const map=world.maps[s.map], pass=s.items.includes('pass');
+  draw(ctx,world,s);
+  $('#map').textContent=map.name;
+  $('#pos').textContent='X '+s.x+'  Y '+s.y;
+  $('#pass').textContent=pass?'所持 × 1':'なし';
+  $('#bridge').textContent=pass?'開通':'未開通';
+  $('#light').textContent=s.flags.light?'点灯':'消灯';
+  $('#visits').textContent=s.visits[s.map]+' 回目';
+  const goal=!pass?'目の前の渡し守に話しかけよう。':
+    s.flags.report?'渡し場に帰還。命令履歴で通行証の確認を振り返れます。':
+    s.flags.light?'灯台に明かりがともった。渡し守にもう一度話してみよう。':
+    s.map==='river'?'橋を渡り、右端の矢印から灯台へ。':'灯台の右にいる灯台守に話しかけよう。';
+  $('#speech').textContent=s.dialogue?map.npc.name+'「'+s.dialogue+'」':
+    s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
+  control('pause').textContent=s.paused?'Resume':'Pause';
+  control('pause').setAttribute('aria-pressed',s.paused);
+  control('step').disabled=!s.paused||!s.event;
+  control('action').disabled=!!s.event && (!s.dialogue||s.paused);
+  for(const b of document.querySelectorAll('.pad button')) b.disabled=!!s.event;
+  const e=s.event;
+  $('#next').textContent=(s.paused?'一時停止中　':'')+(e?
+    (s.paused?'Step → ': 'A で続行 → ')+e.script+' ['+e.pc+'] '+world.scripts[e.script][e.pc][0]:
+    '会話またはマップ移動で開始');
+  $('tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
+    const tr=document.createElement('tr');
+    for(const v of [script,pc,op,result]){
+      const td=tr.insertCell();
+      td.textContent=v;
+      td.title=v;
+    }
+    return tr;
+  }));
+}
+function send(key){
+  if(key==='reset') s=start(world);
+  else input(world,s,key);
+  render();
+}
+for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
+  if (b.matches(':focus') && !b.matches(':focus-visible')) b.blur();
+  send(b.dataset.key);
+};
+document.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.metaKey||event.altKey) return;
+  if(event.key==='Enter' && event.target.matches('button')) return;
+  const key=({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
+  if (!key) return;
+  event.preventDefault();
+  if(!event.repeat||key!=='action') send(key);
+});
+render();

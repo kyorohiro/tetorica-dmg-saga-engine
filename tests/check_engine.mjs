@@ -1,0 +1,39 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+
+const browser=await chromium.launch();
+try {
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(3000);
+  await page.route('**/*', route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(!/^\/engine\/(?:[a-z]+\.(?:mjs|css))?$/.test(path)) return route.abort();
+    return route.fulfill({path:resolve('docs',path.slice(1)+(path.endsWith('/')?'index.html':''))});
+  });
+  await page.goto('http://localhost/engine/');
+  const press=key=>page.keyboard.press(key);
+  const click=key=>page.click('[data-key="'+key+'"]');
+  const read=id=>page.textContent('#'+id);
+  assert.equal(await read('bridge'),'未開通');
+  await click('pause');
+  await press('a');
+  for(let i=0;i<3;i++) await click('step');
+  assert.equal(await read('bridge'),'開通');
+  await click('pause');
+  await press('a');
+  for(let i=0;i<19;i++) await press('ArrowRight');
+  await click('up');
+  await click('action');
+  assert.equal(await read('light'),'点灯');
+  if(process.env.FIELD_SCREENSHOT) await page.screenshot({path:process.env.FIELD_SCREENSHOT});
+  await page.setViewportSize({width:360,height:760});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await click('reset');
+  assert.equal(await read('pass'),'なし');
+  assert.equal(await page.locator('tbody tr').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('Field browser checks passed');
+} finally {await browser.close();}

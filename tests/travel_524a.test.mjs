@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {dialogue as decodeDialogue} from '../docs/viewer/dialogue.mjs';
+import {scriptEntry} from '../docs/viewer/movement.mjs';
 import {baseline} from '../docs/viewer/maps.mjs';
 
 const file='w/roms/SaGa2.gb';
@@ -25,7 +27,11 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
   const battles=[];
   let terrain,fieldKeys;
+  let trace;
   const call=createCpu(a=>{
+    if(trace && a===0x710){
+      trace.push({bank:ram[0x2100],pc:ram[0xffa2]+256*ram[0xffa3],state:ram[0xc305]>>4,y:ram[0xc42d]+4});
+    }
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
     if(a===0x190f){
@@ -61,6 +67,7 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     return ram[a];
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
+    if(trace && a===0xc305)trace.writes.push([call.save().pc,v>>4]);
     if(a===0xc2f8) changes.push(v>>4);
     if([0xc2da,0xc2dc,0xc2de].includes(a)) gains.push([(a-0xc2da)/2,v,battles.length]);
     ram[a]=v;
@@ -78,6 +85,46 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
   }
   function at(m,x,y){
     assert.deepEqual([ram[0xc2a5]+256*ram[0xc2a6],(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255],[m,x,y]);
+  }
+  function compareGate(direction){
+    const snapshot=ram.slice(),cpuState=call.save(),history=events.length;
+    const entry=scriptEntry(rom,0,0x52);
+    // Cross 1D and 1E at 0D=0, then sweep 0D on the north branch.
+    const cases=[];
+    for(let n=0;n<16;n++){
+      for(let b=0;b<16;b++)cases.push([n,b,0]);
+      if(n)cases.push([2,0,n]);
+    }
+    for(const [gate,adjacent,progress] of cases){
+      ram.set(snapshot);
+      call.restore(cpuState);
+      events.length=history;
+      ram[0xc304]=gate;
+      ram[0xc305]=adjacent<<4;
+      ram[0xc2fc]=(ram[0xc2fc]&0xf0)|progress;
+      trace=[];
+      trace.writes=[];
+      walk(direction);
+      assert.deepEqual(events.slice(history),[0x52]);
+      const values=new Uint8Array(32);
+      values[0x1d]=gate;
+      values[0x0d]=progress;
+      const decoded=decodeDialogue(rom,entry,values);
+      assert.equal(decoded.end,'finished');
+      assert.deepEqual(trace.map(t=>[t.bank,t.pc]),decoded.steps.map(t=>[t.bank,t.pc]));
+      assert.deepEqual([trace[0].state,trace[0].y],[0,38]);
+      const north=gate===2, keep=north && progress>=2 && progress<=8;
+      assert.ok(trace.writes.some(([pc,v])=>pc===0x3a73 && v===0));
+      assert.equal(trace.writes.some(([pc,v])=>pc===0x3a9e && v===0),north&&!keep);
+      const y=north?37:39;
+      at(0x4fdf,37,y);
+      assert.deepEqual([trace.at(-1).state,trace.at(-1).y],[north?(keep?1:3):2,y]);
+      assert.deepEqual([ram[0xc304],ram[0xc305],ram[0xc31a]],north?[0,keep?16:0,12]:[2,32,13]);
+    }
+    trace=undefined;
+    ram.set(snapshot);
+    call.restore(cpuState);
+    events.length=history;
   }
   const initial=call.save();
   for(const [recruit,state05,start] of [
@@ -122,20 +169,17 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
       assert.deepEqual(events,[0x56,0x52]);
       assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],[2,0x20,13]);
       if(start==='gate'){
-        // Keep this perturbation separate from the uninterrupted walk.
-        const snapshot=ram.slice(),cpuState=call.save();
-        for(let value=0;value<16;value++)for(const adjacent of [0,0x20]){
-          ram.set(snapshot);
-          call.restore(cpuState);
-          events.length=2;
-          ram[0xc304]=value;
-          ram[0xc305]=adjacent;
-          walk('U');
-          assert.deepEqual(events,[0x56,0x52,0x52]);
-          at(0x4fdf,37,value===2?37:39);
-          assert.deepEqual([...ram.slice(0xc304,0xc306),ram[0xc31a]],
-            value===2?[0,0,12]:[2,0x20,13]);
-        }
+        compareGate('U');
+        walk('U');
+        at(0x4fdf,37,37);
+        compareGate('D');
+        // Round trip without writing any state between inputs.
+        walk('D');
+        at(0x4fdf,37,39);
+        assert.equal(ram[0xc304],2);
+        walk('U');
+        at(0x4fdf,37,37);
+        assert.equal(ram[0xc304],0);
         continue;
       }
       walk('U');

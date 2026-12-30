@@ -1,3 +1,4 @@
+import {raceControl,raceTo67} from './route_race67.mjs';
 import {route08} from './route_08.mjs';
 import {route48} from './route_48.mjs';
 import {after47,songMenu} from './route_after47.mjs';
@@ -18,7 +19,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門4Aまで歩く',local,async()=>{
+test('524Aの01:76と状態05を比較し、01:ECからレースを経て67個の門まで歩く',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -34,8 +35,9 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門4Aまで
   let terrain,fieldKeys;
   let trace;
   const menu=songMenu(ram);
+  const control=raceControl(ram), calls=[];
   const call=createCpu(a=>{
-    const override=menu.read(a);
+    const override=menu.read(a)??control.read(a);
     if(override!==undefined)return override;
     if(trace && a===0x710){
       trace.push({bank:ram[0x2100],pc:ram[0xffa2]+256*ram[0xffa3],state:ram[0xc305]>>4,y:ram[0xc42d]+4});
@@ -67,10 +69,11 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門4Aまで
       ram[0xff89]=fieldKeys;
       assert.equal(ram[0xff8b],0);
     }
+    if(a===0x1ad9 || (a===0x391d && ram[0xc443]<=1))calls.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x1ad9)moves.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x1bf0) transfers.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc443]*256+ram[0xc442]);
-    if(skip.has(a) || a===0x28a1 || dialogue.has(a)) return 0xc9;
+    if(skip.has(a) || a===0x28a1 || (control.skipDialogue && dialogue.has(a))) return 0xc9;
     if(a<0x4000) return rom[a];
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
@@ -361,12 +364,27 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て門4Aまで
               assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([
                 total-49-chests.length,7,7,6,chests.includes(4)?7:6,7,7,chests.includes(7)?7:6,0,1,1,0,0,1]));
               assert.deepEqual(ram.slice(0xc2b9,0xc2d9),finalBag);
-              const offset=moves.length;
-              walk('U');
-              assert.equal(events.at(-1),0x4a);
-              if(total===59)at(0x61fe,23,29);
-              else at(0x559f,40,2);
-              assert.deepEqual(moves.slice(offset),total===59?[0x61c]:[]);
+              const race=chests.join() === '4,7' && talks===0;
+              const gate=race && ram.slice(),gateState=race && call.save();
+              for(let i=0;i<(race?4:1);i++){
+                if(i){
+                  ram.set(gate);
+                  call.restore(gateState);
+                }
+                events.length=moves.length=battles.length=0;
+                control.skipDialogue=true;
+                walk('U');
+                assert.equal(events.at(-1),0x4a);
+                if(total===59)at(0x61fe,23,29);
+                else at(0x559f,40,2);
+                assert.deepEqual(moves,total===59?[0x61c]:[]);
+                if(!race)continue;
+                raceTo67({ram,call,walk,at,events,transfers:moves,calls,battles,control,i,initialMoney:0,state01:15,
+                  checkInventory:(counts,n)=>assert.deepEqual(ram.slice(0xc2d9,0xc2f6),
+                    inventory([8,...counts,n,n,n,n,0,1,1,0,0,1]))});
+                assert.deepEqual(ram.slice(0xc2b9,0xc2d9),finalBag);
+              }
+              control.skipDialogue=true;
             }
           }
           dialogue.add(0x2d00);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // Start just beyond the 63 gate, optionally replay without the recruit as a control.
-export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=false,previousMember=0}){
+export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=false,previousMember=0,state01=0}){
   const counts=()=>[4,5,6,7].map(id=>ram[0xc2da+2*id]);
   const before=counts();
   function cross(){
@@ -32,7 +32,10 @@ export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=
   assert.equal(ram[0xc2fd],compareSkip?0xa3:0xff);
   const passes=compareSkip?4:2;
   cross();
-  const party=()=>[ram[0xc2fa],ram[0xc2f6],ram[0xc284]];
+  const party=()=>{
+    assert.equal(ram[0xc2f6]&15,state01);
+    return [ram[0xc2fa],ram[0xc2f6]&0xf0,ram[0xc284]];
+  };
   assert.deepEqual(party(),[0xb0,0,previousMember]);
   walk('DDRRRRRRRRRDDDDDRRRRRRRDDDDRDDDDDDLLLLLLUU');
   walk('U'.repeat(15)+'A');
@@ -123,7 +126,7 @@ export function reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip=
   assert.equal(ram[0xc2d9],63);
   walk('UUUUA');
   assert.deepEqual(battles,[5,0xdc,4,0x84]);
-  assert.deepEqual([ram[0xc2fa],ram[0xc2f6],ram[0xc284]],[0xbf,0,0xe9]);
+  assert.deepEqual(party(),[0xbf,0,0xe9]);
   assert.deepEqual(pos(),[0x5b1b,16,12]);
   assert.equal(ram[0xc2fb]>>4,4);
   assert.equal(ram[0xc2d9],67);

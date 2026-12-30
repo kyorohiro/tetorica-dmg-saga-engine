@@ -3,7 +3,7 @@ import {route42} from './route_42.mjs';
 import {route48} from './route_48.mjs';
 import {seedDialogueStack,bootSP} from './sm83_stack.mjs';
 import {route08} from './route_08.mjs';
-import {reach67} from './travel_to67.mjs';
+import {raceControl,raceTo67} from './route_race67.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -29,18 +29,14 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
   const position=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
-  let skipDialogue=false;
+  const control=raceControl(ram);
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   const battles=[];
-  let entering,terrain,fieldKeys;
-  const calls=[],starts=[],partyChanges=[];
+  let terrain,fieldKeys;
+  const calls=[],partyChanges=[];
   const call=createCpu(a=>{
-    // 受付の二択で「はい」。出走時の自動移動は実行する。
-    if(entering && a===0x391d && map()===0x5a5e && ram[0xc443]===0xf0 && ram[0xc442]===3)
-      starts.push(position());
-    if(entering && skipDialogue && [0x14e3,0x4a6,0x1518,0x2d00].includes(a)) return 0xc9;
-    if(entering && a===0x1498) return 0;
-    if(entering && a>=0x18d5 && a<=0x18d7) return [0x3e,0,0xc9][a-0x18d5];
+    const override=control.read(a);
+    if(override!==undefined)return override;
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
     if(a===0x190f){
@@ -71,7 +67,7 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     if(a===0x1ad9 || (a===0x391d && ram[0xc443]<=1)) calls.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc442]+256*ram[0xc443]);
     if(a===0x1ad9) transfers.push(256*ram[0xc443]+ram[0xc442]);
-    if(skip.has(a) || a===0x28a1 || (skipDialogue && dialogue.has(a))) return 0xc9;
+    if(skip.has(a) || a===0x28a1 || (control.skipDialogue && dialogue.has(a))) return 0xc9;
     if(a<0x4000) return rom[a];
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
@@ -101,8 +97,6 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     cases.push([[],2,i,59],[[4],1,i,59],[[7],1,i,59],[[4,7],0,i,59]);
   }
   for(const [chests,talks,i,total] of cases){
-    starts.length=0;
-    entering=false;
     ram.fill(0);ram[0xff44]=0x90;ram.set(rom.subarray(0xe6,0xef),0xc0e0);
     call.restore(initial);
     battles.length=events.length=transfers.length=0;
@@ -116,7 +110,7 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     ram.set(inventory([4,4,5,4,4,4,5,4,0,0,1,0,0,1]),0xc2d9);
     ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
-    skipDialogue=true;
+    control.skipDialogue=true;
     calls.length=partyChanges.length=0;
     dialogue.add(0x2d00);
     route40({ram,call,events,inventory});
@@ -137,7 +131,6 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
       inventory([zero,...race,n-Number(!chests.includes(4)),n,n,n-Number(!chests.includes(7)),0,1,1,0,0,1]));
     checkInventory([7,7,6],7);
     battles.length=events.length=transfers.length=0;
-    entering=true;
     walk('U');
     if(i===null){
       at(0x559f,40,2);
@@ -146,89 +139,11 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
       assert.equal(ram[0xc2d9],total);
       continue;
     }
-    at(0x61fe,23,29);
-    walk('L'+'U'.repeat(10));
-    at(0x594e,32,2);
-    skipDialogue=false;
-    for(let frame=0;frame<1200 && map()===0x594e;frame++){
-      const y=position()[1];
-      ram[0xff89]=(y>=7 && y<=58)||y===63?0:128;
-      call(0x1a43);
-    }
-    ram[0xff89]=0;
-    call(0x1a43);
-    at(0x5943,20,10);
-    assert.equal(ram[0xc2fd],0xa3);
-    walk('DDDD'+'L'.repeat(14));
-    at(0x5969,16,22);
-    walk('U'.repeat(15)+'R'.repeat(7+2*i)+'UU');
-    at(0x59e8,5+8*i,11);
-    skipDialogue=true;
-    walk('A');
-    assert.deepEqual(events,[0x4a,4,4,0x32,0x99,0x1c2+i]);
-    assert.deepEqual(transfers,[0x61c,0x621,0x61f,0x624,0x62b+3*i]);
-    assert.deepEqual(starts[0],[3,55]);
-    assert.deepEqual([ram[0xc2ff]&15,ram[0xc305]&15],[i+1,i+1]);
-    assert.equal(ram[0xc2a2]+256*ram[0xc2a3],[0,200,400,1000][i]);
-    assert.equal(ram[0xc2d9],59);
-    entering=false;
-    events.length=transfers.length=0;
-    function run(path){
-      for(const part of path.match(/[UDLR]\d+/g)) walk(part[0].repeat(Number(part.slice(1))));
-    }
-    at(0x5a5e,8,55);
-    run('U3R26U1R1U7L1U1L4U1L1U5R28');
-    at(0x5a89,6,58);
-    assert.equal(ram[0xc2d9],59+Math.max(0,1-i));
-    run('U1R38U51');
-    at(0x5ab7,51,56);
-    assert.equal(ram[0xc2d9],59+Math.max(0,2-i));
-    run('U29L1U1L1U1L2U1L2U1L2U1L2U1L2U1L33');
-    at(0x5ae5,56,10);
-    assert.equal(ram[0xc2d9],62-i);
-    run('D2L20D5L20D3R15');
-    at(0x5ae5,31,20);
-    assert.equal(ram[0xc2d9],63);
-    run('D36');
-    at(0x5969,16,22);
-    assert.deepEqual(events,[0x1c9,0x1ca,0x1cb,0x1cc,0x50]);
-    assert.deepEqual(battles,[6,0x86,7,0x87].slice(i));
-    assert.equal(ram[0xc2d9],63);
-    assert.deepEqual([ram[0xc2fa]>>4,ram[0xc2ff]&15,ram[0xc300],ram[0xc301],ram[0xc305]&15],[11,0,0,0,0]);
-    events.length=0;
-    skipDialogue=false;
-    walk('D');
-    at(0x5943,6,15);
-    walk('RUUUUU'+'R'.repeat(13)+'U');
-    at(0x594e,32,61);
-
-    ram[0xff89]=64;
-    for(let n=0;n<1300 && position()[1]>2;n++) call(0x1a43);
-    ram[0xff89]=0;
-    for(let n=0;n<16;n++) call(0x1a43);
-    at(0x594e,32,2);
-    walk('DDRRRRRRURUR');
-    at(0x594e,40,2);
-    skipDialogue=true;
-    ram[0xff89]=64;
-    call(0x1a43);
-    ram[0xff89]=0;
-    call(0x1a43);
-    assert.deepEqual(events,[0x32,4,4,0x4b]);
-    assert.deepEqual(transfers,[0x625,0x61e,0x622]);
-    assert.equal(ram[0xc2d9],63);
-    at(0x61fe,19,22);
-    const race=[[8,8,8],[9,8,7],[8,9,7],[8,8,8]][i];
-    checkInventory(race,7);
-
-    const resetTrace=()=>{calls.length=battles.length=0;};
-    resetTrace();
-    reach67({ram,call,walk,pos:()=>[map(),...position()],calls,battles,resetTrace,previousMember:0xe7});
+    raceTo67({ram,call,walk,at,events,transfers,calls,battles,control,i,initialMoney:1000,checkInventory});
     assert.deepEqual(partyChanges.slice(6),[
       [0x1d8,0xc2f6,0x80],[0x1d8,0xc284,0xe8],[0x1d5,0xc2f6,0],
       [0x77,0xc2f6,0x80],[0x41,0xc2f6,0],[0x78,0xc2f6,0x90],
       [0x78,0xc284,0xe9],[0x1d4,0xc2f6,0],
     ]);
-    checkInventory(race,8);
   }
 });

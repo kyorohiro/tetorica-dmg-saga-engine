@@ -343,7 +343,7 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て48個まで
       after47({ram,call,events,battles,transfers:moves,arrivals:transfers,at,walk,inventory,
         initialCounts:counts,bag,prior:ram[0xc2f8]>>4,menu,onPass(){
           dialogue.delete(0x2d00);
-          route48({ram,call,after42:true,itemSlot:1,checkLocks:true});
+          route48({ram,call,after42:true,itemSlot:1,checkLocks:true,checkSearch:true});
           const finalBag=bag.slice();
           finalBag.set([0x79,0xfe],2);
           assert.deepEqual(ram.slice(0xc2b9,0xc2d9),finalBag);

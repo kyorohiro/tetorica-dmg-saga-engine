@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 初期状態08=0、秘宝42個。06:19 から 05:F3 までを接続する。
-export function route48({ram,call,checkLocks=false,after42=false,itemSlot=0}){
+export function route48({ram,call,checkLocks=false,after42=false,itemSlot=0,checkSearch=false}){
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
   function step(key){
@@ -90,6 +90,30 @@ export function route48({ram,call,checkLocks=false,after42=false,itemSlot=0}){
   at(0x57db,2,2);
   if(checkLocks){
     const memory=ram.slice(),cpu=call.save();
+    // 先頭が空でも検索が続くか、番号と残り回数を別々に検査する。
+    if(checkSearch){
+      assert.equal(memory[0xc2f6]>>4,0);
+      function probe(address,uses,pass,guest=false){
+        ram.fill(0xff,0xc2b9,0xc2d9);
+        if(guest)ram[0xc2f6]|=0x10;
+        ram.set([0x79,uses],address);
+        run('D1R8D2R13U2R1U1');
+        if(pass)at(0x5834,53,5);
+        else at(0x57db,24,3);
+        ram.set(memory);
+        call.restore(cpu);
+      }
+      for(let slot=0;slot<16;slot++){
+        for(const uses of [0,0xfe])probe(0xc2b9+slot*2,uses,true);
+      }
+      for(let member=0;member<5;member++){
+        for(let slot=0;slot<8;slot++){
+          const address=0xc20f+member*32+slot*2;
+          probe(address,0,member<4);
+          if(member===4)probe(address,0,true,true);
+        }
+      }
+    }
     ram[0xc2b9+2*itemSlot]=0xff;
     run('D1R8D2R13U2R1U1');
     at(0x57db,24,3);

@@ -2448,6 +2448,7 @@ test('Local SM83: post-battle 01:E7 removes the hall blocker on return without r
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram.set([0,0xc8],0xc779);
   ram[0xc2a0]=0xe4;
+  ram[0xc354]=255; // 4C before the battle
   ram[0xc2fc]=0x39; // 00:42 success branch, state 00 remains zero
   ram[0xc2fd]=0xef;
   ram[0xc2d9]=67;
@@ -2479,6 +2480,7 @@ test('Local SM83: post-battle 01:E7 removes the hall blocker on return without r
     call(0x391d);
     assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x33,0x62]);
     assert.equal(ram[0xc2f6]>>4,0);
+    assert.equal(ram[0xc354],255);
     assert.equal(ram[0xd8a0],talk?0x41:0xc1);
     assert.equal(ram[0xd660]>>7,Number(talk));
   }
@@ -2532,5 +2534,53 @@ test('Local SM83: C354 gates Door and Teleport before destination selection',loc
       assert.equal(ram[0xffa2]+256*ram[0xffa3],scriptEntry(rom,0,0x60+i).pc);
       assert.equal(ram[0xc210],count-1);
     }
+  }
+});
+
+test('Local SM83: state 18 limits the Door and Teleport cursor, independent of state 19',local,async()=>{
+  // Return immediately after the real selector, before charging the item.
+  const {ram,call,keys,reached}=await menuMachine(1,[0x5caa]);
+  const initial=call.save();
+  for(const id of [0x77,0xf3]) for(let packed=0;packed<256;packed++){
+    const last=packed>>4;
+    for(const down of [0,last,last+1]){
+      call.restore(initial);
+      ram.fill(0,0xc000);
+      ram[0xff88]=ram[0x2100]=1;
+      ram.set([0,0xc8],0xc779);
+      ram.set([0xcb,0,0xc9],0xc0e9);
+      ram.set([0x3e,0,0xc3],0xc0e4);
+      ram[0xc2a0]=0xe4;
+      ram[0xc207]=100;
+      ram[0xc20f]=ram[0xcff0]=id;
+      ram[0xc210]=3;
+      ram[0xc2f6]=0xb0;
+      ram[0xc2fc]=0x34;
+      ram[0xc302]=packed;
+      ram.set([0x33,0x62],0xc2a5);
+      keys.push(...Array(down).fill(0x10),1);
+      call(0x5bc6);
+      assert.equal(reached.pop(),0x5caa);
+      assert.equal(keys.length,0);
+      assert.equal(ram[0xc7ca],last+1);
+      assert.equal(ram[0xff8c],Math.min(down,last));
+    }
+  }
+});
+
+test('Local SM83: save loading restores the travel lock and invalid data clears it',local,async()=>{
+  const {ram,call}=await machine(1,[0x1cb,0x1c8]); // model SRAM with RAM
+  const initial=call.save();
+  for(const lock of [0,255]) for(const valid of [true,false]){
+    call.restore(initial); // A=0 selects the first save slot
+    ram.fill(0,0xa000);
+    ram[0xff88]=ram[0x2100]=1;
+    ram[0xc354]=255-lock;
+    ram[0xa154]=lock;
+    const sum=0x1b+0xe4+lock+Number(!valid);
+    ram.set([0x1b,0xe4,sum&255,sum>>8],0xa17c);
+    call(0x6759);
+    assert.equal(ram[0xc354],valid?lock:0);
+    assert.equal(ram[0xc2a0],valid?0:0xe4);
   }
 });

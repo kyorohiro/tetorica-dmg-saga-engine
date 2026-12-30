@@ -575,6 +575,7 @@ function previewScript(out,result,player,talk) {
         (s.run.unknown ? ' · 未確定 '+s.run.unknown+'字' : '');
       if (s.id!=null) action+=' · 状態 '+hex(s.id)+' = '+s.value+
         (s.op===0x15 ? '（'+s.min+'〜'+s.max+'）'+(s.pass?'範囲内 → 続行':'範囲外 → 4バイト飛ばす') : ' → '+s.after);
+      if (s.id===0x18 && s.after!=null) action+=' · ドア／テレポートの行き先 '+(s.after+1)+' 件（使用可能時）';
       if (s.price!=null) action+=' · 所持金から '+s.price+' ケロを引く（下限0）';
       if (s.events) action+=' · フィールド処理';
       else if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);

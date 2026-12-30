@@ -138,6 +138,23 @@ for(const [example,path,goal,count,custom] of [
 },async()=>{
   const world=parseProject(readFileSync('docs/engine/'+example+'.json','utf8'));
   if(custom){
+    const list=world.maps.wood.npcs;
+    list[0].pixels=actorPixels('npc');
+    assert.throws(()=>parseProject(JSON.stringify(world)),/wood.npcs/);
+    delete list[0].pixels;
+    const villager={name:'村人',x:5,y:6,script:'door'};
+    list.push(villager);
+    for(const invalid of ['1'.repeat(255),'4'.repeat(256)]){
+      villager.pixels=invalid;
+      assert.throws(()=>parseProject(JSON.stringify(world)),/wood.npcs/);
+    }
+    villager.pixels='2'.repeat(12)+actorPixels('npc').slice(12);
+    const countTiles=()=>renderer(world)(start(world)).tileCount;
+    const unique=countTiles();
+    list.push({...villager,x:6});
+    assert.equal(countTiles(),unique);
+    list.at(-1).pixels='1'+villager.pixels.slice(1);
+    assert.equal(countTiles(),unique+1);
     world.sprites=Object.fromEntries(frames.map((key,i)=>[key,'3'.repeat(i+1)+actorPixels(key).slice(i+1)]));
     parseProject(JSON.stringify(world));
   }

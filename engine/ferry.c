@@ -17,7 +17,7 @@ typedef struct { int first,count; } Brush;
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+5*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+13*64+12+8*18];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+MAX_MAPS*MAX_ACTORS*64+13*64+12+8*18];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -120,7 +120,7 @@ static void dialogue(const uint8_t *text) {
     map_tiles(0x1c00,6);
 }
 
-static uint8_t ids[17][4], sign_tiles[2];
+static uint8_t ids[17+MAX_ACTORS][4], sign_tiles[2];
 
 static void scene(const Field *s) {
     memset(&video,0,sizeof video);
@@ -137,7 +137,15 @@ static void scene(const Field *s) {
     const Map *m=&world.maps[s->map];
     for(int j=0;j<m->count;j++){
         int kind=m->actors[j].kind;
-        if(!kind) continue;
+        if(!kind){
+#ifdef __EMSCRIPTEN__
+            const uint8_t *sheet=people-MAX_MAPS*MAX_ACTORS*64+(s->map*MAX_ACTORS+j)*64;
+#else
+            const uint8_t *sheet=portraits[s->map][j];
+#endif
+            for(int k=0;k<4;k++) ids[17+j][k]=upload(sheet+k*16);
+            continue;
+        }
         int first=13+2*(kind-1);
         for(int i=first;i<first+2;i++) for(int k=0;k<4;k++) ids[i][k]=upload(sprites[i]+16*k);
     }
@@ -171,7 +179,7 @@ static void compose(const Field *s,int x,int y,int pose) {
     for(int j=0;j<m->count;j++){
         int slot=4+j*6,nx=m->actors[j].x*16,ny=m->actors[j].y*16;
         Actor actor=m->actors[j];
-        int sprite=actor.kind ? 13+2*(actor.kind-1)+field_enabled(s,actor.open_when) : 0;
+        int sprite=actor.kind ? 13+2*(actor.kind-1)+field_enabled(s,actor.open_when) : 17+j;
         for(int i=0;i<4;i++) object(slot+i,nx+i%2*8,ny+i/2*8,ids[sprite][i]);
         if(actor.kind) continue;
         object(slot+4,nx+4,ny-11,sign_tiles[0]);

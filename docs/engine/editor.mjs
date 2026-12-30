@@ -4,8 +4,8 @@ import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
-import {paintPeople} from './paint.mjs';
-import {actorSheet} from './sprites.mjs';
+import {paintNpc,paintPeople} from './paint.mjs';
+import {npcSheet,actorSheet} from './sprites.mjs';
 import {prop} from './art.mjs';
 import {generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
 
@@ -227,7 +227,7 @@ export function editProject(world,map,apply){
       }
     }
     stamp(background(draft,{map:id,items:[draft.state.bridge],flags:{}}),0,0,false);
-    for(const n of actors(m)) stamp(n.kind&&n.kind!=='npc'?prop(n.kind,false):actorSheet(draft,'npc'),n.x,n.y,true);
+    for(const n of actors(m)) stamp(n.kind&&n.kind!=='npc'?prop(n.kind,false):npcSheet(draft,n),n.x,n.y,true);
     if(draft.start.map===id) stamp(actorSheet(draft,draft.start.facing+'0'),draft.start.x,draft.start.y,true);
     ctx.putImageData(image,0,0);
     [...$(picking?'targetCells':'cells').children].forEach((b,i)=>{
@@ -322,6 +322,13 @@ export function editProject(world,map,apply){
     if(npc){
       $('npcName').value=npc.name;
       $('kind').value=npc.kind??'npc';
+      $('npcArt').hidden=$('kind').value!=='npc';
+      $('resetNpc').disabled=!npc.pixels;
+      const copies=Object.values(draft.maps).flatMap(m=>actors(m)
+        .filter(n=>n!==npc&&n.pixels)
+        .map(n=>new Option(m.name+' · '+n.name+' ('+n.x+', '+n.y+')',n.pixels)));
+      $('copyNpc').hidden=!copies.length;
+      $('copyNpc').replaceChildren(new Option('絵をコピー…',''),...copies);
       $('appearance').hidden=$('kind').value==='npc';
       $('openWhen').replaceChildren(new Option('常に閉じる',''),...stateIds(draft).map(id=>new Option(stateName(id),id)));
       $('openWhen').value=npc.openWhen??'';
@@ -386,11 +393,19 @@ export function editProject(world,map,apply){
     showScript(npc?.script??scripts()[0]);
   };
   $('mapName').oninput=()=>current().name=$('mapName').value;
+  $('drawNpc').onclick=()=>paintNpc(draft,npc,refresh);
+  $('resetNpc').onclick=()=>{delete npc.pixels;refresh();};
+  $('copyNpc').onchange=()=>{
+    if(!$('copyNpc').value) return;
+    npc.pixels=$('copyNpc').value;
+    refresh();
+  };
   $('kind').onchange=()=>{
     const names={npc:'村人',chest:'宝箱',door:'扉'};
     if(npc.name===names[npc.kind??'npc']) npc.name=names[$('kind').value];
     npc.kind=$('kind').value;
     if(npc.kind==='npc') delete npc.openWhen;
+    else delete npc.pixels;
     refresh();
     showScript(npc.script);
   };

@@ -1,4 +1,4 @@
-import {actorSheet,frames} from '../docs/engine/sprites.mjs';
+import {npcSheet,actorSheet,frames} from '../docs/engine/sprites.mjs';
 import {combatBytes} from '../docs/engine/combat.mjs';
 import assert from 'node:assert/strict';
 import {actors,exitFor,stateIds,actorKinds} from '../docs/engine/field.mjs';
@@ -69,6 +69,9 @@ function artData(texts,world){
   rows.push('static const Rect strokes[]={'+strokes.join(',\n')+'};',
     'static const Brush land[128][11]={'+land.join(',\n')+'};',
     'static const Brush shore[]={'+shore.join()+'}, houses[]={'+houses.join()+'};');
+  const portraits=Object.values(world.maps).map(m=>
+    '{'+(actors(m).map(n=>'{'+npcSheet(world,n).data.join()+'}').join()||'{0}')+'}');
+  rows.push('#ifndef __EMSCRIPTEN__','static const uint8_t portraits[][MAX_ACTORS][64]={'+portraits.join()+ '};','#endif');
   const sprites=frames.map(key=>actorSheet(world,key));
   for(const kind of actorKinds.slice(1)) sprites.push(prop(kind,false),prop(kind,true));
   rows.push('static const uint8_t sprites[][64]={'+sprites.map(s=>'{'+s.data.join()+'}').join(',\n')+'};',

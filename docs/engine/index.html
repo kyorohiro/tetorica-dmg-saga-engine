@@ -121,6 +121,8 @@
 <div id="actorEdit" hidden>
 <div class="bar"><label>種類 <select id="kind"><option value="npc">人物</option><option value="chest">宝箱</option><option value="door">扉</option></select></label>
 <label>名前 <input id="npcName" maxlength="40"></label><label>イベント <select id="npcScript"></select></label></div>
+<div id="npcArt" hidden><div class="bar"><button id="drawNpc">この人の絵を編集</button>
+<select id="copyNpc" aria-label="他の人物から絵をコピー"></select><button id="resetNpc">共通の絵に戻す</button></div></div>
 <div id="appearance" hidden><label>開いた絵に切り替える条件 <select id="openWhen"></select></label>
 <div class="bar"><label><span id="propLabel"></span> <select id="propItem"></select></label><button id="generate"></button></div>
 <p>生成するとこの配置のイベントと絵の条件を置き換えます。共有先は変更しません。取り消し可能です。</p></div>

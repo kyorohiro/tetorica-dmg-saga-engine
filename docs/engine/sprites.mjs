@@ -2,8 +2,10 @@ import {tiles,pixel} from './video.mjs';
 import {person} from './art.mjs';
 
 export const frames=['npc',...['up','down','left','right'].flatMap(d=>[0,1,2].map(n=>d+n))];
-export function actorSheet(w,key){
-  const data=w.sprites?.[key];
+export function npcSheet(w,n){
+  return actorSheet(w,'npc',n.pixels);
+}
+export function actorSheet(w,key,data=w.sprites?.[key]){
   if(!data) return key==='npc'?person('down',true):person(key.slice(0,-1),false,Number(key.at(-1)));
   const sheet=tiles(2,2);
   for(let i=0;i<256;i++) sheet.box(i%16,i>>4,1,1,Number(data[i]));

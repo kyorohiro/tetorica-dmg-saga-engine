@@ -1,4 +1,4 @@
-import {actorSheet,frames} from './sprites.mjs';
+import {npcSheet,actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
@@ -80,7 +80,8 @@ export function parseProject(text){
       (!('npc' in m)||record(m.npc)) && actors(m).length<=maxActors,key+'.npcs');
     const occupied=new Set();
     actors(m).forEach((n,i)=>{
-      check(fields(n,['name','x','y','script','kind','openWhen']) &&
+      check(fields(n,['name','x','y','script','kind','openWhen','pixels']) &&
+        (!('pixels' in n)||((n.kind??'npc')==='npc'&&bitmap(n.pixels,256))) &&
         (!('kind' in n)||actorKinds.includes(n.kind)) &&
         (!('openWhen' in n)||(n.kind&&n.kind!=='npc'&&bits.includes(n.openWhen))) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script)
         && !occupied.has(n.y*16+n.x),key+'.npcs['+i+']');
@@ -147,13 +148,17 @@ export function encodeProject(w){
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
   const combat=combatBytes(w,bits);
-  const bytes=new Uint8Array(codeStart+16*64*4+64*70+frames.length*64+combat.length);
-  frames.forEach((key,i)=>bytes.set(actorSheet(w,key).data,codeStart+16*64*4+64*70+i*64));
+  const portraits=codeStart+16*64*4+64*70,people=portraits+maxMaps*maxActors*64;
+  const bytes=new Uint8Array(people+frames.length*64+combat.length);
+  frames.forEach((key,i)=>bytes.set(actorSheet(w,key).data,people+i*64));
   bytes.set(combat,bytes.length-combat.length);
   bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing),
     bits.indexOf(w.state.bridge)+1,bits.indexOf(w.state.lamp)+1]);
   maps.forEach((key,i)=>{
     const m=w.maps[key],offset=6+i*mapSize,npcs=actors(m);
+    npcs.forEach((n,j)=>{
+      if((n.kind??'npc')==='npc') bytes.set(npcSheet(w,n).data,portraits+(i*maxActors+j)*64);
+    });
     bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
       ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script),actorKinds.indexOf(n.kind??"npc"),bits.indexOf(n.openWhen)+1])],offset);
     bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);

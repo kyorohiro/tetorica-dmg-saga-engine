@@ -8,6 +8,13 @@ export function paintPeople(world,refresh){
     refresh();
   });
 }
+export function paintNpc(world,n,refresh){
+  paint(n.pixels?{npc:n.pixels}:{},{npc:world.sprites?.npc??actorPixels('npc')},changes=>{
+    if(changes.npc) n.pixels=changes.npc;
+    else delete n.pixels;
+    refresh();
+  },n.name||"町の人");
+}
 export function paintEnemy(enemy,refresh){
   paint(enemy.pixels?{enemy:enemy.pixels}:{},{enemy:enemyPixels(enemy.sprite)},changes=>{
     if(changes.enemy) enemy.pixels=changes.enemy;
@@ -16,7 +23,7 @@ export function paintEnemy(enemy,refresh){
   });
 }
 
-function paint(initial,base,save){
+function paint(initial,base,save,name){
   const dialog=$('paint'),canvas=$('dots'),mini=$('mini'),dir=$('direction'),pose=$('pose');
   const enemy=!!base.enemy,width=enemy?32:16,unit=enemy?18:24;
   const colors=enemy?['#fff','#aaa','#555','#000']:[null,'#fff','#555','#000'];
@@ -27,8 +34,10 @@ function paint(initial,base,save){
   const linked=()=>!enemy&&dir.value!=='npc'&&$('linkPoses').checked;
   const selected=()=>linked()?[0,1,2].map(n=>dir.value+n):[key()];
   $('paintTitle').textContent=enemy?'敵の絵 · 32×16':'人物の絵 · 16×16';
-  $('poseBar').hidden=enemy;
+  if(name) $('paintTitle').textContent=name+' · 16×16';
+  $('poseBar').hidden=enemy||!!name;
   dir.replaceChildren(...Object.entries({down:'主人公 ↓',up:'主人公 ↑',left:'主人公 ←',right:'主人公 →',npc:'町の人（共通）'}).map(([k,v])=>new Option(v,k)));
+  if(name) dir.value='npc';
   pose.replaceChildren(...['停止','歩行 1','歩行 2'].map((v,i)=>new Option(v,i)));
   $('linkPoses').checked=false;
   canvas.width=width*unit;
@@ -45,7 +54,7 @@ function paint(initial,base,save){
   function draw(){
     const player=!enemy&&dir.value!=='npc';
     pose.hidden=$('linkLabel').hidden=!player;
-    $('copyDot').hidden=$('pasteDot').hidden=enemy;
+    $('copyDot').hidden=$('pasteDot').hidden=enemy||!!name;
     $('pasteDot').disabled=copy===null;
     $('backDot').disabled=!undo.length;
     $('nextDot').disabled=!redo.length;
@@ -68,7 +77,7 @@ function paint(initial,base,save){
         preview.fillRect(n*(width+2)+x,y,1,1);
       }
     });
-    $('paintHint').textContent=player?'停止 / 歩行 1 / 歩行 2':enemy?'白は背景色':'全マップ共通';
+    $('paintHint').textContent=player?'停止 / 歩行 1 / 歩行 2':enemy?'白は背景色':name?'この人のみ · 標準に戻すと共通の絵になります':'全マップ共通';
   }
   dir.onchange=pose.onchange=draw;
   function record(before){

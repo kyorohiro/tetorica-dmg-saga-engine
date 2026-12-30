@@ -1,3 +1,4 @@
+import {drawTitle} from './title.mjs';
 import {editProject} from './editor.mjs';
 import {analyze} from './reach.mjs';
 import {createFerry} from './wasm.mjs';
@@ -73,7 +74,7 @@ function paint(previous){
   }
   // Animation never delays inputs or advances event state.
   foot=1-foot;
-  if(reducedMotion.matches) return draw(s);
+  if(!$('#motion').checked) return draw(s);
   const startTime=performance.now();
   function tick(now){
     const pixels=Math.max(0,Math.min(16,Math.round((now-startTime)*16/100)));
@@ -142,7 +143,13 @@ function render(previous=s){
     return tr;
   }));
 }
+const limit=8192;
+let historyKeys=[];
 function send(key){
+  if(key==='reset') historyKeys=[];
+  else if(historyKeys.length<=limit) historyKeys.push(key);
+  $('#saved').textContent=historyKeys.length>limit?'保存可能な操作数を超えました':'';
+
   const previous={map:s.map,x:s.x,y:s.y};
   if(key==='reset'){s=start(world);foot=0;}
   else input(world,s,key);
@@ -158,7 +165,21 @@ for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
   send(b.dataset.key);
 };
 document.addEventListener('keydown',event=>{
-  if($('#editor').open) return;
+  if($('#editor').open||$('#preferences').open) return;
+  if(!$('main').hidden && event.target===document.body && event.key==='Escape') return showTitle();
+  if($('main').hidden){
+    if(event.ctrlKey||event.metaKey||event.altKey) return;
+    if(['ArrowUp','ArrowDown'].includes(event.key)){
+      event.preventDefault();
+      const delta=event.key==='ArrowUp'?2:1;
+      do selected=(selected+delta)%3; while(options[selected].disabled);
+      options[selected].focus();
+    } else if(['a','A','Enter'].includes(event.key)){
+      event.preventDefault();
+      if(!event.repeat) (event.target===$('#back')?event.target:options[selected]).click();
+    }
+    return;
+  }
   if((event.target.matches('input') && event.key.startsWith('Arrow')) || event.ctrlKey||event.metaKey||event.altKey) return;
   if(event.key==='Enter' && event.target.matches('button')) return;
   const key=({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
@@ -207,6 +228,8 @@ setupPanel();
 function replaceWorld(next,name){
   wasm?.configure(next);
   if(pending) pending=[];
+  historyKeys=[];
+  $('#saved').textContent='';
   world=next;
   fileName=name;
   setupPanel();
@@ -261,3 +284,73 @@ $('#save').onclick=()=>{
 };
 render();
 load();
+
+const slot='tetorica.field.save.1',animation='tetorica.field.motion';
+const options=Array.from(document.querySelectorAll('#cover button'));
+let selected=0;
+function readLocal(key){
+  try{return localStorage.getItem(key);}catch{return null;}
+}
+$('#motion').checked=(readLocal(animation)??String(!reducedMotion.matches))==='true';
+$('#motion').onchange=()=>{
+  try{localStorage.setItem(animation,String($('#motion').checked));}
+  catch{$('#notice').textContent='設定はこの画面を閉じるまで有効です。';}
+};
+function highlight(i){
+  selected=i;
+  drawTitle($('#cover canvas').getContext('2d'),i,!$('#resume').disabled);
+}
+options.forEach((button,i)=>button.onfocus=()=>highlight(i));
+function showTitle(){
+  request++;
+  $('main').hidden=true;
+  $('#intro').hidden=false;
+  $('#resume').disabled=!readLocal(slot);
+  $('#notice').textContent='↑ ↓ で選択、A または Enter で決定';
+  document.title='灯台の渡し場 · Tetorica DMG';
+  highlight(0);
+  $('#begin').focus();
+}
+function enter(){
+  $('#intro').hidden=true;
+  $('main').hidden=false;
+  $('#back').hidden=false;
+  document.title=$('#title').textContent+' · Tetorica DMG';
+  render();
+}
+$('#home').onclick=showTitle;
+$('#back').onclick=enter;
+$('#begin').onclick=()=>{
+  replaceWorld(ferry,'ferry.json');
+  enter();
+};
+$('#settings').onclick=()=>$('#preferences').showModal();
+$('#checkpoint').onclick=()=>{
+  try{
+    if(historyKeys.length>limit) throw Error('保存可能な操作数を超えました。');
+    parseProject(JSON.stringify(world));
+    localStorage.setItem(slot,JSON.stringify({version:1,world,fileName,keys:historyKeys}));
+    $('#saved').textContent='進行を保存しました';
+  }catch(e){$('#saved').textContent='保存失敗　'+e.message;}
+};
+$('#resume').onclick=()=>{
+  try{
+    const data=JSON.parse(readLocal(slot));
+    const allowed=['up','down','left','right','action','pause','step'];
+    if(data?.version!==1||typeof data.fileName!=='string'||!Array.isArray(data.keys)||
+      data.keys.length>limit||data.keys.some(k=>!allowed.includes(k))) throw Error('保存形式を確認してください。');
+    const next=parseProject(JSON.stringify(data.world));
+    const restored=start(next);
+    for(const key of data.keys) input(next,restored,key);
+    replaceWorld(next,data.fileName);
+    s=restored;
+    historyKeys=data.keys;
+    if(pending) pending=historyKeys.slice();
+    if(wasm){
+      for(const key of historyKeys) wasm.send(key);
+      if(!wasm.check(s)) unavailable(Error('C と JS の復元結果が一致しません。'));
+    }
+    enter();
+  }catch(e){$('#notice').textContent='読み込み失敗　'+e.message;}
+};
+showTitle();

@@ -4,8 +4,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>灯台の渡し場 · Tetorica DMG</title>
 <link rel="stylesheet" href="style.css">
-<header><a href="../">← Tetorica DMG</a><span>PHASE 05　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
-<main>
+<header><a href="../">← Tetorica DMG</a><span>TETORICA　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
+<main hidden>
 <section>
 <div class="heading">
 <h1><span id="title">灯台の渡し場</span> <small>自作デモ · 160 × 144</small></h1>
@@ -27,6 +27,8 @@
 <button data-key="action">A　調べる / 次へ</button>
 </div>
 <p>黒い帽子を矢印キーで移動。人物・宝箱・扉の方を向いて A または Enter。</p>
+<div class="bar"><button id="checkpoint">Save</button><button id="home">Title</button><span id="saved" role="status"></span></div>
+<p>Save はこのブラウザーに進行を１件保存します。「書き出す」は地図・イベント用です。</p>
 <div class="project">
 <input type="file" id="file" accept=".json,application/json" hidden>
 <button id="edit">地図・イベント編集</button>
@@ -86,6 +88,24 @@
 </div>
 </section>
 </main>
+<div id="intro">
+<h1>灯台の渡し場</h1>
+<div id="cover">
+<canvas width="160" height="144" aria-hidden="true"></canvas>
+<nav aria-label="タイトルメニュー">
+<button id="begin">Start</button>
+<button id="resume" disabled>Load</button>
+<button id="settings">Setting</button>
+</nav>
+</div>
+<p id="notice" role="status">↑ ↓ で選択、A または Enter で決定</p>
+<button id="back" hidden>プレイ中の画面に戻る</button>
+</div>
+<dialog id="preferences" aria-label="Setting">
+<form method="dialog"><h2>Setting</h2>
+<p><label><input type="checkbox" id="motion">歩行アニメーション</label></p>
+<button>戻る</button></form>
+</dialog>
 <dialog id="editor" aria-labelledby="editHeading">
 <div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="storyEdit">アイテム・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
 <p id="editStatus" role="status"></p>

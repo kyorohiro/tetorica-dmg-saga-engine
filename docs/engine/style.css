@@ -109,3 +109,14 @@ nav button,[data-key=reset]{font-size:13px;padding:5px 7px}
 #story select{max-width:min(13em,100%)}
 #story code{overflow-wrap:anywhere}
 #hints .bar{border-top:1px solid #34474a;padding-top:8px}
+main[hidden],#intro[hidden]{display:none}
+#intro{text-align:center;margin:20px auto}
+#cover{position:relative;width:min(480px,100%);margin:auto}
+#cover canvas{width:100%}
+#cover nav{position:absolute;inset:55.5556% 0 6.9444%;display:grid;grid-template-rows:repeat(3,1fr)}
+#cover button{background:transparent;color:transparent;border:none;padding:0}
+#cover button:focus-visible{outline:2px solid #aaa;outline-offset:-2px}
+#saved{font-size:13px}
+#preferences{background:#192b2f;color:#fff;border:1px solid #a1e8cc;border-radius:10px;padding:24px}
+#preferences::backdrop{background:#000a}
+#preferences label{font-size:16px;color:white}

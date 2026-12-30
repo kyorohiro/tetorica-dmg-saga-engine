@@ -22,9 +22,18 @@ try {
       [c.width,c.height,c.clientWidth,c.clientHeight]);
     assert.deepEqual(dimensions,[160,144,160*factor,144*factor]);
   }
+  assert.ok(await page.isDisabled('#resume'));
+  await checkShades('#cover canvas');
+  await press('ArrowDown');
+  await press('Enter');
+  assert.ok(await page.isVisible('#preferences'));
+  await page.uncheck('#motion');
+  await press('Escape');
+  await press('ArrowUp');
+  await press('a');
   await checkScale(3);
-  async function checkShades(){
-    const shades=await page.locator('.screen canvas').evaluate(canvas=>{
+  async function checkShades(selector=".screen canvas"){
+    const shades=await page.locator(selector).evaluate(canvas=>{
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
       const values=new Set();
       for(let i=0;i<pixels.length;i+=4){
@@ -63,6 +72,16 @@ try {
   for(const y of [12,28]) {
     assert.ok(dialogue.slice(y*160+8,y*160+144).includes(255));
   }
+  await page.click('#checkpoint');
+  assert.match(await read('saved'),/保存しました/);
+  await page.click('#home');
+  await page.click('#begin');
+  assert.deepEqual(await windowPixels(),ground);
+  await page.reload();
+  assert.equal(await page.isChecked('#motion'),false);
+  await page.click('#resume');
+  assert.deepEqual(await windowPixels(),dialogue);
+  await switchTo('wasm');
   await click('step');
   assert.deepEqual(await windowPixels(),ground);
   assert.equal(await read('bridge'),'開通');
@@ -364,6 +383,7 @@ try {
   },{times:1});
   await page.reload({waitUntil:'domcontentloaded'});
   assert.ok(await page.isDisabled('#wasm'));
+  await page.click('#begin');
   await press('a');
   assert.deepEqual(await windowPixels(),dialogue);
   release();
@@ -372,8 +392,15 @@ try {
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#warning').textContent.length>0);
   assert.ok(await page.isDisabled('#wasm'));
+  await page.click('#begin');
   await press('a');
   assert.match(await page.getAttribute('.screen canvas','aria-label'),/ひがしの とうだい/);
+  await page.evaluate(()=>localStorage.setItem('tetorica.field.save.1','{}'));
+  await page.click('#home');
+  await page.click('#resume');
+  assert.match(await read('notice'),/読み込み失敗/);
+  await page.click('#back');
+  assert.deepEqual(await windowPixels(),dialogue);
   assert.deepEqual(errors,[]);
   console.log('Field browser checks passed');
 } finally {await browser.close();}

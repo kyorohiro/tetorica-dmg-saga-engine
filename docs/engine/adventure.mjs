@@ -31,8 +31,6 @@ story.scripts.keeper=[
   ['END']
 ];
 story.scripts.guard.splice(8,3,
-  ['IF','victory',11],
-  ['SAY','しおがにを おいはらってくれ。'],['END'],
   ['BATTLE',1],['SET','report'],
   ['SAY','ここからも あかりが みえるよ！\nふねが かえってきた！'],
   ['CLEAR'],['END']);

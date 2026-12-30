@@ -81,5 +81,5 @@ test('reachability allows crossing a vacated cell after two steps',()=>{
   assert.ok(!result.issues.some(t=>t.kind==='map'));
   const demo=analyze(adventure);
   assert.ok(demo.complete);
-  assert.ok(!demo.issues.some(t=>t.script==='angler'));
+  assert.deepEqual(demo.issues,[]);
 });

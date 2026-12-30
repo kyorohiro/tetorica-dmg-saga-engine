@@ -209,8 +209,15 @@ try {
   await page.click('#acceptPaint');
   await page.locator('#cells button').nth(4*16+5).click();
   await page.click('#drawNpc');
-  assert.ok(await page.isHidden('#poseBar'));
+  assert.ok(await page.isVisible('#poseBar'));
+  assert.ok(await page.isHidden('#pose'));
   await dots.click({position:{x:7,y:7}});
+  await page.selectOption('#direction','left');
+  await dots.click({position:{x:32,y:7}});
+  await page.selectOption('#direction','right');
+  await page.click('#backDot');
+  assert.equal(await page.inputValue('#direction'),'left');
+  await page.click('#nextDot');
   await page.click('#acceptPaint');
   await page.locator('#cells button').nth(6*16+5).click();
   await page.fill('#npcName','旅人');
@@ -284,6 +291,8 @@ try {
   const guard=story.maps.river.npcs.find(n=>n.script==='guard');
   const traveler=story.maps.river.npcs.find(n=>n.name==='旅人');
   assert.equal(guard.pixels.slice(0,2),'30');
+  assert.equal(guard.views.left.slice(0,2),'33');
+  assert.deepEqual(traveler.views,guard.views);
   assert.equal(traveler.pixels.slice(0,2),'33');
   assert.equal(traveler.name,'旅人');
   assert.equal(traveler.walk,'right');

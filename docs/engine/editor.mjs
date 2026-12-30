@@ -338,10 +338,10 @@ export function editProject(world,map,apply){
       $('npcArt').hidden=$('kind').value!=='npc';
       $('npcWalk').value=npc.walk??'';
       for(const o of $('npcWalk').options) o.disabled=!!o.value&&!canWalk(npc,npc.x,npc.y,o.value);
-      $('resetNpc').disabled=!npc.pixels;
+      $('resetNpc').disabled=!npc.pixels&&!npc.views;
       const copies=Object.values(draft.maps).flatMap(m=>actors(m)
-        .filter(n=>n!==npc&&n.pixels)
-        .map(n=>new Option(m.name+' · '+n.name+' ('+n.x+', '+n.y+')',n.pixels)));
+        .filter(n=>n!==npc&&(n.pixels||n.views))
+        .map(n=>new Option(m.name+' · '+n.name+' ('+n.x+', '+n.y+')',JSON.stringify({pixels:n.pixels,views:n.views}))));
       $('copyNpc').hidden=!copies.length;
       $('copyNpc').replaceChildren(new Option('絵をコピー…',''),...copies);
       $('appearance').hidden=$('kind').value==='npc';
@@ -414,10 +414,12 @@ export function editProject(world,map,apply){
     refresh();
   };
   $('drawNpc').onclick=()=>paintNpc(draft,npc,refresh);
-  $('resetNpc').onclick=()=>{delete npc.pixels;refresh();};
+  $('resetNpc').onclick=()=>{delete npc.pixels;delete npc.views;refresh();};
   $('copyNpc').onchange=()=>{
     if(!$('copyNpc').value) return;
-    npc.pixels=$('copyNpc').value;
+    delete npc.pixels;
+    delete npc.views;
+    Object.assign(npc,JSON.parse($('copyNpc').value));
     refresh();
   };
   $('kind').onchange=()=>{
@@ -425,7 +427,7 @@ export function editProject(world,map,apply){
     if(npc.name===names[npc.kind??'npc']) npc.name=names[$('kind').value];
     npc.kind=$('kind').value;
     if(npc.kind==='npc') delete npc.openWhen;
-    else {delete npc.pixels;delete npc.walk;}
+    else {delete npc.pixels;delete npc.views;delete npc.walk;}
     refresh();
     showScript(npc.script);
   };

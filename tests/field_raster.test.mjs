@@ -5,7 +5,7 @@ import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {terrainKeys} from '../docs/engine/art.mjs';
-import {frames,actorPixels,actorSheet,enemyPixels} from '../docs/engine/sprites.mjs';
+import {npcSheet,frames,actorPixels,actorSheet,enemyPixels} from '../docs/engine/sprites.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {start,input} from '../docs/engine/field.mjs';
 import {background,renderer,walkPose} from '../docs/engine/draw.mjs';
@@ -143,6 +143,7 @@ for(const [example,path,goal,count,custom] of [
     const river=world.maps.river;
     river.npcs=[river.npc,{name:'村人',script:'guard',x:2,y:6,walk:'down'}];
     delete river.npc;
+    river.npcs[1].views={up:'3'+actorPixels('npc','up').slice(1),down:'2'+actorPixels('npc').slice(1)};
     world.buildings={house:'0123'.repeat(256),unlit:'2'.repeat(1536),lit:'0'.repeat(1535)+'1'};
     parseProject(JSON.stringify(world));
   }
@@ -233,4 +234,24 @@ test('tower art changes with the lamp flag and stays inside its footprint',()=>{
   assert.equal(sample(s,160,47),edge);
   for(const invalid of [{house:buildings.lit},{lit:buildings.house},{unlit:'4'.repeat(1536)},{castle:''}])
     assert.throws(()=>parseProject(JSON.stringify({...ferry,buildings:invalid})),/建物/);
+});
+
+test('per-direction art overrides individual and shared sheets without changing legacy artwork',()=>{
+  const w=structuredClone(ferry), n=w.maps.river.npc;
+  const tilesFor=shade=>actorSheet({},'npc',shade.repeat(256)).data;
+  w.sprites={npc:'1'.repeat(256)};
+  n.pixels='2'.repeat(256);
+  n.views={left:'3'.repeat(256)};
+  const copy=parseProject(JSON.stringify(w));
+  assert.deepEqual(copy.maps.river.npc.views,n.views);
+  assert.deepEqual(npcSheet(w,n,'left').data,tilesFor('3'));
+  assert.deepEqual(npcSheet(w,n,'right').data,tilesFor('2'));
+  delete n.pixels;
+  assert.deepEqual(npcSheet(w,n,'right').data,tilesFor('1'));
+  delete w.sprites;
+  assert.deepEqual(npcSheet(w,n,'right').data,actorSheet({},'npc',actorPixels('npc','right')).data);
+  for(const invalid of [{north:n.views.left},{up:'0'.repeat(255)},{down:'4'.repeat(256)},null]){
+    n.views=invalid;
+    assert.throws(()=>parseProject(JSON.stringify(w)),/river.npcs/);
+  }
 });

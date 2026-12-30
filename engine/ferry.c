@@ -17,8 +17,8 @@ enum { TERRAIN_SIZE=8*65, HOUSE_SIZE=1+32*8, TOWER_SIZE=1+48*8 };
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
-enum { MAP_HEADER=3+7*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+HOUSE_SIZE+2*TOWER_SIZE+MAX_MAPS*MAX_ACTORS*64+13*64+12+8*18];
+enum { MAP_HEADER=3+6*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+HOUSE_SIZE+2*TOWER_SIZE+MAX_MAPS*MAX_ACTORS*4*64+13*64+12+8*18];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -36,8 +36,8 @@ EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
     for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
         maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0}}};
         for(int j=0;j<MAX_ACTORS;j++){
-            const uint8_t *a=p+3+j*7;
-            maps[i].actors[j]=(Actor){a[0],a[1],a[2],a[3],a[4],a[5],a[6]};
+            const uint8_t *a=p+3+j*6;
+            maps[i].actors[j]=(Actor){a[0],a[1],a[2],a[3],a[4],a[5]};
         }
         for(int y=0;y<10;y++) grid[i][y]=(const char *)(p+MAP_HEADER+y*16);
     }
@@ -142,7 +142,7 @@ static void dialogue(const uint8_t *text) {
     map_tiles(0x1c00,6);
 }
 
-static uint8_t ids[17+MAX_ACTORS][4], views[4][4], sign_tiles[2];
+static uint8_t ids[17][4], views[MAX_ACTORS][4][4], sign_tiles[2];
 
 static void scene(const Field *s) {
     memset(&video,0,sizeof video);
@@ -161,19 +161,15 @@ static void scene(const Field *s) {
         int kind=m->actors[j].kind;
         if(!kind){
 #ifdef __EMSCRIPTEN__
-            const uint8_t *sheet=people-MAX_MAPS*MAX_ACTORS*64+(s->map*MAX_ACTORS+j)*64;
+            const uint8_t *sheet=people-MAX_MAPS*MAX_ACTORS*4*64+(s->map*MAX_ACTORS+j)*4*64;
 #else
             const uint8_t *sheet=portraits[s->map][j];
 #endif
-            for(int k=0;k<4;k++) ids[17+j][k]=upload(sheet+k*16);
+            for(int d=0;d<4;d++) for(int k=0;k<4;k++) views[j][d][k]=upload(sheet+d*64+k*16);
             continue;
         }
         int first=13+2*(kind-1);
         for(int i=first;i<first+2;i++) for(int k=0;k<4;k++) ids[i][k]=upload(sprites[i]+16*k);
-    }
-    for(int j=0;j<m->count;j++) if(!m->actors[j].kind && !m->actors[j].fixed_art){
-        for(int d=0;d<4;d++) for(int k=0;k<4;k++) views[d][k]=upload(npc_views[d]+16*k);
-        break;
     }
     if(s->dialogue) dialogue(messages[world.scripts[s->script][s->pc-1].a]);
 }
@@ -209,8 +205,8 @@ static void compose(const Field *s,int x,int y,int pose,int progress) {
         field_offset(actor,(s->away^s->moved)&(1<<j),&px,&py);
         nx=px*(16-progress)+nx*progress;
         ny=py*(16-progress)+ny*progress;
-        int sprite=actor.kind ? 13+2*(actor.kind-1)+field_enabled(s,actor.open_when) : 17+j;
-        const uint8_t *tiles=s->look[j]&&!actor.fixed_art ? views[s->look[j]-1] : ids[sprite];
+        const uint8_t *tiles=actor.kind ? ids[13+2*(actor.kind-1)+field_enabled(s,actor.open_when)]
+            : views[j][s->look[j]?s->look[j]-1:DOWN];
         for(int i=0;i<4;i++) object(slot+i,nx+i%2*8,ny+i/2*8,tiles[i]);
         if(actor.kind) continue;
         object(slot+4,nx+4,ny-11,sign_tiles[0]);

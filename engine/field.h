@@ -7,7 +7,7 @@ enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP };
 enum { NO_SCRIPT = -1, TRACE_SIZE = 10, MAX_MAPS = 16, MAX_ACTORS = 6 };
 
 typedef struct { enum Opcode op; int a,b,c; } Instruction;
-typedef struct { int x,y,script,kind,open_when,walk,fixed_art; } Actor;
+typedef struct { int x,y,script,kind,open_when,walk; } Actor;
 typedef struct {
     const char **rows;
     int width,height,count,left,right;

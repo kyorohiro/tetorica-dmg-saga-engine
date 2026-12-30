@@ -2,8 +2,10 @@ import {tiles,pixel} from './video.mjs';
 import {person} from './art.mjs';
 
 export const frames=['npc',...['up','down','left','right'].flatMap(d=>[0,1,2].map(n=>d+n))];
-export function npcSheet(w,n){
-  return actorSheet(w,'npc',n.pixels);
+export const npcDirections=['up','down','left','right'];
+export function npcSheet(w,n,d='down'){
+  const pixels=n.views?.[d]??n.pixels??w.sprites?.npc;
+  return pixels?actorSheet(w,'npc',pixels):person(d,true);
 }
 export function actorSheet(w,key,data=w.sprites?.[key]){
   if(!data) return key==='npc'?person('down',true):person(key.slice(0,-1),false,Number(key.at(-1)));
@@ -11,8 +13,8 @@ export function actorSheet(w,key,data=w.sprites?.[key]){
   for(let i=0;i<256;i++) sheet.box(i%16,i>>4,1,1,Number(data[i]));
   return sheet;
 }
-export function actorPixels(key){
-  const {data}=actorSheet({},key);
+export function actorPixels(key,d){
+  const {data}=d?person(d,true):actorSheet({},key);
   return Array.from({length:256},(_,i)=>pixel(data,(i>>7)*2+((i>>3)&1),i,i>>4)).join('');
 }
 

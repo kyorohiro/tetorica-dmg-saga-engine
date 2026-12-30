@@ -1,4 +1,4 @@
-import {npcSheet,actorSheet,frames} from './sprites.mjs';
+import {npcDirections,npcSheet,actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {directions,actors,exitFor,stateIds,actorKinds} from './field.mjs';
@@ -7,10 +7,10 @@ import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
 export const maxMaps=16;
-const maxActors=6, mapSize=3+7*maxActors+160, codeStart=6+maxMaps*mapSize;
+const maxActors=6, mapSize=3+6*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR'];
-const facing=['up','down','left','right'];
+const facing=npcDirections;
 // Projects written before state declarations had these implicit IDs.
 function legacyState(){
   return {items:{pass:'通行証'},flags:{light:'灯台',report:'帰還報告'},bridge:'pass',lamp:'light'};
@@ -84,8 +84,9 @@ export function parseProject(text){
       (!('npc' in m)||record(m.npc)) && actors(m).length<=maxActors,key+'.npcs');
     const occupied=new Set();
     actors(m).forEach((n,i)=>{
-      check(fields(n,['name','x','y','script','kind','openWhen','pixels','walk']) &&
+      check(fields(n,['name','x','y','script','kind','openWhen','pixels','walk','views']) &&
         (!('walk' in n)||((n.kind??'npc')==='npc'&&facing.includes(n.walk))) &&
+        (!('views' in n)||((n.kind??'npc')==='npc'&&fields(n.views,facing)&&Object.values(n.views).every(v=>bitmap(v,256)))) &&
         (!('pixels' in n)||((n.kind??'npc')==='npc'&&bitmap(n.pixels,256))) &&
         (!('kind' in n)||actorKinds.includes(n.kind)) &&
         (!('openWhen' in n)||(n.kind&&n.kind!=='npc'&&bits.includes(n.openWhen))) && label(n.name)&&point(m,n.x,n.y)&&names.includes(n.script)
@@ -159,7 +160,7 @@ export function encodeProject(w){
   const {map,x,y}=w.start;
   const combat=combatBytes(w,bits);
   const terrain=terrainBytes(w),terrainStart=codeStart+16*64*4+64*70;
-  const portraits=terrainStart+terrain.length,people=portraits+maxMaps*maxActors*64;
+  const portraits=terrainStart+terrain.length,people=portraits+maxMaps*maxActors*4*64;
   const bytes=new Uint8Array(people+frames.length*64+combat.length);
   bytes.set(terrain,terrainStart);
   frames.forEach((key,i)=>bytes.set(actorSheet(w,key).data,people+i*64));
@@ -169,11 +170,12 @@ export function encodeProject(w){
   maps.forEach((key,i)=>{
     const m=w.maps[key],offset=6+i*mapSize,npcs=actors(m);
     npcs.forEach((n,j)=>{
-      if((n.kind??'npc')==='npc') bytes.set(npcSheet(w,n).data,portraits+(i*maxActors+j)*64);
+      if((n.kind??'npc')==='npc') facing.forEach((d,k)=>
+        bytes.set(npcSheet(w,n,d).data,portraits+((i*maxActors+j)*4+k)*64));
     });
     bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
       ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script),actorKinds.indexOf(n.kind??"npc"),bits.indexOf(n.openWhen)+1,
-        facing.indexOf(n.walk)+1,Number(!!(n.pixels||w.sprites?.npc))])],offset);
+        facing.indexOf(n.walk)+1])],offset);
     bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);
   });
   let count=0;

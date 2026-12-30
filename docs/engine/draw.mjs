@@ -1,5 +1,5 @@
-import {npcSheet,actorSheet} from './sprites.mjs';
-import {person,drawTerrain,ground,building,marker,prop} from './art.mjs';
+import {npcDirections,npcSheet,actorSheet} from './sprites.mjs';
+import {drawTerrain,ground,building,marker,prop} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
 import {position,actors,tileAt,bridgeOpen,lampLit,enabled} from './field.mjs';
@@ -50,7 +50,7 @@ function scene(world,s){
   const v=video();
   v.upload(tiles(1,1)); // Unwritten map entries point to blank tile 0.
   v.mapTiles(v.bg,background(world,s));
-  const npc=v.upload(actorSheet(world,'npc'));
+  v.upload(actorSheet(world,'npc'));
   const hero={};
   for(const dir of ['up','down','left','right']) hero[dir]=[0,1,2].map(step=>v.upload(actorSheet(world,dir+step)));
   const icon=v.upload(marker());
@@ -58,19 +58,16 @@ function scene(world,s){
   const portraits=[];
   for(const [index,n] of actors(world.maps[s.map]).entries()){
     const {kind}=n;
-    if(n.pixels) portraits[index]=v.upload(npcSheet(world,n));
+    if(!kind||kind==='npc') portraits[index]=Object.fromEntries(npcDirections.map(d=>[d,v.upload(npcSheet(world,n,d))]));
     if(kind&&kind!=='npc'&&!props[kind]) props[kind]=[false,true].map(open=>v.upload(prop(kind,open)));
   }
-  const views={};
-  if(!world.sprites?.npc&&actors(world.maps[s.map]).some(n=>!n.pixels&&(n.kind??'npc')==='npc'))
-    for(const d of ['up','down','left','right']) views[d]=v.upload(person(d,true));
   if(s.dialogue){
     const windowTiles=tiles(20,6);
     dialogue(windowTiles.box,s.dialogue);
     v.mapTiles(v.win,windowTiles);
     v.wy=100;
   }
-  return {v,npc,hero,icon,props,portraits,views};
+  return {v,hero,icon,props,portraits};
 }
 
 // Rebuild tile data only when map content changes. Walking updates SCX/SCY and OAM.
@@ -83,7 +80,7 @@ export function renderer(world){
       assets=scene(world,s);
       previous=key;
     }
-    const {v,npc,hero,icon,props,portraits,views}=assets;
+    const {v,hero,icon,props,portraits}=assets;
     const origin=camera(map,player);
     v.scx=origin.x;
     v.scy=origin.y;
@@ -96,7 +93,7 @@ export function renderer(world){
       const before=position(n,{away:s.away^s.moved},index),remaining=16-(player.progress??16);
       const x=now.x*16+(before.x-now.x)*remaining-origin.x;
       const y=now.y*16+(before.y-now.y)*remaining-origin.y;
-      const sprite=props[n.kind]?.[n.openWhen&&enabled(s,n.openWhen)?1:0]??portraits[index]??views[s.look?.[index]]??npc;
+      const sprite=props[n.kind]?.[n.openWhen&&enabled(s,n.openWhen)?1:0]??portraits[index][s.look?.[index]??'down'];
       for(let i=0;i<4;i++) v.object(slot+i,x+(i%2)*8,y+(i>>1)*8,sprite[i]);
       if(props[n.kind]) return;
       v.object(slot+4,x+4,y-11,icon[0]);

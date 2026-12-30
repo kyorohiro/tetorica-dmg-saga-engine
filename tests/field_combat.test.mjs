@@ -109,7 +109,8 @@ test('old ally without HP still assists on guard and accepts vertical commands',
 test('enemy edits stay local until accepted and preserve BATTLE references across deletions',()=>{
   const w=structuredClone(adventure);
   w.combat.enemies.splice(1,0,structuredClone(w.combat.enemies[0]));
-  w.scripts.guard[11]=['BATTLE',2];
+  const battle=w.scripts.guard.findIndex(([op])=>op==='BATTLE');
+  w.scripts.guard[battle]=['BATTLE',2];
   const edit=enemyDraft(w);
   assert.equal(edit.remove(0),false);
   assert.equal(edit.remove(2),false);
@@ -117,9 +118,9 @@ test('enemy edits stay local until accepted and preserve BATTLE references acros
   assert.equal(edit.list[1].sprite,'crab');
   edit.list[1].hp=50;
   assert.equal(w.combat.enemies[2].hp,23);
-  assert.equal(w.scripts.guard[11][1],2);
+  assert.equal(w.scripts.guard[battle][1],2);
   edit.commit();
-  assert.deepEqual(w.scripts.guard[11],['BATTLE',1]);
+  assert.deepEqual(w.scripts.guard[battle],['BATTLE',1]);
   assert.deepEqual(w.scripts.keeper[1],['BATTLE']);
   assert.equal(parseProject(JSON.stringify(w)).combat.enemies[1].hp,50);
 });

@@ -96,3 +96,18 @@ test('Late travel unlock depends on the value entering the battle, not recruitme
     }
   }
 });
+
+test('North end of 07:6097 leads to the 06:AE approach without updating state 18',local,()=>{
+  const {rom,maps}=fixture();
+  const map=maps.find(m=>m.address===0x6097);
+  const state=new Uint8Array(32);
+  state[12]=3;
+  state[24]=13;
+  const cells=drawTiles(commands(rom,map.address),state,rom);
+  const {entry}=exits(map,cells).find(e=>e.x===32 && e.y===1);
+  assert.deepEqual([entry.type,entry.arg],[0,0x9e]);
+  const d=dialogue(rom,scriptEntry(rom,entry.type,entry.arg),state,[]);
+  const [dest]=transfers(rom,d.steps,state,new Uint8Array(flagCount));
+  assert.deepEqual([dest.event.type,dest.event.arg,dest.address,dest.x,dest.y],[6,0xae,0x61fe,33,38]);
+  assert.deepEqual([dest.values[14],dest.values[24]],[14,13]);
+});

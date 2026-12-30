@@ -1964,7 +1964,7 @@ test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 reset
   }
 });
 
-async function returnMap({randomIndex=0,observe,allowTileMap=false,fromHall=false}={}){
+async function returnMap({randomIndex=0,observe,allowTileMap=false,arrival,fromHall=false}={}){
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
   let atGate=false;
@@ -1988,9 +1988,10 @@ async function returnMap({randomIndex=0,observe,allowTileMap=false,fromHall=fals
   call(0x0f48);
   ram[0xc294]=0;
   const member=ram.slice(0xc280,0xc2a0);
+  if(arrival){ram[0xc2f6]=0;ram[0xc2fc]=0x30;ram[0xc302]=0xd0;}
   ram.set(fromHall?[0x33,0x62]:[0x7e,0x60],0xc2a5);
   ram.set([27,fromHall?48:253,80,64],0xc42c);
-  ram.set([fromHall?0xc4:0xac,6],0xc442);
+  ram.set(arrival??[fromHall?0xc4:0xac,6],0xc442);
   call(0x391d);
   const mapId=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const position=()=>[ram[0xc42c]+5,(ram[0xc42d]+4)&255];
@@ -2041,7 +2042,7 @@ async function returnMap({randomIndex=0,observe,allowTileMap=false,fromHall=fals
       [0x32,61],[4,58],[4,6],[0x4c,2]]);
     transfers.length=scripts.length=0;
   }
-  assert.deepEqual(position(),[29,41]);
+  if(!arrival) assert.deepEqual(position(),[29,41]);
   function step(key){
     ram[0xff89]=key;
     call(0x1a43);
@@ -2583,4 +2584,39 @@ test('Local SM83: save loading restores the travel lock and invalid data clears 
     assert.equal(ram[0xc354],valid?lock:0);
     assert.equal(ram[0xc2a0],valid?0:0xe4);
   }
+});
+
+test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
+  const {rom}=await returnMap();
+  const map=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===0x61fe);
+  assert.equal(map.refs.length,24);
+  const approaches=[];
+  for(const ref of map.refs){
+    const [type,id]=ref.split(':').map(v=>parseInt(v,16));
+    let walking=false;
+    const exit=new Error('exit');
+    const {ram,call,position,step,mapId}=await returnMap({arrival:[id,type],observe(pc){
+      // Direct map transitions bypass the conversation entry. Stop before either.
+      if(walking && (pc===0x1ad9 || (pc===0x391d && ram[0xc443]===0))) throw exit;
+    }});
+    walking=true;
+    const seen=new Map(), events=new Set();
+    function enqueue(){
+      const key=position().join(',');
+      if(!seen.has(key)) seen.set(key,{cpu:call.save(),memory:ram.slice()});
+    }
+    enqueue();
+    for(const saved of seen.values()) for(const key of [16,32,64,128]){
+      call.restore(saved.cpu);
+      ram.set(saved.memory);
+      try { step(key); assert.equal(mapId(),0x61fe); enqueue(); }
+      catch(e){
+        if(e!==exit) throw e;
+        events.add(ram[0xc443]*256+ram[0xc442]);
+      }
+    }
+    assert.equal(events.size,2,ref);
+    if(events.has(0x5c)) approaches.push([ref,seen.size,...[...events].sort((a,b)=>a-b)]);
+  }
+  assert.deepEqual(approaches,[['06:AE',63,0x5c,0x6af],['06:C4',63,0x5c,0x6af]]);
 });

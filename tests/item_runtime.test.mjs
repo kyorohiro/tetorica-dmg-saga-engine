@@ -1211,3 +1211,45 @@ test('Local SM83: party healing skips both empty slots and defeated individuals'
     assert.deepEqual([...ram.slice(0xd140,0xd143)],[status,count && !status?100:hp,0]);
   }
 });
+
+test('Local SM83: action 7C restores party counts from initial slots and clears defeated status',local,async()=>{
+  const slots=[];
+  let enemyBeforeReturn;
+  const {ram,rom,call}=await machine(12,[0x20],false,(pc,r)=>{
+    if(pc===0x62a7) slots.push(r[0xcf15]);
+    if(pc===0x52cf) enemyBeforeReturn=r[0xd541];
+  });
+  const actions=Array.from({length:256},(_,id)=>id);
+  assert.deepEqual(actions.filter(id=>rom[0x32f83+id*8]===11),[0x7c]);
+  for(const enemy of [0,255]) for(const fifth of [0,1]) for(let flag=0;flag<256;flag++){
+    ram.fill(0,0xc000);
+    ram[0xff88]=12;
+    ram[0xff8b]=1;
+    for(let i=0;i<5;i++){
+      const base=0xd000+256*i;
+      ram.set([i===4?fifth:1,Number(i===0)],base);
+      ram.set([100+i,i],base+12);
+      ram.set([i===0?0:flag,i===0?50:0,0],base+64);
+    }
+    ram.set([1,1],0xd500);
+    ram[0xd50a]=enemy;
+    ram[0xd50c]=77;
+    ram[0xd541]=33;
+    ram.set([0x7c,0,8,0],0xd043);
+    ram.set([0x7c,0,5],0xd012);
+    slots.length=0;
+    enemyBeforeReturn=undefined;
+    const state=call.save();
+    state.registers.set([0x52,0x32],2);
+    call.restore(state);
+    call(0x4000);
+    assert.deepEqual(slots,[0,1,2,3,4]);
+    for(let i=0;i<5;i++){
+      const base=0xd000+256*i;
+      assert.equal(ram[base+1],i===4?fifth:1);
+      assert.deepEqual([...ram.slice(base+64,base+67)],[0,100+i,i]);
+    }
+    assert.equal(enemyBeforeReturn,33);
+    assert.equal(ram[0xd541],enemy===255?77:33);
+  }
+});

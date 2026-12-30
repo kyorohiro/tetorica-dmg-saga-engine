@@ -18,12 +18,13 @@ typedef struct {
     const Instruction **scripts;
     int map,x,y,facing;
     int bridge,lamp; /* One-based state slots, zero means no binding. */
+    const unsigned char *combat;
 } World;
 typedef struct { int script,pc,next; } Trace;
 typedef struct {
     int map,x,y,facing,script,pc;
     bool paused,dialogue,guard,cleared;
-    int hp,enemy,turn;
+    int hp,enemy,turn,foe;
     unsigned items,flags,visits[MAX_MAPS];
     Trace trace[TRACE_SIZE];
     int count;

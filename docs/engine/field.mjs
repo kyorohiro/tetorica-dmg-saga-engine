@@ -1,3 +1,4 @@
+import {battle,fight} from './combat.mjs';
 export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 
 // The original two-map JSON used a single npc and one common exit.
@@ -71,7 +72,7 @@ export function execute(world,s,onBranch) {
       s.lastActor=null; s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
-    case 'BATTLE': s.battle=battle(); result='潮ガニ'; break;
+    case 'BATTLE': s.battle=battle(world,s,a); result=s.battle.foe.name; break;
     case 'CLEAR': s.cleared=true; next=null; result='クリア'; break;
     case 'END': {
       const history=s.comparisons[s.event.actor];
@@ -110,29 +111,11 @@ function interact(world,s,key) {
 }
 
 // One input per call. A paused event advances only with Step.
-function battle(){return {hp:9,enemy:12,turn:1,guard:false};}
-function fight(s,key){
-  const b=s.battle;
-  if(!b.hp){
-    if(key==='action') s.battle=battle();
-    return;
-  }
-  if(key!=='action'){
-    if(key==='up'||key==='left') b.guard=false;
-    if(key==='down'||key==='right') b.guard=true;
-    return;
-  }
-  const strong=b.turn%2===0;
-  if(!b.guard||strong) b.enemy-=3;
-  if(!b.enemy){delete s.battle;return;}
-  if(!b.guard) b.hp=Math.max(0,b.hp-(strong?8:2));
-  b.turn++;
-}
 export function input(world,s,key) {
   if(s.cleared) return;
   if(s.battle){
     if(key==='pause') s.paused=!s.paused;
-    else if(!s.paused) fight(s,key);
+    else if(!s.paused) fight(world,s,key);
     if(s.battle) return;
   } else if (key==='pause') s.paused=!s.paused;
   else if (key==='step') {

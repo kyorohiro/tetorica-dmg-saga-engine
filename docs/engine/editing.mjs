@@ -105,6 +105,9 @@ export function removeState(w,group,id){
   const refs=[];
   for(const [map,m] of Object.entries(w.maps)) for(const n of actors(m))
     if(n.openWhen===id) refs.push(map+' · '+n.name);
+  if(w.combat?.weapon?.item===id) refs.push('装備');
+  if(w.combat?.ally?.flag===id) refs.push('仲間');
+  if(w.combat?.growth?.flag===id) refs.push('成長');
   if(w.state.bridge===id) refs.push('橋');
   if(w.state.lamp===id) refs.push('灯台');
   w.hints?.forEach((h,i)=>{if(h.when===id) refs.push('案内文 '+(i+1));});

@@ -1,3 +1,4 @@
+import {party,move} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
@@ -136,6 +137,13 @@ function render(previous=s){
   control('action').disabled=!!s.event && (!s.dialogue||s.paused);
   for(const b of document.querySelectorAll('.pad button')) b.disabled=!!s.event;
   const b=s.battle;
+  const team=party(world,s);
+  const c=world.combat;
+  $('#party').textContent=c?[
+    'Lv '+team.level,'最大HP '+team.hp,'攻撃 '+team.attack,
+    c.weapon&&s.items.includes(c.weapon.item)?'装備 '+world.state.items[c.weapon.item]+'（攻撃 +'+c.weapon.attack+'）':'',
+    team.assist?'仲間 '+c.ally.name+'（毎ターン +'+team.assist+'）':''
+  ].filter(Boolean).join(' · '):'';
   control('pause').disabled=!!s.cleared;
   control('action').textContent=s.cleared?'A　タイトルへ':b?(b.hp?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
   if(b||s.cleared){
@@ -143,9 +151,9 @@ function render(previous=s){
     control('action').disabled=!!b&&s.paused;
     control('step').disabled=true;
     const status=s.cleared?'クリア · A でタイトルへ':!b.hp?'敗北 · A で再挑戦':
-      '第'+b.turn+'ターン · HP '+b.hp+'/9 · 潮ガニ '+b.enemy+'/12 · ← 攻撃 / → 防御 · 選択中 '+(b.guard?'防御':'攻撃');
+      '第'+b.turn+'ターン · HP '+b.hp+'/'+team.hp+' · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' · ← 攻撃 / → 防御 · 選択中 '+(b.guard?'防御':'攻撃');
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
-    ctx.canvas.setAttribute('aria-label',status+(b?.hp&&b.turn%2===0?' · 大波を防いで反撃！':''));
+    ctx.canvas.setAttribute('aria-label',status+(b?.hp?' · '+move(b).cue:''));
   }
   const e=s.event;
   $('#next').textContent=(s.paused?'一時停止中　':'')+(e?

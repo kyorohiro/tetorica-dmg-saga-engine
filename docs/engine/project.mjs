@@ -1,3 +1,4 @@
+import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
 import {renderer} from './draw.mjs';
@@ -29,13 +30,33 @@ function check(ok,where){
 export function parseProject(text){
   check(new TextEncoder().encode(text).length<=maxBytes,'容量（128 KiB 以下）');
   const w=JSON.parse(text);
-  check(fields(w,['format','title','state','hints','start','maps','scripts']) && w.format==='tetorica-field-1' &&
+  check(fields(w,['format','title','state','hints','combat','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
   if(!('state' in w)) w.state=legacyState();
   check(fields(w.state,['items','flags','bridge','lamp']),'state');
   for(const group of ['items','flags']){
     const table=w.state[group];
     check(record(table)&&Object.entries(table).every(([k,v])=>validId(k)&&label(v)),'state.'+group);
+  }
+  if('combat' in w){
+    const c=w.combat;
+    const byte=n=>Number.isInteger(n)&&n>0&&n<=255;
+    const ref=(group,id)=>typeof id==='string'&&Object.hasOwn(w.state[group],id);
+    check(fields(c,['hp','attack','weapon','ally','growth','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
+    if('weapon' in c) check(fields(c.weapon,['item','attack'])&&ref('items',c.weapon.item)&&byte(c.weapon.attack),'weapon');
+    if('ally' in c) check(fields(c.ally,['flag','name','attack'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack),'ally');
+    if('growth' in c) check(fields(c.growth,['flag','hp','attack'])&&ref('flags',c.growth.flag)&&byte(c.growth.hp)&&byte(c.growth.attack),'growth');
+    check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
+    for(const e of c.enemies){
+      check(fields(e,['name','kana','hp','moves'])&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
+        [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
+      layout(e.kana);
+      for(const m of e.moves){
+        check(fields(m,['cue','damage','counter'])&&label(m.cue)&&!m.cue.includes('\n')&&
+          byte(m.damage)&&typeof m.counter==='boolean',e.name+' の行動');
+        layout(m.cue);
+      }
+    }
   }
   const bits=stateIds(w);
   check(bits.length<=16&&new Set(bits).size===bits.length,'アイテムとフラグの合計（重複なし、16件まで）');
@@ -83,6 +104,10 @@ export function parseProject(text){
       const at=name+' PC '+pc;
       check(Array.isArray(row)&&ops.includes(row[0]),at+' の命令');
       const [op,a,b,c]=row;
+      if(op==='BATTLE'){
+        check(row.length===1||(row.length===2&&Number.isInteger(a)&&a>=0&&a<rules(w).enemies.length),at+' の敵番号');
+        return;
+      }
       check(row.length===[3,3,2,2,2,4,1,1,1][ops.indexOf(op)],at+' の引数');
       if(op==='HAS'||op==='GIVE') check(typeof a==='string'&&Object.hasOwn(w.state.items,a),at+' のアイテム');
       if(op==='IF'||op==='SET') check(typeof a==='string'&&Object.hasOwn(w.state.flags,a),at+' のフラグ');
@@ -117,7 +142,9 @@ export function encodeProject(w){
   const bits=stateIds(w);
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
-  const bytes=new Uint8Array(codeStart+16*64*4+64*70);
+  const combat=combatBytes(w,bits);
+  const bytes=new Uint8Array(codeStart+16*64*4+64*70+combat.length);
+  bytes.set(combat,bytes.length-combat.length);
   bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing),
     bits.indexOf(w.state.bridge)+1,bits.indexOf(w.state.lamp)+1]);
   maps.forEach((key,i)=>{
@@ -128,7 +155,7 @@ export function encodeProject(w){
   });
   let count=0;
   scripts.forEach((name,i)=>w.scripts[name].forEach(([op,a,b=0,c=0],pc)=>{
-    let arg=op==='WARP'?maps.indexOf(a):a===undefined?0:bits.indexOf(a);
+    let arg=op==='BATTLE'?(a??0):op==='WARP'?maps.indexOf(a):a===undefined?0:bits.indexOf(a);
     if(op==='SAY'){
       arg=count++;
       const chars=[...a.replaceAll(' ','　').normalize('NFD')];

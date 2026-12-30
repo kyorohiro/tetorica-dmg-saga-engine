@@ -174,6 +174,13 @@ export function editProject(world,map,apply){
       }
       const op=row[0],last=pc===code.length-1;
       field(0,'命令',Object.keys(defaults)).disabled=last;
+      if(op==='BATTLE'&&draft.combat){
+        const enemies=draft.combat.enemies;
+        const select=field(1,'敵',enemies.map((e,i)=>i));
+        select.value=row[1]??0;
+        for(const option of select.options) option.textContent=enemies[option.value].name;
+        select.oninput=()=>row[1]=Number(select.value);
+      }
       if(op==='SAY') field(1,'会話');
       if(op==='WARP'){
         field(1,'移動先',Object.keys(draft.maps));

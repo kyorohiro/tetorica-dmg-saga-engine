@@ -36,6 +36,10 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   assert.equal(s.battle,undefined);
   assert.ok(s.flags.light);
   play('a'+'l'.repeat(19)+'ua');
+  assert.equal(s.battle.index,1);
+  assert.deepEqual(s.battle.team,{level:2,hp:12,attack:4,assist:1});
+  assert.ok(!s.flags.report);
+  play('ralaarala');
   assert.ok(s.flags.report);
   assert.ok(!s.cleared);
   play('a');
@@ -53,4 +57,31 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
     const output=execFileSync(bin,[],{input:actions.join('\n'),encoding:'utf8'});
     assert.deepEqual(output.trim().split('\n').map(line=>JSON.parse(line).slice(-5)),snapshots);
   }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('optional harpoon applies on retry and stacks with growth and the keeper',async()=>{
+  const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+  const s=start(w);
+  function play(...keys){
+    for(const k of keys){
+      input(w,s,k);
+      c.send(k);
+      assert.ok(c.check(s),k);
+    }
+  }
+  const a='action',r='right',l='left',u='up';
+  play(a,a,a,r,r,u,a,a,...Array(17).fill(r),u,a);
+  assert.equal(s.battle.team.attack,5);
+  play(a,a);
+  assert.equal(s.battle.hp,0);
+  play(a,a,r,a,l,a);
+  assert.ok(s.flags.victory);
+  play(a,a,...Array(19).fill(l),u,a);
+  assert.equal(s.battle.team.attack,6);
+  play(r,a);
+  assert.equal(s.battle.enemy,16);
+  play(l,a,a);
+  assert.equal(s.battle.enemy,2);
+  play(r,a,a);
+  assert.equal(s.cleared,true);
 });

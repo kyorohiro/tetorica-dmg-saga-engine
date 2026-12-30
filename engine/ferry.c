@@ -17,7 +17,7 @@ typedef struct { int first,count; } Brush;
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+5*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+9+8*18];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -30,7 +30,7 @@ EMSCRIPTEN_KEEPALIVE uint8_t *ferry_data(unsigned size) {
 }
 
 EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
-    world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5]};
+    world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5],project+sizeof project-(9+8*18)};
     const uint8_t *p=project+6;
     for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
         maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0}}};
@@ -218,8 +218,8 @@ API const uint8_t *ferry_frame(int progress) {
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_vram(void) { return video.vram; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_oam(void) { return video.oam; }
 EMSCRIPTEN_KEEPALIVE const int *ferry_state(void) {
-    static int state[16+3*TRACE_SIZE+MAX_MAPS+5];
-    int combat[]={game.hp,game.enemy,game.turn,game.guard,game.cleared};
+    static int state[16+3*TRACE_SIZE+MAX_MAPS+6];
+    int combat[]={game.hp,game.enemy,game.turn,game.guard,game.cleared,game.foe};
     memcpy(state+16+3*TRACE_SIZE+MAX_MAPS,combat,sizeof combat);
     int values[]={game.map,game.x,game.y,game.facing,game.items,game.flags,
         game.paused,game.dialogue,game.script,

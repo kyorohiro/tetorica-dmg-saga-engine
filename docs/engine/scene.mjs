@@ -1,3 +1,4 @@
+import {move} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
@@ -36,8 +37,8 @@ export function scene(ctx,s){
     rect(56,y+1,94,5,3);
     rect(57,y+2,Math.round(92*value/max),3,1);
   }
-  meter(9,'しおがに',b.enemy,12);
-  meter(84,'あなた',b.hp,9);
+  meter(9,b.foe.kana,b.enemy,b.foe.hp);
+  meter(84,'あなた',b.hp,b.team.hp);
   // Two mirrored claws, eye stalks and a shell.
   const crab=[
     '  # #     ##    ',
@@ -57,7 +58,14 @@ export function scene(ctx,s){
     if(p===' ') return;
     for(const col of [x,31-x]) rect(32+col*3,24+y*3,3,3,'# +.'.indexOf(p));
   }));
+  if(b.index===1){
+    // The rocky shell distinguishes the second encounter even at 1x.
+    for(let i=0;i<4;i++){
+      rect(65+i*8,40-i%2*4,6,8,1);
+      rect(66+i*8,40-i%2*4,4,2,3);
+    }
+  }
   if(!b.hp) return message('たおれた！\nもういちど いどむ');
-  message((b.turn%2?'つめが くる！':'おおなみだ！ まもって はんげき')+'\n たたかう    まもる');
+  message(move(b).cue+'\n たたかう    まもる');
   for(let i=-3;i<=3;i++) rect(b.guard?73:9,131+i,4-Math.abs(i),1);
 }

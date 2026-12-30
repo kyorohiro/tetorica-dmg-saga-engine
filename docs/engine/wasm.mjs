@@ -23,7 +23,7 @@ export async function createFerry(bytes,world=ferry){
   }
   configure(world);
   const buffer=c.memory.buffer;
-  const state=new Int32Array(buffer,c.ferry_state(),46+maxMaps+5);
+  const state=new Int32Array(buffer,c.ferry_state(),46+maxMaps+6);
   const oam=new Uint8Array(buffer,c.ferry_oam(),160);
   let video,revision;
   function send(key){
@@ -34,7 +34,7 @@ export async function createFerry(bytes,world=ferry){
     c.ferry_state();
     const mask=ids=>ids.reduce((value,k)=>value|(1<<bits.indexOf(k)),0);
     const b=s.battle;
-    if([b?.hp??0,b?.enemy??0,b?.turn??0,Number(!!b?.guard),Number(!!s.cleared)]
+    if([b?.hp??0,b?.enemy??0,b?.turn??0,Number(!!b?.guard),Number(!!s.cleared),b?.index??0]
       .some((v,i)=>v!==state[46+maxMaps+i])) return false;
     const expected=[maps.indexOf(s.map),s.x,s.y,keys.indexOf(s.facing),mask(s.items),
       mask(Object.keys(s.flags)),

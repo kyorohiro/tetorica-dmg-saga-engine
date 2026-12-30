@@ -7,9 +7,15 @@ void field_start(const World *w, Field *s) {
     s->visits[s->map]=1;
 }
 
-static void battle(Field *s) {
-    s->hp=9;
-    s->enemy=12;
+/* combatBytes: hero stats, ally, weapon, growth, then 8 enemy records. */
+static const unsigned char *enemy(const World *w,int id) {
+    return w->combat+9+18*id;
+}
+static void battle(const World *w,Field *s,int id) {
+    const unsigned char *c=w->combat;
+    s->foe=id;
+    s->hp=c[0]+(field_enabled(s,c[6])?c[7]:0);
+    s->enemy=enemy(w,id)[0];
     s->turn=1;
     s->guard=false;
 }
@@ -29,7 +35,7 @@ static void execute(const World *w, Field *s) {
         s->y=i.c;
         s->visits[i.a]++;
         break;
-    case BATTLE: battle(s); break;
+    case BATTLE: battle(w,s,i.a); break;
     case CLEAR: s->cleared=true; next=-1; break;
     case END: next=-1; break;
     }
@@ -70,7 +76,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         if(key==PAUSE) { s->paused=!s->paused; return; }
         if(s->paused) return;
         if(!s->hp){
-            if(key==ACTION) battle(s);
+            if(key==ACTION) battle(w,s,s->foe);
             return;
         }
         if(key!=ACTION){
@@ -78,15 +84,21 @@ void field_input(const World *w, Field *s, enum Key key) {
             if(key==RIGHT || key==DOWN) s->guard=true;
             return;
         }
-        bool strong=s->turn%2==0;
-        if(!s->guard || strong) s->enemy-=3;
-        if(s->enemy){
-            if(!s->guard) s->hp-=strong?8:2;
+        const unsigned char *c=w->combat,*e=enemy(w,s->foe);
+        const unsigned char *move=e+2+2*((s->turn-1)%e[1]);
+        if(field_enabled(s,c[2])) s->enemy-=c[3];
+        if(!s->guard || move[1]){
+            s->enemy-=c[1];
+            if(field_enabled(s,c[4])) s->enemy-=c[5];
+            if(field_enabled(s,c[6])) s->enemy-=c[8];
+        }
+        if(s->enemy>0){
+            if(!s->guard) s->hp-=move[0];
             if(s->hp<0) s->hp=0;
             s->turn++;
             return;
         }
-        s->hp=s->turn=0;
+        s->foe=s->enemy=s->hp=s->turn=0;
         s->guard=false;
     } else if (key==PAUSE) s->paused=!s->paused;
     else if (key==STEP) {

@@ -51,8 +51,8 @@ try {
 
 async function checkLocalRom(page,errors) {
   await page.setInputFiles('#rom', 'w/roms/SaGa2.gb');
-  await page.waitForSelector('nav button:nth-child(212)');
-  assert.equal(await page.locator('nav button').count(),212);
+  await page.waitForSelector('nav button:nth-child(219)');
+  assert.equal(await page.locator('nav button').count(),219);
   assert.equal(await page.locator('circle').count(),18);
   const pixels = () => page.locator('#terrain').evaluate(c => {
     const data = c.getContext('2d').getImageData(0,0,1024,1024).data;
@@ -227,6 +227,10 @@ async function checkLocalRom(page,errors) {
       await page.getByRole('button',{name:'前の分岐に戻る'}).click();
     }
   }
+  await page.fill('#filter','0E:07');
+  await page.click('nav button');
+  assert.equal(await page.textContent('#map'),'07:65D8');
+  assert.match(await page.textContent('#refs'),/0E:07.*0E:08/);
   await page.fill('#filter','4FC6');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(2) button');
@@ -235,6 +239,8 @@ async function checkLocalRom(page,errors) {
   assert.match(await page.textContent('.transfer summary'),/05:B0 → 07:4A0A · .18, 13. 上向き · NPC 1件/);
   await page.click('.transfer summary');
   await page.waitForSelector('.transfer canvas');
+  assert.equal(await page.locator('.mapPair canvas').count(),2);
+  assert.match(await page.textContent('.mapPair'),/07:4FC6.*26, 16.*07:4A0A.*18, 13/);
   await page.click('.transfer button');
   assert.match(await page.textContent('#savedPosition'),/C6 4F 1A 11/);
   assert.match(await page.textContent('.transfer'),/枠 1 · 候補/);

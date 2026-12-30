@@ -8,7 +8,7 @@ export async function openRom(file) {
   const digest = await crypto.subtle.digest('SHA-256', data);
   if (Array.from(new Uint8Array(digest), hex).join('').toLowerCase() !== baseline)
     throw Error('調査対象の Sa・Ga2 日本版 Rev 0 と一致しません。');
-  return {rom:new Uint8Array(data), maps:inventory(new Uint8Array(data, 7 * 0x4000, 0x4000))};
+  return {rom:new Uint8Array(data), maps:inventory(new Uint8Array(data, 7 * 0x4000, 0x4000),{include0E:true})};
 }
 
 function mapAt(bank, address) {
@@ -53,13 +53,16 @@ function mapAt(bank, address) {
   return {address, rows, entries, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
 }
 
-export function inventory(bank) {
+export function inventory(bank,{include0E=false}={}) {
   const maps = new Map();
-  for (let i = 0; i < 511; i++) {
-    const address = bank[i*4] + bank[i*4+1]*256;
+  function add(offset,ref) {
+    const address = bank[offset] + bank[offset+1]*256;
     if (!maps.has(address)) maps.set(address,mapAt(bank,address));
-    maps.get(address).refs.push((i < 256 ? '05' : '06') + ':' + hex(i & 255));
+    maps.get(address).refs.push(ref);
   }
+  for (let i = 0; i < 511; i++) add(i*4,(i < 256 ? '05' : '06') + ':' + hex(i & 255));
+  // Only the ten observed arguments. Keep the original survey population by default.
+  if (include0E) for (let i=0;i<=9;i++) add(0x2f80+i*4,'0E:'+hex(i));
   return [...maps.values()].sort((a,b) => a.address-b.address);
 }
 

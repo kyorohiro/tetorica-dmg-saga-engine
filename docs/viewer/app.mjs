@@ -379,7 +379,7 @@ function renderLinks(ground) {
   refreshLink=panel.ontoggle=picker.onchange=facing.onchange=update;
   update();
 }
-function transferView(move) {
+function transferView(move,from) {
   const {event,address,x,y,direction,occupants}=move;
   const label=hex(event.type)+':'+hex(event.arg)+' → ';
   if (address==null) {
@@ -419,33 +419,47 @@ function transferView(move) {
   }
   panel.ontoggle=()=>{
     if (!panel.open || panel.querySelector('canvas')) return;
-    const target=commands(rom,address);
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=1024;
+    const pair=document.createElement('div');
+    pair.className='mapPair';
     const layer=Number($('#layer').value)||0;
-    paintMap(canvas,rom,target,drawTiles(target,move.values,rom),layer,$('#mono').checked);
-    const ctx=canvas.getContext('2d');
+    if (from?.address!=null) pair.append(placementView(from.event?'前の到着予測':'会話・イベント開始時',from,layer));
+    pair.append(placementView('到着予測',move,layer));
     const caption=document.createElement('div');
-    caption.textContent='地形 $'+hex(layer)+' · 橙枠は移動先、青丸はNPCの初期配置予測';
-    panel.append(canvas,caption);
-    for (const r of occupants) {
-      ctx.fillStyle='#40caff';
-      ctx.strokeStyle='#102337';
-      ctx.lineWidth=3;
-      ctx.beginPath();
-      ctx.arc(r.x*16+8,r.y*16+8,7,0,Math.PI*2);
-      ctx.fill();
-      ctx.stroke();
-      const row=document.createElement('div');
-      row.textContent='枠 '+r.slot+' · 候補 '+r.number+' ('+r.x+', '+r.y+') · '+hex(r.type)+':'+hex(r.event);
-      panel.append(row);
-    }
-    for (const [color,width] of [['#231308',8],['#ffaf43',5]]) {
-      ctx.strokeStyle=color;
-      ctx.lineWidth=width;
-      ctx.strokeRect(16*x-4,16*y-4,24,24);
-    }
+    caption.textContent='地形 $'+hex(layer)+' · 橙枠は位置、青丸はNPCの初期配置予測';
+    panel.append(pair,caption);
   };
+  return panel;
+}
+
+function placementView(label,{address,x,y,occupants,values},layer) {
+  const target=commands(rom,address);
+  const panel=document.createElement('div');
+  const heading=document.createElement('strong');
+  heading.textContent=label+' · 07:'+hex(address)+' · NPC '+occupants.length+'件'+
+    (x==null?' · 位置不明':' · ('+x+', '+y+')');
+  panel.append(heading);
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  paintMap(canvas,rom,target,drawTiles(target,values,rom),layer,$('#mono').checked);
+  const ctx=canvas.getContext('2d');
+  panel.append(canvas);
+  for (const r of occupants) {
+    ctx.fillStyle='#40caff';
+    ctx.strokeStyle='#102337';
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    ctx.arc(r.x*16+8,r.y*16+8,7,0,Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+    const row=document.createElement('div');
+    row.textContent='枠 '+r.slot+' · 候補 '+r.number+' ('+r.x+', '+r.y+') · '+hex(r.type)+':'+hex(r.event);
+    panel.append(row);
+  }
+  if (x!=null) for (const [color,width] of [['#231308',8],['#ffaf43',5]]) {
+    ctx.strokeStyle=color;
+    ctx.lineWidth=width;
+    ctx.strokeRect(16*x-4,16*y-4,24,24);
+  }
   return panel;
 }
 function comparison(op){
@@ -651,7 +665,12 @@ function previewScript(out,result,player) {
       };
       out.append(apply);
     }
-    out.append(...moves.map(transferView),trace);
+    if (moves.length) {
+      const initial={address:current.address,...player,values:values.slice(),
+        occupants:evaluate(current.rows,values,bits).filter(r=>r.slot)};
+      moves.forEach((move,i)=>out.append(transferView(move,i ? moves[i-1] : initial)));
+    }
+    out.append(trace);
   }
 }
 function drawWalk() {

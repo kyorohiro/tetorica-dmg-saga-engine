@@ -676,3 +676,31 @@ test('Local Goddess joins before 06:4D but leaves before the recovery in event 0
       [11,0x6810,0x14,0],[11,0x686e,9,true],[11,0x6886,0x3e,false]
     ]);
 });
+
+test('Local return route 06:C4 to 06:AF meets the 00:04 direction switch before 06:AB',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file), maps=inventory(rom.subarray(0x1c000,0x20000));
+  const state=new Uint8Array(32);
+  state[0]=11;
+  state[13]=4;
+  function check(address,x,y,type,arg,target){
+    const map=maps.find(m=>m.address===address);
+    const cells=drawTiles(commands(rom,address),state,rom);
+    const {entry}=exits(map,cells).find(e=>e.x===x && e.y===y);
+    assert.deepEqual([entry.type,entry.arg,entry.target],[type,arg,target]);
+  }
+  check(0x6233,32,52,6,0xc4,0x61fe);
+  check(0x61fe,33,37,6,0xaf,0x6097);
+  check(0x6097,32,6,0,4);
+  check(0x6097,32,58,0,4);
+  check(0x6097,32,63,6,0xab,0x6010);
+  const entry=scriptEntry(rom,0,4);
+  for(let n=0;n<16;n++){
+    state[15]=n;
+    const {steps,end}=dialogue(rom,entry,state);
+    assert.equal(end,'finished');
+    const moves=steps.flatMap(s=>s.events??[]).filter(e=>e.type===0xf0 && e.arg<4);
+    assert.deepEqual(moves.map(e=>e.arg),[n===5 || n===15?0:1]);
+    assert.equal(steps.find(s=>s.id===15 && s.after!=null).after,n===4?15:n===5?3:n===15?5:4);
+    assert.ok(!steps.some(s=>s.id===0 && s.after!=null));
+  }
+});

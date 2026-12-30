@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {baseline,inventory,exits,attributeExits} from '../docs/viewer/maps.mjs';
+import {baseline,inventory,exits,attributeExits,inspectCell} from '../docs/viewer/maps.mjs';
 import {textRun} from '../docs/viewer/text.mjs';
 import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
 
@@ -1580,5 +1580,69 @@ test('Local SM83: type 04 event FF dispatches to the inn, other IDs index shops'
     ram[0xc442]=event;
     ram[0xc443]=4;
     assert.throws(()=>call(0x3924),event===255?/inn entry/:/shop entry/);
+  }
+});
+
+function fieldMachine(){
+  return machine(7,[],false,pc=>{
+    // Skip scrolling graphics and display updates on both axes.
+    if([0x2104,0x2155,0x212c,0x2178,0x1fab].includes(pc)) return 0xc9;
+  });
+}
+
+test('Local SM83: 07:6097 corridor changes direction with state 0F at three speeds',local,async()=>{
+  const {rom,ram,call}=await fieldMachine();
+  const terrain=commands(rom,0x6097);
+  const state=new Uint8Array(32);
+  state[0]=11;
+  state[13]=4;
+  const speeds=new Map([[0x84,2],[0x88,4],[0x8c,8]]);
+  for(let n=0;n<16;n++){
+    state[15]=n;
+    const direction=n<5?1:0, delta=direction?-1:1;
+    const cells=drawTiles(terrain,state,rom);
+    const base=0x1f000+terrain.set*32;
+    ram.set(rom.subarray(base,base+32),0xc520);
+    const counts=new Map();
+    for(let y=7;y<=57;y++){
+      ram.set(cells,0xd000);
+      ram.set([32,y,0,0],0xc42c);
+      ram[0xc43d]=ram[0xc43c]=0;
+      ram[0xc442]=ram[0xc443]=255;
+      const pos=0xd000+64*y+32;
+      ram[pos]|=128;
+      const attr=ram[0xc520+(ram[pos]&31)];
+      assert.equal(attr&3,direction);
+      const speed=attr&0xfc;
+      counts.set(speed,(counts.get(speed)??0)+1);
+      call(0x27d2);
+      assert.deepEqual([...ram.slice(0xc442,0xc444)],[direction,0xf0]);
+      assert.equal(ram[0xc43e],speeds.get(speed));
+      call(0x391d);
+      assert.deepEqual([...ram.slice(0xc42c,0xc42e)],[32,y+delta]);
+      assert.equal(ram[pos]&128,0);
+      assert.equal(ram[pos+64*delta]&128,128);
+    }
+    assert.deepEqual([...counts],[[0x84,4],[0x88,8],[0x8c,39]]);
+  }
+});
+
+test('Local SM83: compare forced movement preview for all attributes 80–BF',local,async()=>{
+  const {rom,ram,call}=await fieldMachine();
+  const map={tileCount:0}, cells=new Uint8Array(4096), pos=32*64+32;
+  const previewRom=rom.slice();
+  for(let attr=0x80;attr<0xc0;attr++){
+    ram.fill(0,0xc400,0xe000);
+    ram[0xc520]=previewRom[0x1f000]=attr;
+    const {forced}=inspectCell(map,cells,previewRom,0,[],32,32);
+    ram[0xc42c]=ram[0xc42d]=32;
+    ram[0xd000+pos]=128;
+    ram[0xc442]=ram[0xc443]=255;
+    call(0x27d2);
+    assert.deepEqual([...ram.slice(0xc442,0xc444)],[forced.direction,0xf0]);
+    assert.equal(ram[0xc437],forced.speed);
+    assert.equal(ram[0xc43e],forced.speed);
+    call(0x391d);
+    assert.deepEqual([...ram.slice(0xc42c,0xc42e)],[[32,33],[32,31],[31,32],[33,32]][forced.direction]);
   }
 });

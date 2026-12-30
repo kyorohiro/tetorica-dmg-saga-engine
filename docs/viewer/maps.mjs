@@ -166,5 +166,8 @@ export function inspectCell(map,cells,rom,set,rows,x,y) {
     : numbered ? {kind:'numbered'}
     : attribute>=0xe0 ? {kind:'event',index:attribute&31,entry:map.entries[attribute&31]}
     : {kind:'none'};
-  return {tile,attribute,numbered,foot,front,alternate:!numbered && attribute<0xc0};
+  // 00:284E schedules F0 only if the pending event slot is free.
+  const forced=!numbered && (attribute&0xc0)===0x80
+    ? {direction:attribute&3,speed:1<<((attribute>>2)&3)} : null;
+  return {tile,attribute,numbered,foot,forced,front,alternate:!numbered && attribute<0xc0};
 }

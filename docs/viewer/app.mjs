@@ -306,7 +306,7 @@ function renderInspection(ground,rows) {
       return;
     }
     const {x,y}=inspected;
-    const {tile,attribute,numbered,foot,front,alternate}=inspectCell(current,ground,rom,terrain.set,rows,x,y);
+    const {tile,attribute,numbered,foot,forced,front,alternate}=inspectCell(current,ground,rom,terrain.set,rows,x,y);
     const event=({index,entry})=>'表 #'+index+' → '+(entry ? hex(entry.type)+':'+hex(entry.arg) : '表外');
     const action=front.kind==='npc' ? 'NPC 候補 '+front.number+' を優先'
       : front.kind==='numbered' ? '連番マスのため終了'
@@ -315,6 +315,7 @@ function renderInspection(ground,rows) {
     panel.replaceChildren(...[
       '展開後 ('+x+', '+y+') · 地形 $'+hex(tile)+' · 属性 $'+hex(attribute),
       '足元の表参照　'+(foot ? (numbered?'連番 ':'属性 ')+event(foot) : 'なし'),
+      ...(forced ? ['強制移動　'+directions[forced.direction]+'へ1マス · F0:'+hex(forced.direction)+' · 速度値 '+forced.speed+'（予約枠が空の場合）'] : []),
       '正面から A（状態1F = 0）　'+action,
       '足元で A（状態1F ≠ 0）　'+(alternate ? 'F0:05 を要求' : '終了')
     ].map(text=>Object.assign(document.createElement('div'),{textContent:text})));

@@ -178,6 +178,10 @@ test('Standing and facing select different attribute ranges, with NPC and number
   rom.set([0xbf,0xc0,0xdf,0xe0,0xe0,0xff],0x1f000);
   const read=(x,rows=[])=>inspectCell(map,[0,1,2,3,36,5],rom,0,rows,x,0);
   assert.equal(read(0).alternate,true);
+  assert.deepEqual(read(0).forced,{direction:3,speed:8});
+  assert.equal(read(1).forced,null);
+  rom[0x1f003]=0x85;
+  assert.equal(read(3).forced,null);
   assert.equal(read(1).alternate,false);
   assert.equal(read(1).foot.entry,map.entries[0]);
   assert.equal(read(2).foot.index,31);

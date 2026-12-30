@@ -1,4 +1,4 @@
-import {bootSP} from './sm83_stack.mjs';
+import {bootSP,seedDialogueStack} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -125,4 +125,96 @@ test('状態01の更新を秘宝取得とつなぎ、各書込直後に4A0Aを�
   for(let i=0;i<6;i++)event(0x4f5a+18*i,0x1f+i,19+i);
   event(0x4fc6,0x25,25,[0x0b4a0f]);
   assert.deepEqual(observed,Array.from({length:16},(_,i)=>i));
+});
+
+test('状態01の変更と4A0Aでの会話',local,async()=>{
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const source=readFileSync(cpu,'utf8');
+  const extended=source.replace('budget=100000;', 'budget=3000000;');
+  assert.notEqual(extended,source);
+  const {createCpu}=await import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
+  const ram=new Uint8Array(65536);
+  const events=[], transfers=[];
+  const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
+    0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
+  const textSkips=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x2d00,0x1570]);
+  const call=createCpu(a=>{
+    if(a===0x3844 || a===0x3887) return 0;
+    if(a===0x2cbe) return 0xc9;
+    if(a===0x1bf0) transfers.push(ram[0xc443]*256+ram[0xc442]);
+    if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc443]*256+ram[0xc442]);
+    if(skip.has(a) || a===0x28a1 || textSkips.has(a)) return 0xc9;
+    if(a<0x4000) return rom[a];
+    if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
+    return ram[a];
+  },(a,v)=>{
+    assert.ok(a>=0xc000 || a===0x2100);
+    ram[a]=v;
+  },bootSP,0,0);
+  function walk(path){
+    for(const k of path){
+      ram[0xff89]={U:64,D:128,L:32,R:16,A:1}[k];
+      call(0x1a43);
+      ram[0xff89]=0;
+      for(let i=0;i<160 && ram[0xc43d];i++) call(0x1a43);
+      call(0x1a43);
+    }
+  }
+  ram[0xff44]=0x90;
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff88]=ram[0x2100]=7;
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  seedDialogueStack(ram);
+  ram[0xc2a0]=0xe4;
+  ram[0xc2fd]=0xff;
+  ram.fill(255,0xc2b9,0xc2d9);
+  const initial=ram.slice(),cp=call.save();
+  const pos=()=>[ram[0xc2a5]+256*ram[0xc2a6],(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
+  function enter(n){
+    ram.set(initial);
+    call.restore(cp);
+    events.length=transfers.length=0;
+    ram[0xc2f6]=n;
+    ram.set([0x07,0x48],0xc2a5);
+    ram.set([0x24,5],0xc442);
+    call(0x391d);
+    assert.deepEqual(pos(),[0x4a0a,18,23]);
+    walk('U'.repeat(10));
+    assert.deepEqual(pos(),[0x4a0a,18,13]);
+  }
+  for(const [n,id] of [0x12f,0x12f,0x12f,0x138,0x138,0x130,0x130,null,null,null,null,null,null,0x131,0x132,0x133].entries()){
+    enter(n);
+    walk('U');
+    if(id===null){
+      assert.deepEqual(pos(),[0x4a0a,18,12]);
+      continue;
+    }
+    assert.deepEqual(pos(),[0x4a0a,18,13]);
+    walk('A');
+    assert.deepEqual(events,[id]);
+    assert.equal(ram[0xc2f6],id===0x12f?3:id===0x130?0x27:n);
+    walk('AU');
+    // 地図を出ずに再度話してから、上に進めるかを確認する。
+    assert.deepEqual(events,id===0x130?[id]:[id,id===0x12f?0x138:id]);
+    assert.deepEqual(pos(),[0x4a0a,18,id===0x130?12:13]);
+    assert.deepEqual(transfers,[0x524]);
+  }
+  for(const item of [0x77,0x78,0x79]){
+    enter(14);
+    ram.set([item,1],0xc2b9);
+    walk('UA');
+    assert.deepEqual(events,[0x132]);
+    if(item===0x78){
+      assert.deepEqual(pos(),[0x4f3b,27,11]);
+      assert.deepEqual(transfers,[0x524,0x54b]);
+      walk('U');
+      assert.deepEqual(events,[0x132,0x9f]);
+      assert.deepEqual(transfers,[0x524,0x54b,0x5b0]);
+      assert.deepEqual(pos(),[0x4a0a,18,13]);
+    }else{
+      assert.deepEqual(pos(),[0x4a0a,18,13]);
+      assert.deepEqual(transfers,[0x524]);
+    }
+  }
 });

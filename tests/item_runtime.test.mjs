@@ -4,6 +4,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {baseline,inventory,exits,attributeExits} from '../docs/viewer/maps.mjs';
+import {textRun} from '../docs/viewer/text.mjs';
 import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
 
 const file='w/roms/SaGa2.gb';
@@ -837,7 +838,7 @@ test('Local SM83: 19 0B fills the first free slot or retries forced replacement'
   }
 });
 
-test('Local SM83: 47 menu and 44 comparison',local,async()=>{
+async function menuMachine(){
   const keys=[];
   const {rom,ram,call}=await machine(11,[],false,(a,r,bank)=>{
     // Skip VRAM transfer, frame waits, DMA and scrolling. Inject one key per poll.
@@ -846,6 +847,11 @@ test('Local SM83: 47 menu and 44 comparison',local,async()=>{
     if(a===0x1a8) { assert.ok(keys.length); return keys.shift(); }
     if(bank===1 && a>=0x4000 && a<0x8000) return rom[a];
   },true);
+  return {rom,ram,call,keys};
+}
+
+test('Local SM83: 47 menu and 44 comparison',local,async()=>{
+  const {rom,ram,call,keys}=await menuMachine();
   for(const prior of [9,0x41]) for(let n=0;n<=18;n++){
     ram.fill(0,0xc000);
     ram[0xff88]=ram[0x2100]=11;
@@ -865,5 +871,29 @@ test('Local SM83: 47 menu and 44 comparison',local,async()=>{
       assert.equal(ram[0xffb0],value);
       assert.equal(ram[0xffa2]+256*ram[0xffa3],pc);
     }
+  }
+});
+
+test('Local SM83: 16 choice and dialogue cursor',local,async()=>{
+  const {rom,ram,call,keys}=await menuMachine();
+  const window=rom.readUInt16LE(0x2f0a0+2*0x12);
+  assert.equal(window,0x75be);
+  assert.deepEqual([9,15].map(offset=>textRun(rom,11,window+offset).text),['はい','いいえ']);
+  const A=1,B=2,down=16,up=32;
+  for(const [input,result] of [
+    [[A],0],[[down,A],1],[[down,down,A],0],[[down,up,A],0],[[up,A],1],
+    [[B,A],0],[[down,B,A],1],[[B,down,A],1],[[B,B,A],0]
+  ]){
+    ram.fill(0,0xc000);
+    ram[0xff88]=ram[0x2100]=11;
+    ram.set([0,0xc6],0xc779);
+    ram.set([1,11,0x3c,0x47],0xffa0);
+    keys.push(...input);
+    call(0xc19);
+    assert.equal(keys.length,0);
+    assert.equal(ram[0xc7ca],2);
+    assert.equal(ram[0xff8c],result,input.join(','));
+    assert.equal(ram[0xffa2]+256*ram[0xffa3],0x473c+4*result);
+    assert.equal(ram[0xff88],11);
   }
 });

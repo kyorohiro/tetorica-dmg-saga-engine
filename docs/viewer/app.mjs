@@ -558,7 +558,7 @@ function previewScript(out,result,player,talk) {
       }
       if (s.threshold!=null) action+=' · '+s.field+(s.counter==null ? '' : '（仮定 '+s.counter+'）')+
         ' が '+s.threshold+comparison(s.op)+(s.skip==null ? '' : s.skip ? ' → +4' : ' → 続行');
-      if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? '非ゼロ → 4バイト飛ばす' : '0 → 続行');
+      if (s.op===0x16) action+=' · '+(s.skip==null ? '入力待ち' : s.skip ? 'いいえ（1）→ 4バイト飛ばす' : 'はい（0）→ 続行');
       if (s.checkBattle) action+=' · 直前の戦闘から復帰（仮定 C763 = 0）→ 続行';
       if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
         (s.record==null ? ' · 状態と乱数で選択' : ' · 表 0D:'+hex(s.record)+' · 参照 0D:'+hex(s.variant))+
@@ -641,8 +641,8 @@ function previewScript(out,result,player,talk) {
         actions.append('命令 17 · '+last.members+'人分と C2B9 での $'+hex(last.search)+' の検索結果を仮定 ');
         labels=['一致なし（4バイト飛ばす）','一致あり（続行）'];
       } else if (end==='choice') {
-        actions.append('命令 16 · 戻り値を仮定 ');
-        labels=['0 で続行','非ゼロで4バイト飛ばす'];
+        actions.append('命令 16 · 選択してください（B は選び直し） ');
+        labels=['はい（0 で続行）','いいえ（1 で4バイト飛ばす）'];
       } else {
         actions.append('命令 09 · '+(last.record==null ? '状態と乱数で選択 ' : '戦闘 $'+hex(last.encounter)+' '));
         labels=['戦闘から復帰と仮定（C763 = 0）'];

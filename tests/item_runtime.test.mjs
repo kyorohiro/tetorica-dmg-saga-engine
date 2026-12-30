@@ -1968,7 +1968,8 @@ async function returnMap({randomIndex=0,observe,allowTileMap=false}={}){
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
   const transfers=[], scripts=[];
   const {rom,ram,call}=await routeMachine((pc,r)=>{
-    observe?.(pc,r,call);
+    const override=observe?.(pc,r,call);
+    if(override!==undefined) return override;
     if(skip.has(pc)) return 0xc9; // loop back edge, random actor movement, graphics
     if(pc===0x1ad9) transfers.push([r[0xc443],r[0xc442]]);
     if(pc===0x391d && r[0xc443]===0) scripts.push([r[0xc442],(r[0xc42d]+4)&255]);
@@ -2081,7 +2082,7 @@ async function southBelt(options){
   call(0x1a43);
   assert.deepEqual(transfers,[[6,0x8f],[6,0x8c]]);
   check(0x5f24,57,8,0xd3);
-  return {ram,position,transfers,scripts,step,check};
+  return {ram,call,position,transfers,scripts,step,check};
 }
 
 test('Local SM83: 06:8F south belt and 00:9C carry Goddess through 06:8C',local,async()=>{
@@ -2170,4 +2171,49 @@ test('Local SM83: 06:A5 preserves the fifth member on entry to 07:5FC9',local,as
   assert.deepEqual(rolls,Array.from({length:28},(_,i)=>39+i));
   assert.deepEqual(route.transfers.at(-1),[6,0xa5]);
   route.check(0x5fc9,37,32,0xd3);
+});
+
+test('Local SM83: approach 00:84 from 06:A5 and follow both 45 branches to battle 02',local,async()=>{
+  const battle=Error('fixed encounter setup');
+  const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
+  const trace=[];
+  let talking=false;
+  const route=await westExit(38,(pc,r,call)=>{
+    if(!talking) return;
+    if(skip.has(pc)) return 0xc9; // text, waits and redraw
+    if(pc===0x710 && r[0x2100]===11){
+      const at=r[0xffa2]+256*r[0xffa3];
+      if([0x6007,0x6009,0x5f3c,0x600c,0x600d].includes(at)) trace.push(at);
+    }
+    if(pc===0x190f){
+      assert.equal(r[0xc7f3],2);
+      assert.equal(call.save().registers[1],2);
+      throw battle;
+    }
+  });
+  const {ram,call,step,check,scripts}=route;
+  ram[0xc0a9]=38;
+  northStairs(route);
+  check(0x5fc9,37,32,0xd3);
+  // The northern actor at (21,26) blocks access to the middle actor.
+  for(const [key,count] of [[64,1],[16,1],[64,3],[32,2],[64,3],[16,2],
+                            [64,3],[32,2],[64,3],[16,1],[64,4],[32,16],[128,10]]){
+    for(let i=0;i<count;i++) step(key);
+  }
+  check(0x5fc9,21,25,0xd3);
+  assert.ok(ram[0xd000+26*64+21]&128);
+  assert.equal(ram[0xc2a1],0);
+  const before=ram.slice(), cpu=call.save();
+  talking=true;
+  for(const count of [0,1,255]){
+    ram.set(before);
+    call.restore(cpu);
+    ram[0xc2a1]=count;
+    trace.length=0;
+    scripts.length=0;
+    ram[0xff89]=1;
+    assert.throws(()=>call(0x1a43),e=>e===battle);
+    assert.deepEqual(scripts,[[0x84,25]]);
+    assert.deepEqual(trace,count===0?[0x6007,0x600d]:[0x6007,0x6009,0x5f3c,0x600c,0x600d]);
+  }
 });

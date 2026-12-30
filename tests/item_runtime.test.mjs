@@ -1656,7 +1656,7 @@ test('Local SM83: compare forced movement preview for all attributes 80–BF',lo
   }
 });
 
-function routeMachine(observe,largeMap=false){
+function routeMachine(observe,largeMap=false,allowTileMap=false){
   return machine(7,[],false,(pc,r,bank,rom)=>{
     const override=observe(pc,r,bank);
     if(override!==undefined) return override;
@@ -1664,7 +1664,7 @@ function routeMachine(observe,largeMap=false){
     if([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
         0x2104,0x2155,0x29e2].includes(pc)) return 0xc9;
     if(pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
-  },false,largeMap);
+  },allowTileMap,largeMap);
 }
 
 test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,async()=>{
@@ -1964,14 +1964,15 @@ test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 reset
   }
 });
 
-async function returnMap(){
+async function returnMap({randomIndex=0,observe,allowTileMap=false}={}){
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
   const transfers=[], scripts=[];
   const {rom,ram,call}=await routeMachine((pc,r)=>{
+    observe?.(pc,r,call);
     if(skip.has(pc)) return 0xc9; // loop back edge, random actor movement, graphics
     if(pc===0x1ad9) transfers.push([r[0xc443],r[0xc442]]);
     if(pc===0x391d && r[0xc443]===0) scripts.push([r[0xc442],(r[0xc42d]+4)&255]);
-  },true);
+  },true,allowTileMap);
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram.set([0,0xc8],0xc779);
   ram[0xc2a0]=0xe4;
@@ -1979,6 +1980,7 @@ async function returnMap(){
   ram[0xc2fc]=0x34;
   ram[0xc2fd]=0xef;
   ram[0xc2d9]=67;
+  ram[0xc0a9]=randomIndex;
   call(0x0f48);
   ram[0xc294]=0;
   const member=ram.slice(0xc280,0xc2a0);
@@ -2047,8 +2049,8 @@ test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,asyn
   });
 });
 
-test('Local SM83: 06:8F south belt and 00:9C carry Goddess through 06:8C',local,async()=>{
-  const {ram,call,mapId,position,member,transfers,scripts,step}=await returnMap();
+async function southBelt(options){
+  const {ram,call,mapId,position,member,transfers,scripts,step}=await returnMap(options);
   function check(map,x,y,flags){
     assert.equal(mapId(),map);
     assert.deepEqual(position(),[x,y]);
@@ -2079,4 +2081,55 @@ test('Local SM83: 06:8F south belt and 00:9C carry Goddess through 06:8C',local,
   call(0x1a43);
   assert.deepEqual(transfers,[[6,0x8f],[6,0x8c]]);
   check(0x5f24,57,8,0xd3);
+  return {ram,position,transfers,scripts,step,check};
+}
+
+test('Local SM83: 06:8F south belt and 00:9C carry Goddess through 06:8C',local,async()=>{
+  await southBelt();
+});
+
+async function westExit(randomIndex,observe,allowTileMap=false){
+  const route=await southBelt({randomIndex,observe,allowTileMap});
+  // From (57,8) walk around the east edge, then approach the east 06:A7 tile.
+  for(const [key,count] of [[16,1],[128,8],[32,28],[64,3]]){
+    for(let i=0;i<count;i++) route.step(key);
+  }
+  return route;
+}
+
+test('Local SM83: encounter on 07:5F24 enters display setup before 06:A7',local,async()=>{
+  const display=Error('first LY wait completed');
+  const lines=[0,143,151,150];
+  let i=0;
+  const trace=[];
+  await assert.rejects(westExit(0,(pc,r,call)=>{
+    if(pc===0x28a1){
+      assert.deepEqual([r[0xc42c]+5,r[0xc42d]+4],[30,16]);
+      assert.deepEqual([r[0xc0a9],call.save().registers[7],r[0xc455]],[38,2,11]);
+    }
+    if(pc===0x2df9 && trace.at(-1)===pc) return;
+    if([0x28a1,0x1b66,0x0ede,0x191e,0x2ddc,0x2df9].includes(pc)) trace.push(pc);
+    if(pc===0x2df9){
+      const regs=call.save().registers;
+      assert.equal(256*regs[4]+regs[5],0x9c00);
+    }
+    if(pc===0x2e1e) r[0xff44]=lines[i++];
+    if(pc===0x2e28) throw display;
+  },true),e=>e===display);
+  assert.equal(i,lines.length);
+  assert.deepEqual(trace,[0x28a1,0x1b66,0x0ede,0x191e,0x2ddc,0x2df9]);
+});
+
+test('Local SM83: 06:A7 reaches 07:5F48 with Goddess when encounter checks miss',local,async()=>{
+  const rolls=[];
+  const {check,transfers,scripts}=await westExit(38,(pc,r,call)=>{
+    if(pc!==0x289f) return;
+    const value=call.save().registers[7];
+    assert.ok(value>=r[0xc455]);
+    rolls.push(r[0xc0a9]);
+  });
+  assert.deepEqual(rolls,Array.from({length:40},(_,i)=>39+i));
+  assert.deepEqual(transfers.at(-1),[6,0xa7]);
+  assert.deepEqual(scripts.at(-1),[0x54,54]);
+  check(0x5f48,44,54,0xd3);
 });

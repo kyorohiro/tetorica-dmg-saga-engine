@@ -19,7 +19,8 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null){
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const ram=new Uint8Array(65536);
   const call=createCpu(a=>{
-    if(observe) observe(a,ram,ram[0x2100]);
+    const override=observe?.(a,ram,ram[0x2100]);
+    if(override!==undefined) return override;
     if(ram[0x2100]===bankNumber && stops.includes(a)){reached.push(a);return 0xc9;}
     if(a===0x5616 && ram[0x2100]===1) return 0xc9; // back to menu
     if(a===0x4074 && ram[0x2100]===13) return 0xc9; // after copying five members
@@ -578,10 +579,19 @@ test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=
   }
 });
 
-test('Local SM83: same form and declined meat preserve spent HP and uses through script 0A',local,async()=>{
+test('Local SM83: same form and declined meat preserve spent HP and uses through same-map battle return',local,async()=>{
   const snapshots=[];
-  const {ram,rom,call,reached}=await machine(13,[0x01dd,0x434e],true,(pc,r,bank)=>{
-    if(bank===13 && [0x4292,0x42b8,0x4349,0x434e].includes(pc)){
+  let party;
+  const path=[];
+  const {ram,rom,call,reached}=await machine(13,[0x01dd,0x4152],true,(pc,r,bank)=>{
+    // Keep the event caller and bank trampoline, entering battle at victory.
+    if(bank===13 && pc>=0x4000 && pc<=0x4002) return [0xc3,0x88,0x42][pc-0x4000];
+    if(bank===13 && pc===0x434e) party=r.slice(0xc200,0xc2a0);
+    if([0x28f4,0x1ec2,0x2fb1,0x2232,0x28fd,0x0f0d,0x0f14].includes(pc)) path.push(pc);
+    if(bank===3 && pc===0xac) return 0xc9; // sprite transfer
+    if(pc===0x2232 || pc===0x28fd) return 0xc9; // map rebuild and display tail
+    if(bank===1 && pc>=0x4000 && pc<0x8000) return rom[pc];
+    if(bank===13 && [0x4292,0x42b8,0x4349,0x434e,0x4359].includes(pc)){
       snapshots.push([pc,r[0xc204],r[0xc207]+256*r[0xc208],r[0xc210],r[0xc212]]);
     }
   });
@@ -606,20 +616,23 @@ test('Local SM83: same form and declined meat preserve spent HP and uses through
       ram[0xd50a]=enemy;
       ram[0xff8c]=choice;
       ram[0xc0a6]=seed;
-      snapshots.length=reached.length=0;
-      call(0x4288);
+      ram[0xc77a]=0xce; // scratch storage for 14FC / 1535
+      snapshots.length=reached.length=path.length=0;
+      call(0x0f04);
+      assert.deepEqual(path,[0x28f4,0x1ec2,0x2fb1,0x2232,0x28fd,0x0f0d,0x0f14]);
+      assert.deepEqual(ram.slice(0xc200,0xc2a0),party);
       const offered=ram[0xd845]!==0;
       if(offered) drops++;
       const eaten=offered && choice===0;
       const changed=eaten && enemy===81;
       const result=changed?[96,392,30,15]:spent;
       assert.deepEqual(reached,[{script:8},...(offered?[0x01dd]:[]),
-        ...(eaten?[{script:9}]:[]),{script:10},0x434e]);
+        ...(eaten?[{script:9}]:[]),{script:10},0x4152]);
       if(eaten) assert.equal(ram[0xd847],changed?96:111);
       assert.equal(ram[0xd846],Number(changed));
       assert.deepEqual(snapshots,[
         [0x4292,...spent],...(eaten?[[0x42b8,...spent]]:[]),
-        [0x4349,...result],[0x434e,...result]
+        [0x4349,...result],[0x434e,...result],[0x4359,...result]
       ]);
       assert.equal(ram[0xc209]+256*ram[0xc20a],changed?392:188);
       assert.deepEqual([ram[0xc20f],ram[0xc211]],changed?[128,129]:[140,181]);

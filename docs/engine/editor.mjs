@@ -4,7 +4,7 @@ import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
-import {paintTerrain,paintNpc,paintPeople} from './paint.mjs';
+import {paintBuildings,paintTerrain,paintNpc,paintPeople} from './paint.mjs';
 import {npcSheet,actorSheet} from './sprites.mjs';
 import {prop} from './art.mjs';
 import {generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
@@ -138,6 +138,7 @@ export function editProject(world,map,apply){
   function enemies(index){
     editEnemies(draft,index,()=>showScript(script));
   }
+  $('buildingEdit').onclick=()=>paintBuildings(draft,tool,preview);
   $('terrainEdit').onclick=()=>paintTerrain(draft,tools,tool,preview);
   $('peopleEdit').onclick=()=>paintPeople(draft,()=>preview());
   $('enemyEdit').onclick=()=>enemies(0);
@@ -215,6 +216,8 @@ export function editProject(world,map,apply){
     });
   }
 
+  $('lampPreview').checked=false;
+  $('lampPreview').onchange=()=>preview();
   function preview(id=map,picking=false){
     const m=draft.maps[id];
     const ctx=$(picking?'targetPreview':'preview').getContext('2d'), image=ctx.createImageData(256,160);
@@ -227,7 +230,10 @@ export function editProject(world,map,apply){
         image.data[p+3]=255;
       }
     }
-    stamp(background(draft,{map:id,items:[draft.state.bridge],flags:{}}),0,0,false);
+    if(!picking) $('lampPreviewLabel').hidden=!m.rows.some(row=>row.includes('L'));
+    // Preview lighting independently of any flags shared with the bridge.
+    const view={...draft,state:{...draft.state,lamp:'$preview'}};
+    stamp(background(view,{map:id,items:[draft.state.bridge],flags:{$preview:!picking&&$('lampPreview').checked}}),0,0,false);
     for(const n of actors(m)) stamp(n.kind&&n.kind!=='npc'?prop(n.kind,false):npcSheet(draft,n),n.x,n.y,true);
     if(draft.start.map===id) stamp(actorSheet(draft,draft.start.facing+'0'),draft.start.x,draft.start.y,true);
     ctx.putImageData(image,0,0);

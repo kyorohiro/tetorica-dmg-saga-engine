@@ -10,9 +10,22 @@ export function terrainPixels(t){
   return Array.from({length:256},(_,i)=>pixel(sheet.data,(i>>7)*2+((i>>3)&1),i,i>>4)).join('');
 }
 
+export const buildingHeights={house:32,unlit:48,lit:48};
+export function buildingPixels(key){
+  const height=buildingHeights[key],sheet=tiles(4,height/8);
+  // The standard beam extends three pixels outside the editable footprint.
+  const clipped=(x,y,w,h,c)=>sheet.box(Math.max(0,x),y,Math.min(x+w,32)-Math.max(0,x),h,c);
+  for(let y=0;y<height;y+=16) for(let x=0;x<32;x+=16) ground(sheet.box,x,y,'.',0,false);
+  building(clipped,0,0,key==='house'?'H':'L',key==='lit');
+  return Array.from({length:32*height},(_,i)=>pixel(sheet.data,(i>>8)*4+((i>>3)&3),i,i>>5)).join('');
+}
+
 // Eight records: ASCII terrain type (zero for procedural art), then four 2bpp tiles.
 export function terrainBytes(world){
-  const bytes=new Uint8Array(terrainKeys.length*65);
+  // Followed by house, unlit and lit tower, each with a presence byte.
+  let offset=terrainKeys.length*65;
+  const sizes=Object.entries(buildingHeights);
+  const bytes=new Uint8Array(offset+sizes.reduce((sum,[,h])=>sum+1+h*8,0));
   terrainKeys.forEach((t,i)=>{
     const pixels=world.terrain?.[t];
     if(!pixels) return;
@@ -21,11 +34,21 @@ export function terrainBytes(world){
     bytes[i*65]=t.charCodeAt(0);
     bytes.set(sheet.data,i*65+1);
   });
+  for(const [key,h] of sizes){
+    const pixels=world.buildings?.[key];
+    if(pixels){
+      const sheet=tiles(4,h/8);
+      drawTerrain(sheet.box,0,0,pixels,32);
+      bytes[offset]=1;
+      bytes.set(sheet.data,offset+1);
+    }
+    offset+=1+h*8;
+  }
   return bytes;
 }
 
-export function drawTerrain(box,x,y,pixels){
-  for(let i=0;i<256;i++) box(x+i%16,y+(i>>4),1,1,Number(pixels[i]));
+export function drawTerrain(box,x,y,pixels,width=16){
+  for(let i=0;i<pixels.length;i++) box(x+i%width,y+Math.floor(i/width),1,1,Number(pixels[i]));
 }
 
 export function ground(box,x,y,t,seed,shore){

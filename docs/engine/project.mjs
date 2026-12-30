@@ -2,7 +2,7 @@ import {npcSheet,actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
-import {terrainKeys,terrainBytes} from './art.mjs';
+import {buildingHeights,terrainKeys,terrainBytes} from './art.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
@@ -32,7 +32,7 @@ function check(ok,where){
 export function parseProject(text){
   check(new TextEncoder().encode(text).length<=maxBytes,'容量（128 KiB 以下）');
   const w=JSON.parse(text);
-  check(fields(w,['format','title','state','hints','combat','sprites','terrain','start','maps','scripts']) && w.format==='tetorica-field-1' &&
+  check(fields(w,['format','title','state','hints','combat','sprites','terrain','buildings','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
   if(!('state' in w)) w.state=legacyState();
   check(fields(w.state,['items','flags','bridge','lamp']),'state');
@@ -41,6 +41,8 @@ export function parseProject(text){
     check(record(table)&&Object.entries(table).every(([k,v])=>validId(k)&&label(v)),'state.'+group);
   }
   const bitmap=(s,n)=>typeof s==='string'&&s.length===n&&!/[^0-3]/.test(s);
+  if('buildings' in w) check(fields(w.buildings,Object.keys(buildingHeights))&&
+    Object.entries(w.buildings).every(([k,s])=>bitmap(s,32*buildingHeights[k])),'建物のドット絵');
   if('terrain' in w) check(fields(w.terrain,terrainKeys)&&Object.values(w.terrain).every(s=>bitmap(s,256)),'地形のドット絵');
   if('sprites' in w) check(fields(w.sprites,frames)&&Object.values(w.sprites).every(s=>bitmap(s,256)),'人物のドット絵');
   if('combat' in w){

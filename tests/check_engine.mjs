@@ -150,6 +150,30 @@ try {
   assert.ok(await page.isVisible('#begin'));
   await page.click('#begin');
   await page.click('#edit');
+  await page.click('#buildingEdit');
+  await page.click('#clearDot');
+  await page.locator('#dots').click({position:{x:5,y:5}});
+  await page.selectOption('#direction','unlit');
+  await page.click('#clearDot');
+  await page.locator('#dots').click({position:{x:315,y:475}});
+  await page.click('#copyDot');
+  await page.selectOption('#direction','house');
+  assert.ok(await page.isDisabled('#pasteDot'));
+  await page.selectOption('#direction','lit');
+  await page.click('#pasteDot');
+  await page.click('#flipDot');
+  await page.selectOption('#direction','house');
+  await page.click('#backDot');
+  assert.equal(await page.inputValue('#direction'),'lit');
+  await page.click('#nextDot');
+  await page.click('#acceptPaint');
+  await page.selectOption('#editMap','cape');
+  const towerPixel=()=>page.locator('#preview').evaluate(c=>c.getContext('2d').getImageData(128,79,1,1).data[0]);
+  assert.equal(await towerPixel(),255);
+  await page.check('#lampPreview');
+  assert.equal(await towerPixel(),0);
+  await page.selectOption('#editMap','river');
+  assert.ok(await page.isHidden('#lampPreview'));
   await page.click('#terrainEdit');
   await page.selectOption('#direction',':');
   await page.click('#clearDot');
@@ -252,6 +276,9 @@ try {
   let storyText='';
   for await(const chunk of await (await exported).createReadStream()) storyText+=chunk;
   const story=JSON.parse(storyText);
+  assert.deepEqual(story.buildings,{
+    house:'3'+'0'.repeat(1023),unlit:'0'.repeat(1535)+'3',lit:'0'.repeat(1504)+'3'+'0'.repeat(31)
+  });
   assert.deepEqual(story.terrain,{':':'3'+'0'.repeat(255),T:'0'.repeat(15)+'3'+'0'.repeat(240)});
   const guard=story.maps.river.npcs.find(n=>n.script==='guard');
   const traveler=story.maps.river.npcs.find(n=>n.name==='旅人');

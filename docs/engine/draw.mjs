@@ -38,7 +38,10 @@ export function background(world,s){
     }
   }));
   for(const {x,y,t} of buildings){
-    building(box,x,y,t,lampLit(world,s));
+    const lit=lampLit(world,s);
+    const pixels=world.buildings?.[t==='H'?'house':lit?'lit':'unlit'];
+    if(pixels) drawTerrain(box,x,y,pixels,32);
+    else building(box,x,y,t,lit);
   }
   return sheet;
 }

@@ -131,6 +131,7 @@ test('2bpp character sheets round-trip and projects reject invalid pixels',()=>{
 });
 
 for(const [example,path,goal,count,custom] of [
+  ['ferry',route,'report',624],
   ['key','aa'+'lluaaaa'+'rruaa'+'lua','unlocked',78,true],
   ['seed','aa'+'r'.repeat(7)+'uaa'+'l'.repeat(7)+'uaa','delivered',233],
   ['key','aa'+'lluaaaa'+'rruaa'+'lua','unlocked',78]
@@ -138,6 +139,10 @@ for(const [example,path,goal,count,custom] of [
   skip:spawnSync(cc,['--version']).error?.code==='ENOENT'?'needs a C compiler':false
 },async()=>{
   const world=parseProject(readFileSync('docs/engine/'+example+'.json','utf8'));
+  if(example==='ferry'){
+    world.buildings={house:'0123'.repeat(256),unlit:'2'.repeat(1536),lit:'0'.repeat(1535)+'1'};
+    parseProject(JSON.stringify(world));
+  }
   if(custom){
     world.terrain=Object.fromEntries(terrainKeys.map((key,i)=>[key,
       Array.from({length:256},(_,j)=>(j+(j>>4)+i+(j>>7))%4).join('')]));
@@ -168,7 +173,7 @@ for(const [example,path,goal,count,custom] of [
     const bin=join(dir,'field');
     execFileSync(cc,['-std=c99','-Wall','-Wextra','-Werror','-I'+dir,
       'engine/field.c','engine/video.c','engine/ferry.c','-o',bin]);
-    const frames=execFileSync(bin,['--frames'],{input:path,maxBuffer:8*1024*1024});
+    const frames=execFileSync(bin,['--frames'],{input:path,maxBuffer:count*160*144});
     let offset=0;
     for(const [label,v,progress] of walk(wasm,world,path,goal)){
       const {pixels,video}=wasm.frame(progress);
@@ -205,4 +210,24 @@ test('custom water gives way to bridge art only after the pass',async()=>{
     wasm.send(controls[key]);
   }
   check(3);
+});
+
+test('tower art changes with the lamp flag and stays inside its footprint',()=>{
+  const buildings={house:'1'.repeat(1024),unlit:'2'.repeat(1536),lit:'0'.repeat(1535)+'3'};
+  const w=parseProject(JSON.stringify({...ferry,buildings}));
+  const sample=(s,x,y)=>{
+    const sheet=background(w,s);
+    return pixel(sheet.data,(y>>3)*sheet.cols+(x>>3),x,y);
+  };
+  const s=start(w);
+  assert.equal(sample(s,63,63),1);
+  s.map='cape';
+  assert.equal(sample(s,159,79),2);
+  const edge=sample(s,160,47);
+  s.flags.light=true;
+  assert.equal(sample(s,128,32),0);
+  assert.equal(sample(s,159,79),3);
+  assert.equal(sample(s,160,47),edge);
+  for(const invalid of [{house:buildings.lit},{lit:buildings.house},{unlit:'4'.repeat(1536)},{castle:''}])
+    assert.throws(()=>parseProject(JSON.stringify({...ferry,buildings:invalid})),/建物/);
 });

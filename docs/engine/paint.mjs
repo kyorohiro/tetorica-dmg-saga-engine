@@ -1,8 +1,16 @@
 import {actorPixels,enemyPixels,frames} from './sprites.mjs';
 
-import {terrainKeys,terrainPixels} from './art.mjs';
+import {buildingPixels,buildingHeights,terrainKeys,terrainPixels} from './art.mjs';
 
 const $=id=>document.getElementById(id);
+export function paintBuildings(world,tool,refresh){
+  const base=Object.fromEntries(Object.keys(buildingHeights).map(k=>[k,buildingPixels(k)]));
+  paint({...world.buildings},base,changes=>{
+    if(Object.keys(changes).length) world.buildings=changes;
+    else delete world.buildings;
+    refresh();
+  },{buildings:true,tools:{house:'家',unlit:'灯台 · 消灯',lit:'灯台 · 点灯'},tool:tool==='L'?'unlit':'house'});
+}
 export function paintTerrain(world,tools,tool,refresh){
   const base=Object.fromEntries(terrainKeys.map(k=>[k,terrainPixels(k)]));
   paint({...world.terrain},base,changes=>{
@@ -33,31 +41,33 @@ export function paintEnemy(enemy,refresh){
   });
 }
 
-function paint(initial,base,save,{name,terrain,tool,tools}={}){
+function paint(initial,base,save,{name,terrain,buildings,tool,tools}={}){
   const dialog=$('paint'),canvas=$('dots'),mini=$('mini'),dir=$('direction'),pose=$('pose');
-  const enemy=!!base.enemy,width=enemy?32:16,unit=enemy?18:24;
-  const colors=enemy||terrain?['#fff','#aaa','#555','#000']:[null,'#fff','#555','#000'];
-  const labels=enemy||terrain?['白','薄灰','濃灰','黒']:['透明','白','濃灰','黒'];
+  const background=terrain||buildings,enemy=!!base.enemy;
+  const width=enemy||buildings?32:16,unit=buildings?10:enemy?18:24;
+  let height;
+  const colors=enemy||background?['#fff','#aaa','#555','#000']:[null,'#fff','#555','#000'];
+  const labels=enemy||background?['白','薄灰','濃灰','黒']:['透明','白','濃灰','黒'];
   let data={...base,...initial},color=3,stroke=null,copy=null;
   const undo=[],redo=[];
-  const key=()=>terrain?dir.value:enemy?'enemy':dir.value==='npc'?'npc':dir.value+pose.value;
-  const linked=()=>!terrain&&!enemy&&dir.value!=='npc'&&$('linkPoses').checked;
+  const key=()=>background?dir.value:enemy?'enemy':dir.value==='npc'?'npc':dir.value+pose.value;
+  const linked=()=>!background&&!enemy&&dir.value!=='npc'&&$('linkPoses').checked;
   const selected=()=>linked()?[0,1,2].map(n=>dir.value+n):[key()];
   $('paintTitle').textContent=enemy?'敵の絵 · 32×16':'人物の絵 · 16×16';
   if(name) $('paintTitle').textContent=name+' · 16×16';
   $('poseBar').hidden=enemy||!!name;
   dir.replaceChildren(...Object.entries({down:'主人公 ↓',up:'主人公 ↑',left:'主人公 ←',right:'主人公 →',npc:'町の人（共通）'}).map(([k,v])=>new Option(v,k)));
-  dir.setAttribute('aria-label',terrain?'地形':'人物と向き');
-  if(terrain){
-    $('paintTitle').textContent='地形の絵 · 16×16';
-    dir.replaceChildren(...terrainKeys.map(k=>new Option(tools[k],k)));
-    if(terrainKeys.includes(tool)) dir.value=tool;
+  dir.setAttribute('aria-label',buildings?'建物':terrain?'地形':'人物と向き');
+  if(background){
+    const keys=Object.keys(base);
+    dir.replaceChildren(...keys.map(k=>new Option(tools[k],k)));
+    if(keys.includes(tool)) dir.value=tool;
   }
   if(name) dir.value='npc';
   pose.replaceChildren(...['停止','歩行 1','歩行 2'].map((v,i)=>new Option(v,i)));
   $('linkPoses').checked=false;
   canvas.width=width*unit;
-  canvas.height=16*unit;
+
   const swatches=labels.map((label,i)=>{
     const b=document.createElement('button');
     b.textContent=label;
@@ -68,10 +78,13 @@ function paint(initial,base,save,{name,terrain,tool,tools}={}){
   });
   $('palette').replaceChildren(...swatches);
   function draw(){
-    const player=!terrain&&!enemy&&dir.value!=='npc';
+    height=data[key()].length/width;
+    if(canvas.height!==height*unit) canvas.height=height*unit;
+    if(background) $('paintTitle').textContent=(buildings?'建物':'地形')+'の絵 · '+width+'×'+height;
+    const player=!background&&!enemy&&dir.value!=='npc';
     pose.hidden=$('linkLabel').hidden=!player;
     $('copyDot').hidden=$('pasteDot').hidden=enemy||!!name;
-    $('pasteDot').disabled=copy===null;
+    $('pasteDot').disabled=copy?.length!==data[key()].length;
     $('backDot').disabled=!undo.length;
     $('nextDot').disabled=!redo.length;
     swatches.forEach((b,i)=>b.setAttribute('aria-pressed',i===color));
@@ -80,7 +93,7 @@ function paint(initial,base,save,{name,terrain,tool,tools}={}){
     ctx.fillRect(0,0,canvas.width,canvas.height);
     const poses=player?[0,1,2].map(n=>dir.value+n):[key()];
     mini.width=poses.length*(width+2)-2;
-    mini.height=16;
+    mini.height=height;
     const preview=mini.getContext('2d');
     poses.forEach((id,n)=>{
       for(let i=0;i<data[id].length;i++){
@@ -93,7 +106,7 @@ function paint(initial,base,save,{name,terrain,tool,tools}={}){
         preview.fillRect(n*(width+2)+x,y,1,1);
       }
     });
-    $('paintHint').textContent=terrain?'全マップ共通 · 絵を変えても通行条件は変わりません':player?'停止 / 歩行 1 / 歩行 2':enemy?'白は背景色':name?'この人のみ · 標準に戻すと共通の絵になります':'全マップ共通';
+    $('paintHint').textContent=buildings?'全マップ共通 · 消灯と点灯の絵はコピーして描き分けられます':terrain?'全マップ共通 · 絵を変えても通行条件は変わりません':player?'停止 / 歩行 1 / 歩行 2':enemy?'白は背景色':name?'この人のみ · 標準に戻すと共通の絵になります':'全マップ共通';
   }
   dir.onchange=pose.onchange=draw;
   function record(before){
@@ -113,7 +126,7 @@ function paint(initial,base,save,{name,terrain,tool,tools}={}){
     $('pasteDot').disabled=false;
   };
   $('pasteDot').onclick=()=>transform(()=>copy);
-  $('flipDot').onclick=()=>transform(s=>Array.from({length:16},(_,i)=>
+  $('flipDot').onclick=()=>transform(s=>Array.from({length:height},(_,i)=>
     [...s.slice(i*width,(i+1)*width)].reverse().join('')).join(''));
   $('clearDot').onclick=()=>transform(s=>'0'.repeat(s.length));
   $('resetDot').onclick=()=>transform((s,k)=>base[k]);
@@ -123,9 +136,9 @@ function paint(initial,base,save,{name,terrain,tool,tools}={}){
       const previous=from.pop();
       const changed=Object.keys(data).find(k=>data[k]!==previous[k]);
       if(!enemy&&data[key()]===previous[key()]){
-        if(terrain) dir.value=changed;
+        if(background) dir.value=changed;
         else dir.value=changed==='npc'?'npc':changed.slice(0,-1);
-        if(!terrain&&changed!=='npc') pose.value=changed.at(-1);
+        if(!background&&changed!=='npc') pose.value=changed.at(-1);
       }
       data=previous;
       draw();
@@ -133,8 +146,8 @@ function paint(initial,base,save,{name,terrain,tool,tools}={}){
   }
   function point(e){
     const r=canvas.getBoundingClientRect();
-    const x=Math.floor((e.clientX-r.left)*width/r.width),y=Math.floor((e.clientY-r.top)*16/r.height);
-    if(x<0||x>=width||y<0||y>=16){stroke.last=null;return;}
+    const x=Math.floor((e.clientX-r.left)*width/r.width),y=Math.floor((e.clientY-r.top)*height/r.height);
+    if(x<0||x>=width||y<0||y>=height){stroke.last=null;return;}
     const [a,b]=stroke.last??[x,y];
     const steps=Math.max(1,Math.abs(x-a),Math.abs(y-b));
     for(let j=1;j<=steps;j++){

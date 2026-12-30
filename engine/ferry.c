@@ -13,12 +13,12 @@ typedef struct { int x,y,w,h,color; } Rect;
 typedef struct { int first,count; } Brush;
 #include "ferry.h"
 
-enum { TERRAIN_SIZE=8*65 };
+enum { TERRAIN_SIZE=8*65, HOUSE_SIZE=1+32*8, TOWER_SIZE=1+48*8 };
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+5*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+MAX_MAPS*MAX_ACTORS*64+13*64+12+8*18];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+HOUSE_SIZE+2*TOWER_SIZE+MAX_MAPS*MAX_ACTORS*64+13*64+12+8*18];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -109,7 +109,15 @@ static void background(const Map *m,bool pass,bool lit) {
     for(int y=0;y<m->height;y++) for(int x=0;x<m->width;x++){
         char t=m->rows[y][x];
         if((t=='H'||t=='L') && (!x||m->rows[y][x-1]!=t) && (!y||m->rows[y-1][x]!=t))
-            paint(x*16,y*16,houses[t=='H'?0:1+lit]);
+        {
+            const uint8_t *art=terrain_art+TERRAIN_SIZE;
+            if(t=='L') art+=HOUSE_SIZE+lit*TOWER_SIZE;
+            if(*art){
+                int rows=t=='H'?4:6;
+                for(int row=0;row<rows;row++)
+                    memcpy(sheet+16*((2*y+row)*cols+2*x),art+1+row*64,64);
+            } else paint(x*16,y*16,houses[t=='H'?0:1+lit]);
+        }
     }
     map_tiles(0x1800,2*m->height);
 }

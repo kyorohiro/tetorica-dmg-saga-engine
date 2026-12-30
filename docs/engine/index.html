@@ -108,12 +108,12 @@
 <button>戻る</button></form>
 </dialog>
 <dialog id="editor" aria-labelledby="editHeading">
-<div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="terrainEdit">地形の絵</button><button id="peopleEdit">人物の絵</button><button id="enemyEdit">敵・行動</button><button id="storyEdit">アイテム・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
+<div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="terrainEdit">地形の絵</button><button id="buildingEdit">建物の絵</button><button id="peopleEdit">人物の絵</button><button id="enemyEdit">敵・行動</button><button id="storyEdit">アイテム・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
 <p id="editStatus" role="status"></p>
 <div class="editGrid">
 <section>
 <div class="bar"><label>地図 <select id="editMap"></select></label><input id="mapName" aria-label="地図名" maxlength="40"></div>
-<div class="bar"><button id="addMap">＋ 地図</button><button id="copyMap">複製</button><button id="removeMap">地図を削除</button><small id="mapCount"></small></div>
+<div class="bar"><button id="addMap">＋ 地図</button><button id="copyMap">複製</button><button id="removeMap">地図を削除</button><small id="mapCount"></small><label id="lampPreviewLabel" hidden><input type="checkbox" id="lampPreview"> 点灯プレビュー</label></div>
 <div id="brushes" class="bar"></div>
 <div class="board"><canvas id="preview" width="256" height="160" aria-hidden="true"></canvas><div id="cells"></div></div>
 <p id="toolHint"></p>

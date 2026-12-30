@@ -1,4 +1,4 @@
-import {move} from './combat.mjs';
+import {move,alive,targetsAlly} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
@@ -38,7 +38,19 @@ export function scene(ctx,s){
     rect(57,y+2,Math.round(92*value/max),3,1);
   }
   meter(9,b.foe.kana,b.enemy,b.foe.hp);
-  meter(84,'あなた',b.hp,b.team.hp);
+  function member(y,ally,hp,max,guard){
+    const chosen=b.selectAlly===ally&&hp;
+    const target=targetsAlly(b)===ally&&hp;
+    label(9,y,ally?'なかま':'あなた');
+    rect(36,y,48,7);
+    rect(37,y+1,46,5,3);
+    rect(38,y+2,Math.round(44*hp/max),3,1);
+    label(89,y,!hp?'たおれた':b.heal===ally?'くすり':guard?'まもる':'たたかう');
+    if(chosen) for(let i=-3;i<=3;i++) rect(3,y+3+i,4-Math.abs(i),1);
+    if(target) label(127,y,'まと');
+  }
+  member(b.allyMax?72:84,false,b.hp,b.team.hp,b.guard);
+  if(b.allyMax) member(88,true,b.allyHp,b.allyMax,b.allyGuard);
   // Two mirrored claws, eye stalks and a shell.
   const crab=[
     '  # #     ##    ',
@@ -65,7 +77,9 @@ export function scene(ctx,s){
       rect(66+i*8,40-i%2*4,4,2,3);
     }
   }
-  if(!b.hp) return message('たおれた！\nもういちど いどむ');
-  message(move(b).cue+'\n たたかう    まもる');
-  for(let i=-3;i<=3;i++) rect(b.guard?73:9,131+i,4-Math.abs(i),1);
+  if(!alive(b)) return message('たおれた！\nもういちど いどむ');
+  message(move(b).cue+'\n たたかう  まもる'+(s.medicine?'   くすり':''));
+  const guard=b.selectAlly?b.allyGuard:b.guard;
+  const x=b.heal===b.selectAlly?105:guard?57:9;
+  for(let i=-3;i<=3;i++) rect(x,131+i,4-Math.abs(i),1);
 }

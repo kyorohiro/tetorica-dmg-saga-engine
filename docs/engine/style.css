@@ -16,7 +16,7 @@ h2{font-size:18px}
 .screen .bar{justify-content:space-between;padding:7px 14px}
 canvas{display:block;width:160px;margin:auto;image-rendering:pixelated}
 #party{font-size:13px;color:#ffc577}
-#speech{padding:6px 0;color:#a1e8cc;font-size:14px;min-height:3.9em}
+#speech{white-space:pre-line;padding:6px 0;color:#a1e8cc;font-size:14px;min-height:3.9em}
 button{font:inherit;font-weight:bold;color:inherit;background:#23383c;border:1px solid #506969;padding:5px 12px;border-radius:6px;touch-action:manipulation;cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
 button:enabled:hover{border-color:#a1e8cc}

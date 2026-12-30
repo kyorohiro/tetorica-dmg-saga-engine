@@ -25,6 +25,8 @@ typedef struct {
     int map,x,y,facing,script,pc;
     bool paused,dialogue,guard,cleared;
     int hp,enemy,turn,foe;
+    int ally_hp,medicine,stock,heal; /* heal: 0 none, 1 hero, 2 ally */
+    bool ally_guard,select_ally;
     unsigned items,flags,visits[MAX_MAPS];
     Trace trace[TRACE_SIZE];
     int count;

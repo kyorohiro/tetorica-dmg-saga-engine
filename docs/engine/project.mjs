@@ -42,9 +42,10 @@ export function parseProject(text){
     const c=w.combat;
     const byte=n=>Number.isInteger(n)&&n>0&&n<=255;
     const ref=(group,id)=>typeof id==='string'&&Object.hasOwn(w.state[group],id);
-    check(fields(c,['hp','attack','weapon','ally','growth','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
+    check(fields(c,['hp','attack','weapon','ally','growth','medicine','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
     if('weapon' in c) check(fields(c.weapon,['item','attack'])&&ref('items',c.weapon.item)&&byte(c.weapon.attack),'weapon');
-    if('ally' in c) check(fields(c.ally,['flag','name','attack'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack),'ally');
+    if('ally' in c) check(fields(c.ally,['flag','name','attack','hp'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack)&&(!('hp' in c.ally)||byte(c.ally.hp)),'ally');
+    if('medicine' in c) check(fields(c.medicine,['count','heal'])&&byte(c.medicine.count)&&byte(c.medicine.heal),'medicine');
     if('growth' in c) check(fields(c.growth,['flag','hp','attack'])&&ref('flags',c.growth.flag)&&byte(c.growth.hp)&&byte(c.growth.attack),'growth');
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
     for(const e of c.enemies){
@@ -52,8 +53,8 @@ export function parseProject(text){
         [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
       layout(e.kana);
       for(const m of e.moves){
-        check(fields(m,['cue','damage','counter'])&&label(m.cue)&&!m.cue.includes('\n')&&
-          byte(m.damage)&&typeof m.counter==='boolean',e.name+' の行動');
+        check(fields(m,['cue','damage','counter','target'])&&label(m.cue)&&!m.cue.includes('\n')&&
+          (!('target' in m)||['hero','ally'].includes(m.target))&&byte(m.damage)&&typeof m.counter==='boolean',e.name+' の行動');
         layout(m.cue);
       }
     }

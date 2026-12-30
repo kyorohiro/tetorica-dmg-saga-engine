@@ -4,12 +4,13 @@
 
 void field_start(const World *w, Field *s) {
     *s=(Field){.map=w->map,.x=w->x,.y=w->y,.facing=w->facing,.script=NO_SCRIPT};
+    s->medicine=w->combat?w->combat[10]:0;
     s->visits[s->map]=1;
 }
 
 /* combatBytes: hero stats, ally, weapon, growth, then 8 enemy records. */
 static const unsigned char *enemy(const World *w,int id) {
-    return w->combat+9+18*id;
+    return w->combat+12+18*id;
 }
 static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
@@ -17,7 +18,10 @@ static void battle(const World *w,Field *s,int id) {
     s->hp=c[0]+(field_enabled(s,c[6])?c[7]:0);
     s->enemy=enemy(w,id)[0];
     s->turn=1;
-    s->guard=false;
+    s->guard=s->ally_guard=s->select_ally=false;
+    s->heal=0;
+    s->stock=s->medicine;
+    s->ally_hp=field_enabled(s,c[2])?c[9]:0;
 }
 
 static void execute(const World *w, Field *s) {
@@ -75,31 +79,60 @@ void field_input(const World *w, Field *s, enum Key key) {
     if(s->enemy){
         if(key==PAUSE) { s->paused=!s->paused; return; }
         if(s->paused) return;
-        if(!s->hp){
-            if(key==ACTION) battle(w,s,s->foe);
-            return;
-        }
-        if(key!=ACTION){
-            if(key==LEFT || key==UP) s->guard=false;
-            if(key==RIGHT || key==DOWN) s->guard=true;
+        if(!s->hp && !s->ally_hp){
+            if(key==ACTION){
+                s->medicine=s->stock;
+                battle(w,s,s->foe);
+            }
             return;
         }
         const unsigned char *c=w->combat,*e=enemy(w,s->foe);
+        int max_hp=c[0]+(field_enabled(s,c[6])?c[7]:0);
+        if(key!=ACTION){
+            int actor=s->select_ally?2:1;
+            bool *guard=s->select_ally?&s->ally_guard:&s->guard;
+            if(key==UP && s->hp && s->ally_hp) s->select_ally=!s->select_ally;
+            bool legacy=!c[10] && !(c[9] && field_enabled(s,c[2]));
+            if(key==DOWN && c[10]){
+                if(s->medicine && (!s->heal || s->heal==actor) &&
+                   (actor==2?s->ally_hp<c[9]:s->hp<max_hp)){
+                    s->heal=actor;
+                    *guard=false;
+                }
+            } else if(key==LEFT || key==RIGHT || (legacy && (key==UP || key==DOWN))){
+                if(s->heal==actor) s->heal=0;
+                *guard=key==RIGHT || key==DOWN;
+            }
+            return;
+        }
         const unsigned char *move=e+2+2*((s->turn-1)%e[1]);
-        if(field_enabled(s,c[2])) s->enemy-=c[3];
-        if(!s->guard || move[1]){
+        bool ally=!s->hp || (s->ally_hp && (move[1]&2));
+        bool counter=move[1]&1;
+        if(s->heal){
+            int *hp=s->heal==2?&s->ally_hp:&s->hp;
+            int cap=s->heal==2?c[9]:max_hp;
+            *hp+=c[11];
+            if(*hp>cap) *hp=cap;
+            s->medicine--;
+        }
+        if(field_enabled(s,c[2]) && (!c[9] || s->ally_hp) && s->heal!=2 &&
+           (!s->ally_guard || (ally && counter))) s->enemy-=c[3];
+        if(s->hp && s->heal!=1 && (!s->guard || (!ally && counter))){
             s->enemy-=c[1];
             if(field_enabled(s,c[4])) s->enemy-=c[5];
             if(field_enabled(s,c[6])) s->enemy-=c[8];
         }
+        s->heal=0;
         if(s->enemy>0){
-            if(!s->guard) s->hp-=move[0];
-            if(s->hp<0) s->hp=0;
+            int *hp=ally?&s->ally_hp:&s->hp;
+            if(!(ally?s->ally_guard:s->guard)) *hp-=move[0];
+            if(*hp<0) *hp=0;
+            if(!s->hp || !s->ally_hp) s->select_ally=s->ally_hp>0;
             s->turn++;
             return;
         }
-        s->foe=s->enemy=s->hp=s->turn=0;
-        s->guard=false;
+        s->foe=s->enemy=s->hp=s->turn=s->ally_hp=s->stock=0;
+        s->guard=s->select_ally=s->ally_guard=false;
     } else if (key==PAUSE) s->paused=!s->paused;
     else if (key==STEP) {
         if (s->paused && s->script!=NO_SCRIPT) {

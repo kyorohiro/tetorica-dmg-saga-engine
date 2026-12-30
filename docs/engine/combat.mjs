@@ -14,24 +14,52 @@ export function party(w,s){
 }
 export function battle(w,s,index=0){
   const foe=rules(w).enemies[index],team=party(w,s);
-  return {index,foe,team,hp:team.hp,enemy:foe.hp,turn:1,guard:false};
+  const allyMax=team.assist?rules(w).ally.hp??0:0;
+  return {index,foe,team,hp:team.hp,enemy:foe.hp,turn:1,guard:false,
+    allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
+export const alive=b=>!!(b?.hp||b?.allyHp);
+export const targetsAlly=b=>!b.hp||!!(b.allyHp&&move(b).target==='ally');
 export function fight(w,s,key){
   const b=s.battle;
-  if(!b.hp){
-    if(key==='action') s.battle=battle(w,s,b.index);
+  if(!alive(b)){
+    if(key==='action'){
+      s.medicine=b.stock;
+      s.battle=battle(w,s,b.index);
+    }
     return;
   }
+  const ally=b.selectAlly,guard=ally?'allyGuard':'guard';
+  delete b.notice;
   if(key!=='action'){
-    if(key==='up'||key==='left') b.guard=false;
-    if(key==='down'||key==='right') b.guard=true;
+    if(key==='up'&&b.hp&&b.allyHp) b.selectAlly=!ally;
+    if(key==='down'&&w.combat?.medicine){
+      if(!s.medicine) b.notice='薬草がありません';
+      else if(ally?b.allyHp===b.allyMax:b.hp===b.team.hp) b.notice='HP は満タンです';
+      else if(b.heal!==null&&b.heal!==ally) b.notice='薬草は1ターンに1人まで';
+      else {b.heal=ally;b[guard]=false;}
+    }else if(key==='left'||key==='right'||(!w.combat?.medicine&&(key==='up'||key==='down')&&!b.allyMax)){
+      if(b.heal===ally) b.heal=null;
+      b[guard]=key==='right'||key==='down';
+    }
     return;
   }
-  const action=move(b);
-  b.enemy-=b.team.assist;
-  if(!b.guard||action.counter) b.enemy-=b.team.attack;
+  const action=move(b),hitAlly=targetsAlly(b);
+  if(b.heal!==null){
+    const heal=w.combat.medicine.heal;
+    if(b.heal) b.allyHp=Math.min(b.allyMax,b.allyHp+heal);
+    else b.hp=Math.min(b.team.hp,b.hp+heal);
+    s.medicine--;
+  }
+  if(b.hp&&b.heal!==false&&(!b.guard||(!hitAlly&&action.counter))) b.enemy-=b.team.attack;
+  // Older projects use a passive assist without individual HP.
+  if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b.enemy-=b.team.assist;
   if(b.enemy<=0){delete s.battle;return;}
-  if(!b.guard) b.hp=Math.max(0,b.hp-action.damage);
+  if(hitAlly){
+    if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-action.damage);
+  }else if(!b.guard) b.hp=Math.max(0,b.hp-action.damage);
+  b.heal=null;
+  if(!b.hp||!b.allyHp) b.selectAlly=!!b.allyHp;
   b.turn++;
 }
 
@@ -39,9 +67,9 @@ export function fight(w,s,key){
 export function combatBytes(w,bits){
   const {hp,attack,ally,weapon,growth,enemies}=rules(w);
   const slot=k=>bits.indexOf(k)+1;
-  const bytes=new Uint8Array(9+8*18);
+  const bytes=new Uint8Array(12+8*18);
   bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,slot(weapon?.item),weapon?.attack??0,
-    slot(growth?.flag),growth?.hp??0,growth?.attack??0]);
-  enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,+m.counter])],9+i*18));
+    slot(growth?.flag),growth?.hp??0,growth?.attack??0,ally?.hp??0,w.combat?.medicine?.count??0,w.combat?.medicine?.heal??0]);
+  enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,(+m.counter)|(m.target==='ally'?2:0)])],12+i*18));
   return bytes;
 }

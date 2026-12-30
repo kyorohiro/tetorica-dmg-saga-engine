@@ -1,4 +1,4 @@
-import {party,move} from './combat.mjs';
+import {party,move,alive,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
@@ -142,18 +142,22 @@ function render(previous=s){
   $('#party').textContent=c?[
     'Lv '+team.level,'最大HP '+team.hp,'攻撃 '+team.attack,
     c.weapon&&s.items.includes(c.weapon.item)?'装備 '+world.state.items[c.weapon.item]+'（攻撃 +'+c.weapon.attack+'）':'',
-    team.assist?'仲間 '+c.ally.name+'（毎ターン +'+team.assist+'）':''
+    team.assist?'仲間 '+c.ally.name+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',
+    c.medicine?'薬草 ×'+s.medicine+'（HP +'+c.medicine.heal+'）':''
   ].filter(Boolean).join(' · '):'';
   control('pause').disabled=!!s.cleared;
-  control('action').textContent=s.cleared?'A　タイトルへ':b?(b.hp?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
+  control('action').textContent=s.cleared?'A　タイトルへ':b?(alive(b)?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
   if(b||s.cleared){
-    for(const button of document.querySelectorAll('.pad button')) button.disabled=!b?.hp||s.paused;
+    for(const button of document.querySelectorAll('.pad button')) button.disabled=!alive(b)||s.paused;
     control('action').disabled=!!b&&s.paused;
     control('step').disabled=true;
-    const status=s.cleared?'クリア · A でタイトルへ':!b.hp?'敗北 · A で再挑戦':
-      '第'+b.turn+'ターン · HP '+b.hp+'/'+team.hp+' · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' · ← 攻撃 / → 防御 · 選択中 '+(b.guard?'防御':'攻撃');
+    const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
+      '第'+b.turn+'ターン · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' → '+(targetsAlly(b)?c.ally.name:'あなた')+
+      ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
+      '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
+      ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
-    ctx.canvas.setAttribute('aria-label',status+(b?.hp?' · '+move(b).cue:''));
+    ctx.canvas.setAttribute('aria-label',status+(alive(b)?' · '+move(b).cue:''));
   }
   const e=s.event;
   $('#next').textContent=(s.paused?'一時停止中　':'')+(e?

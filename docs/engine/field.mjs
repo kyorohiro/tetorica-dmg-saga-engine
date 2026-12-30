@@ -20,7 +20,7 @@ export function objective(w,s){
 }
 
 export function start(world) {
-  return {...world.start, items:[], flags:{}, visits:{[world.start.map]:1},
+  return {...world.start, medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 

@@ -16,6 +16,10 @@ test('combat JSON survives export, rejects invalid actions, names, IDs and dangl
     w=>w.combat.enemies[0].moves[0].cue='a',
     w=>w.combat.enemies[0].moves[0].counter=1,
     w=>w.combat.enemies[0].kana='あいうえおか',
+    w=>w.combat.medicine.count=256,
+    w=>w.combat.medicine.heal=0,
+    w=>w.combat.ally.hp=-1,
+    w=>w.combat.enemies[0].moves[0].target='unknown',
     w=>w.combat.ally.flag='spear',
     w=>w.combat.weapon.item='light',
     w=>w.combat.growth.hp=0,
@@ -45,4 +49,55 @@ test('legacy battle and customized one-move enemy both replay through WASM',asyn
     }
     assert.deepEqual([s.battle.hp,s.battle.enemy],legacy?[0,6]:[7,1]);
   }
+});
+
+test('independent commands, casualties, healing and retry share one stock in JS and WASM',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['BATTLE',1],['END']];
+  w.combat.enemies[1].hp=100;
+  const world=parseProject(JSON.stringify(w));
+  const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
+  const s=start(world);
+  function play(keys){
+    for(const k of keys){
+      const key=({a:'action',u:'up',d:'down',l:'left',r:'right'})[k];
+      input(world,s,key);
+      c.send(key);
+      assert.ok(c.check(s),JSON.stringify([key,s.battle]));
+    }
+    return s.battle;
+  }
+  const b=play('ad');
+  assert.equal(b.heal,null);
+  play('raura'); // counter the rock, then guard the keeper against the claw
+  assert.deepEqual([b.hp,b.allyHp,b.enemy],[9,8,96]);
+  play('lula');
+  assert.equal(b.hp,5);
+  play('dr'); // cancel medicine
+  assert.equal(b.heal,null);
+  play('da'); // capped at 9, then hit for 10
+  assert.deepEqual([b.hp,b.allyHp,b.selectAlly,s.medicine],[0,8,true,1]);
+  play('ada');
+  assert.deepEqual([b.allyHp,s.medicine],[4,0]);
+  play('d');
+  assert.equal(b.heal,null);
+  play('a');
+  assert.equal(b.allyHp,0);
+  assert.deepEqual([play('a').hp,s.battle.allyHp,s.medicine],[9,8,2]);
+});
+
+test('old ally without HP still assists on guard and accepts vertical commands',async()=>{
+  const w=structuredClone(adventure);
+  delete w.combat.medicine;
+  delete w.combat.ally.hp;
+  w.scripts.guard=[['SET','light'],['BATTLE'],['END']];
+  const world=parseProject(JSON.stringify(w));
+  const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
+  const s=start(world);
+  for(const key of ['action','down','action','up','action']){
+    input(world,s,key);
+    c.send(key);
+    assert.ok(c.check(s));
+  }
+  assert.deepEqual([s.battle.allyHp,s.battle.hp,s.battle.enemy],[0,1,7]);
 });

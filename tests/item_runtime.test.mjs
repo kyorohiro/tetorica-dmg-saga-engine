@@ -1964,12 +1964,13 @@ test('Local SM83: 00:4C moves onto 06:AC at C2D9 >= 67 even after state 10 reset
   }
 });
 
-test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,async()=>{
+async function returnMap(){
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178]);
-  let transfer;
+  const transfers=[], scripts=[];
   const {rom,ram,call}=await routeMachine((pc,r)=>{
     if(skip.has(pc)) return 0xc9; // loop back edge, random actor movement, graphics
-    if(pc===0x1ad9) transfer=[r[0xc443],r[0xc442]];
+    if(pc===0x1ad9) transfers.push([r[0xc443],r[0xc442]]);
+    if(pc===0x391d && r[0xc443]===0) scripts.push([r[0xc442],(r[0xc42d]+4)&255]);
   },true);
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram.set([0,0xc8],0xc779);
@@ -1989,6 +1990,21 @@ test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,asyn
   const position=()=>[ram[0xc42c]+5,(ram[0xc42d]+4)&255];
   assert.equal(mapId(),0x61fe);
   assert.deepEqual(position(),[29,41]);
+  function step(key){
+    ram[0xff89]=key;
+    call(0x1a43);
+    ram[0xff89]=0;
+    for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
+    assert.equal(ram[0xc43d],0);
+    const tile=position();
+    call(0x1a43);
+    return tile;
+  }
+  return {rom,ram,call,mapId,position,member,transfers,scripts,step};
+}
+
+test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,async()=>{
+  const {rom,ram,call,mapId,position,member,transfers,step}=await returnMap();
   const state=new Uint8Array(32);
   state[0]=11;
   state.set([3,4,14,15],12);
@@ -2011,16 +2027,11 @@ test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,asyn
   for(const saved of seen.values()) for(const key of [16,32,64,128]){
     call.restore(saved.cpu);
     ram.set(saved.memory);
-    transfer=null;
+    transfers.length=0;
     const [x,y]=position();
-    ram[0xff89]=key;
-    call(0x1a43);
-    ram[0xff89]=0;
-    for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
-    assert.equal(ram[0xc43d],0);
-    const [nx,ny]=position();
+    const [nx,ny]=step(key);
+    const [transfer]=transfers;
     assert.ok(Math.abs(nx-x)+Math.abs(ny-y)<=1);
-    call(0x1a43);
     assert.equal(ram[0xc2f6],0xb0);
     assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
     if(transfer) destinations.set([nx,ny].join(','),[...transfer,mapId(),...position()]);
@@ -2034,4 +2045,38 @@ test('Local SM83: walk every direction from 06:AC arrival in 07:61FE',local,asyn
     '29,40':[6,0xad,0x607e,32,2],
     '22,41':[6,0x8f,0x5fe8,32,2]
   });
+});
+
+test('Local SM83: 06:8F south belt and 00:9C carry Goddess through 06:8C',local,async()=>{
+  const {ram,call,mapId,position,member,transfers,scripts,step}=await returnMap();
+  function check(map,x,y,flags){
+    assert.equal(mapId(),map);
+    assert.deepEqual(position(),[x,y]);
+    assert.equal(ram[0xc2fd],flags);
+    assert.equal(ram[0xc2f6],0xb0);
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
+  }
+  for(let x=28;x>=22;x--) assert.deepEqual(step(32),[x,41]);
+  check(0x5fe8,32,2,0xef);
+  for(let y=3;y<=6;y++) assert.deepEqual(step(128),[32,y]);
+  check(0x5fe8,32,7,0xe5);
+  // No further direction input until the belt has moved past the south end.
+  for(let y=8;y<=59;y++){
+    for(let i=0;i<17;i++){
+      call(0x1a43);
+      if(!ram[0xc43d]) break;
+    }
+    assert.equal(ram[0xc43d],0);
+    check(0x5fe8,32,y,y===59?0xe3:0xe5);
+  }
+  step(128);
+  check(0x5fe8,32,60,0xe3);
+  step(128);
+  check(0x5fe8,32,61,0xf3);
+  assert.deepEqual(step(128),[32,62]);
+  check(0x5fe8,32,63,0xd3);
+  assert.deepEqual(scripts,[[4,6],[4,58],[0x32,61],[0x9c,62]]);
+  call(0x1a43);
+  assert.deepEqual(transfers,[[6,0x8f],[6,0x8c]]);
+  check(0x5f24,57,8,0xd3);
 });

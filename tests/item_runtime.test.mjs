@@ -2133,3 +2133,41 @@ test('Local SM83: 06:A7 reaches 07:5F48 with Goddess when encounter checks miss'
   assert.deepEqual(scripts.at(-1),[0x54,54]);
   check(0x5f48,44,54,0xd3);
 });
+
+function northStairs({step}){
+  // Landings alternate between the east and west stairs.
+  let tile;
+  for(const [key,count] of [[64,7],[16,1],[64,3],[32,2],[64,3],[16,2],
+                           [64,3],[32,2],[64,3],[16,1],[64,2]]){
+    for(let i=0;i<count;i++) tile=step(key);
+  }
+  return tile;
+}
+
+test('Local SM83: continuous encounter stream interrupts the last landing before 06:A5',local,async()=>{
+  const encounter=Error('encounter');
+  const route=await westExit(38,(pc,r,call)=>{
+    if(pc!==0x28a1) return;
+    assert.deepEqual([r[0xc0a9],call.save().registers[7],r[0xc455]],[104,6,10]);
+    throw encounter;
+  });
+  assert.throws(()=>northStairs(route),e=>e===encounter);
+  route.check(0x5f48,43,35,0xd3);
+  assert.deepEqual(route.transfers.at(-1),[6,0xa7]);
+});
+
+test('Local SM83: 06:A5 preserves the fifth member on entry to 07:5FC9',local,async()=>{
+  const rolls=[];
+  const route=await westExit(38,(pc,r)=>{
+    if(pc===0x289f) rolls.push(r[0xc0a9]);
+  });
+  route.check(0x5f48,44,54,0xd3);
+  assert.equal(route.ram[0xc0a9],78);
+  // Isolate this map with a known no-encounter interval. Keep the actual checks.
+  route.ram[0xc0a9]=38;
+  rolls.length=0;
+  assert.deepEqual(northStairs(route),[44,33]);
+  assert.deepEqual(rolls,Array.from({length:28},(_,i)=>39+i));
+  assert.deepEqual(route.transfers.at(-1),[6,0xa5]);
+  route.check(0x5fc9,37,32,0xd3);
+});

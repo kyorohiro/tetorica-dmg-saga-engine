@@ -1481,3 +1481,63 @@ test('Local SM83: Goddess Heart availability across battle exits and reinitializ
     select(true);
   }
 });
+
+// Run the fee calculation, payment and recovery. Skip drawing and input polling.
+async function innMachine(){
+  let choice;
+  const {rom,ram,call,reached}=await machine(1,[0x62e6,0x62fb],false,(pc,r,bank)=>{
+    if(bank===13 && pc>=0x4000 && pc<0x8000) return rom[(bank-1)*0x4000+pc];
+    if([0x10,8,0x5e77,0x5e0d,0x5e65,0x1b9].includes(pc)){
+      if(pc===0x1b9) r[0xff8c]=choice;
+      return 0xc9;
+    }
+  });
+  return {rom,ram,call,reached,answer(value){ choice=value; }};
+}
+
+test('Local SM83: inn payment, party presence and status gate Goddess Heart recovery',local,async()=>{
+  const {ram,call,reached,answer}=await innMachine();
+  for(const present of [true,false]) for(let status=0;status<256;status++){
+    const eligible=present && !(status&0x90);
+    const fee=10+(eligible?300:0);
+    for(const [input,funds,paid] of [[0,fee,true],[0,fee-1,false],[1,fee,false],[255,fee,false]]){
+      answer(input);
+      ram.fill(0,0xc000,0xe000);
+      ram[0xc2a0]=0xe4;
+      ram[0xc2f6]=0xb0;
+      call(0x0f48);
+      if(!present) ram[0xc2f6]=0;
+      ram.set([90,0,100,0],0xc207);
+      ram[0xc286]=status;
+      ram.set([699&255,699>>8],0xc287);
+      ram[0xc294]=0;
+      ram.set([funds&255,funds>>8,0],0xc2a2);
+      reached.length=0;
+      call(0x5012);
+      assert.equal(ram[0xc745]+256*ram[0xc746],fee);
+      assert.deepEqual(reached,[paid?0x62e6:0x62fb]);
+      assert.equal(ram[0xc2a2]+256*ram[0xc2a3],paid?0:funds);
+      assert.equal(ram[0xc207],paid?100:90);
+      assert.equal(ram[0xc287]+256*ram[0xc288],paid && eligible?999:699);
+      assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,Number(paid && eligible)]);
+    }
+  }
+});
+
+test('Local SM83: full HP recovery at zero cost and dialogue 3E restore native Goddess abilities',local,async()=>{
+  const {rom,ram,call,answer}=await innMachine();
+  answer(0);
+  for(const entry of [0x5012,rom.readUInt16LE(0x13d7+2*0x3e)]){
+    ram.fill(0,0xc000,0xe000);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram[0xc2a0]=0xe4;
+    ram[0xc2f6]=0xb0;
+    for(let i=0;i<4;i++) ram.set([100,0,100,0],0xc207+32*i);
+    call(0x0f48);
+    const initial=ram.slice(0xc28f,0xc29f);
+    for(let slot=0;slot<8;slot++) ram[0xc290+2*slot]=0;
+    call(entry);
+    assert.deepEqual(ram.slice(0xc28f,0xc29f),initial);
+    assert.equal(ram[0xc745]+256*ram[0xc746],0);
+  }
+});

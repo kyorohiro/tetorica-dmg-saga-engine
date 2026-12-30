@@ -86,7 +86,7 @@ export function transfers(rom, steps, values, bits, {player,saved}={}) {
   const bank=rom.subarray(7*0x4000,8*0x4000);
   for (const step of steps) {
     if (step.after!=null) state[step.id]=step.after;
-    if (step.bit!=null) flags[step.bit]=1;
+    if (step.bit!=null) flags[step.bit]=step.bitValue;
     for (const event of step.events??[]) {
       if (event.type>=0xf1 && event.type<=0xf6) player=undefined;
       let record;

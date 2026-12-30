@@ -146,7 +146,7 @@
 | `3D` | 部分 | 0A と同系統。読み取り先が異なる | [2687-2714](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2687-L2714) |
 | `3E` | 部分 | 別バンク呼び出し。用途不明 | [2804-2808](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2804-L2808) |
 | `3F` | 部分 | 2バイトを読んで別バンク処理へ | [2811-2819](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2811-L2819) |
-| `40` | 動作 | 指定ビットを消す | [2073-2094](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2073-L2094) |
+| `40` | 動作 | [引数1バイト。C31D〜C33C の指定ビットを消す](PHASE-1.md#命令40と4cの書き込み) | [2073-2094](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2073-L2094) |
 | `41` | 部分 | 表から読み取り先を選び改行処理へ | [3181-3204](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3181-L3204) |
 | `42` | 部分 | 条件付きでウィンドウ関連処理を呼ぶ | [3214-3228](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3214-L3228) |
 | `43` | 動作 | 4項目のうち1つでもビット4が0なら4バイト飛ばす | [2122-2140](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2122-L2140) |
@@ -158,7 +158,7 @@
 | `49` | 部分 | セーブRAMを有効にして複数領域を参照。セーブ実行とは未確定 | [2245-2295](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2245-L2295) |
 | `4A` | 部分 | 2箇所に定数を書き込む。用途不明 | [3738-3743](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3738-L3743) |
 | `4B` | 部分 | 18 の処理を呼んだ後に別処理へ | [2240-2242](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2240-L2242) |
-| `4C` | 部分 | 固定位置に全ビット1を書き込む。用途不明 | [2234-2237](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2234-L2237) |
+| `4C` | 部分 | [引数なし。C354 に FF を書く。用途不明](PHASE-1.md#命令40と4cの書き込み) | [2234-2237](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2234-L2237) |
 | `4D` | 動作 | 別バンク処理と入力待ちを経てリセットへ | [2226-2232](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2226-L2232) |
 
 ## 照合方法

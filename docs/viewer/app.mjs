@@ -487,7 +487,7 @@ function previewTalk(first,answers=[]) {
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;
-      if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' をセット（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
+      if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' を'+(s.bitValue ? 'セット' : 'クリア')+'（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
       if (s.table!=null) action+=' · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
       if (s.amount!=null) action+=' · 01:5027 · 加算量 '+s.amount+'（上限あり・パーティー変更は未反映）';
       if (s.updates!=null) action+=' · 表示更新 '+s.updates+' 回';
@@ -601,7 +601,7 @@ function previewTalk(first,answers=[]) {
       apply.onclick=()=>{
         for (const step of steps) {
           if (step.after!=null) values[step.id]=step.after;
-          if (step.bit!=null) bits[step.bit]=1;
+          if (step.bit!=null) bits[step.bit]=step.bitValue;
         }
         selectMap(current);
       };

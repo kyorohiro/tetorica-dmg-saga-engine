@@ -166,7 +166,7 @@ test('20 trims only trailing FF for one 21 field and keeps RAM inserts symbolic'
 
 test('No speculative operand consumption across banks or unknown 20 targets',()=>{
   const rom=new Uint8Array(0x40000);
-  for (const bytes of [[0x11],[0x17],[0x45],[0x1a],[0x3f],[0x3f,1],[0x09],[0x18],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
+  for (const bytes of [[0x11],[0x17],[0x45],[0x1a],[0x3f],[0x3f,1],[0x09],[0x18],[0x40],[0x4b],[0x36],[0x20],[0x20,0x1f],[0x20,0x21,255]]) {
     const pc=0x8000-bytes.length;
     rom.set(bytes,pc);
     assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
@@ -331,7 +331,7 @@ test('Transfer previews snapshot progress and bit flags without changing the vie
   bank.set([0,0,0,128,0,255, 1,0x22,1,2,0,0, 128,3,3,4,0,0, 255],0x800);
   const transfer={events:[{type:5,destination:0x4000}]};
   const values=new Uint8Array(32), bits=new Uint8Array(256);
-  const [a,b,c,d]=transfers(rom,[transfer,{id:1,after:2},{bit:3},transfer,
+  const [a,b,c,d]=transfers(rom,[transfer,{id:1,after:2},{bit:3,bitValue:1},transfer,
     {id:1,after:0},{events:[{saved:true},{type:14,arg:10,destination:0x6fa8}]}],values,bits);
   assert.deepEqual([a.address,a.x,a.y,a.direction],[0x4800,1,2,3]);
   assert.deepEqual([a,b].map(m=>m.occupants.map(r=>r.number)),[[2],[1]]);
@@ -403,7 +403,7 @@ test('Local state 06 progression and the D7 return path',{skip:!existsSync(file)
     assert.equal(steps.some(s=>s.checkBattle),event!==0x93);
     for (const s of steps) {
       if (s.after!=null) values[s.id]=s.after;
-      if (s.bit!=null) bits[s.bit]=1;
+      if (s.bit!=null) bits[s.bit]=s.bitValue;
     }
     assert.equal(values[6],next);
     if (arg) assert.equal(links(a).find(l=>l.entry.arg===arg).entry.target,target);
@@ -472,11 +472,26 @@ test('47 reads the selected byte from bank 15 and consumes no operand',()=>{
   assert.equal(dialogue(short,start,[],[255]).end,'finished');
 });
 
+test('40 clears a previously set bit only for subsequent transfers, 4C takes no argument',()=>{
+  const rom=new Uint8Array(8*0x4000);
+  rom.set([0,0x48,0,0],7*0x4000);
+  rom.set([0,0,0,128,0,255,128,3,3,4,0,0,255],7*0x4000+0x800);
+  const move=[0x19,5,0];
+  rom.set([0x18,3,...move,0x40,3,...move,0x4c,0],start.pc);
+  const {steps,end}=dialogue(rom,start,[]);
+  assert.equal(end,'finished');
+  assert.deepEqual(steps.at(-2).writes,[[0xc354,255]]);
+  const bits=new Uint8Array(256);
+  const moves=transfers(rom,steps,new Uint8Array(32),bits);
+  assert.deepEqual(moves.map(m=>[m.bits[3],m.occupants.length]),[[1,0],[0,1]]);
+  assert.equal(bits[3],0);
+});
+
 test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file);
   const maps=inventory(rom.subarray(0x1c000,0x20000));
   const targets=new Set([0x5444,0x5458,0x5463,0x547f,0x54a2,0x54f7]);
-  const writes=new Set(), routes=new Set(), ends={}, selections={};
+  const writes=new Set(), routes=new Set(), ends={}, selections={}, sites={};
   for(let n=0;n<16;n++){
     const state=new Uint8Array(32);
     state[6]=n;
@@ -509,6 +524,7 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
           let progress=n;
           for(const s of steps){
             const key=[m.address,row.type,row.event??row.arg,s.bank,s.pc].map(x=>x.toString(16)).join('/');
+            if(s.op===0x40 || s.op===0x4c) sites[key]=(sites[key]??0)+1;
             if(s.id===6 && s.after!=null){
               if(s.after<3) assert.ok(s.value<3,key);
               progress=s.after;
@@ -525,7 +541,11 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
     }
   }
   assert.deepEqual(selections,{'b/4786':147});
-  assert.deepEqual(ends,{finished:7888,exception:48,'34':16,'40':96,'4c':16});
+  assert.deepEqual(sites,{
+    '4cc9/1/44/a/4b3e':32,'4cc9/1/44/a/4b40':32,'4cc9/1/44/a/4b42':32,
+    '6010/0/85/b/63e3':64,'634c/0/42/b/680f':16
+  });
+  assert.deepEqual(ends,{finished:8000,exception:48,'34':16});
   assert.deepEqual(writes,new Set([
     '5366/0/8/b/474c=1','53ac/0/29/b/4aeb=2','541f/1/86/a/58ba=3',
     '54a2/1/94/a/5baf=4','547f/1/93/a/5ba7=5','547f/1/92/a/5a45=6',

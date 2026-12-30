@@ -745,3 +745,28 @@ test('Local SM83: dialogue 47 maps FF8C or preserves both registers on FF',local
     assert.deepEqual([ram[0xffb0],ram[0xc31a]],index===255?[0x41,0x42]:[value,value]);
   }
 });
+
+test('Local SM83: 40 clears only the addressed bit and 4C writes C354',local,async()=>{
+  let bit;
+  const {rom,ram,call}=await machine(11,[],false,a=>a===0x63e4 ? bit : undefined);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  const clear=rom.readUInt16LE(0x13d7+2*0x40);
+  assert.equal(clear,0x0b74);
+  for(bit=0;bit<256;bit++){
+    for(const fill of [0xff,0]){
+      ram.fill(fill,0xc31c,0xc33e);
+      const expected=ram.slice(0xc31c,0xc33e);
+      expected[1+(bit>>3)]&=~(1<<(bit&7));
+      ram.set([0xe4,0x63],0xffa2);
+      call(clear);
+      assert.deepEqual(ram.slice(0xc31c,0xc33e),expected);
+      assert.equal(ram[0xffa2]+256*ram[0xffa3],0x63e5);
+    }
+  }
+  const set=rom.readUInt16LE(0x13d7+2*0x4c);
+  assert.equal(set,0x0c34);
+  ram.set([0x10,0x68],0xffa2);
+  call(set);
+  assert.equal(ram[0xc354],255);
+  assert.equal(ram[0xffa2]+256*ram[0xffa3],0x6810);
+});

@@ -196,6 +196,11 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=2+step.skip;
       continue;
     }
+    if (op===0x4c) {
+      step.writes=[[0xc354,0xff]];
+      pc++;
+      continue;
+    }
     if (op===0x47) {
       // 00:0FC7 consumes the menu result, not a script operand.
       step.field='FF8C';
@@ -277,13 +282,14 @@ export function dialogue(rom, entry, values, answers=[]) {
       pc+=3;
       continue;
     }
-    if (op===0x18 || op===0x4b) {
+    if (op===0x18 || op===0x40 || op===0x4b) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
       const arg=rom[offset+1];
       step.bit=arg;
+      step.bitValue=op===0x40 ? 0 : 1;
       step.bitAddress=0xc31d+(arg>>3);
       pc+=2;
-      if (op===0x18) continue;
+      if (op!==0x4b) continue;
       const table=0x4270+arg*2, at=0x38000+table;
       if (at+2>rom.length) return {steps,end:'boundary'};
       const target=rom[at] | rom[at+1]<<8;

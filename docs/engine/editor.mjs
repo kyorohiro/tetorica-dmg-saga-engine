@@ -1,3 +1,4 @@
+import {editHistory} from './history.mjs';
 import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
@@ -19,7 +20,7 @@ function button(text,fn){
 }
 
 export function editProject(world,map,apply){
-  const draft=structuredClone(world);
+  let draft=structuredClone(world);
   const dialog=$('editor'),status=$('editStatus');
   let tool='npc',npc=null,script;
   const current=()=>draft.maps[map];
@@ -376,6 +377,61 @@ export function editProject(world,map,apply){
     showScript(addScript());
     refresh();
   });
+  const history=editHistory(draft);
+  const historyButtons=dialog.querySelectorAll('[data-history]');
+  function updateHistory(){
+    for(const b of historyButtons) b.disabled=b.dataset.history==='redo'?!history.canRedo:!history.canUndo;
+  }
+  function view(){
+    return {map,script,tool,npc:actors(current()).indexOf(npc),story:$('story').open,
+      scroll:$('commands').scrollTop};
+  }
+  function restore(redo){
+    const saved=history.move(redo);
+    if(!saved) return;
+    draft=saved.draft;
+    const v=saved.view;
+    openMap(v.map);
+    npc=actors(current())[v.npc]??null;
+    tool=v.tool==='move'?'npc':v.tool;
+    refresh();
+    showScript(v.script);
+    $('commands').scrollTop=v.scroll;
+    story();
+    if(v.story&&!$('story').open) $('story').showModal();
+    if(!v.story&&$('story').open) $('story').close();
+    status.textContent=redo?'やり直しました。':'取り消しました。';
+    if(v.story) $('storyStatus').textContent=status.textContent;
+    updateHistory();
+  }
+  for(const b of historyButtons) b.onclick=()=>restore(b.dataset.history==='redo');
+  updateHistory();
+
+  // Capture the view before a handler replaces its own controls. A single
+  // click can create both an NPC and its event, or an exit and its WARP.
+  const controller=new AbortController(),{signal}=controller;
+  dialog.addEventListener('close',()=>controller.abort(),{once:true});
+  for(const type of ['click','input','change']){
+    const views=new WeakMap();
+    dialog.addEventListener(type,e=>{
+      if(!e.target.closest('[data-history]')) views.set(e,view());
+    },{capture:true,signal});
+    dialog.addEventListener(type,e=>{
+      if(!views.has(e)||!dialog.open) return;
+      const text=type==='input'&&e.target.matches('input,textarea');
+      history.record(draft,views.get(e),view(),text?e.target:null);
+      updateHistory();
+    },{signal});
+  }
+  dialog.addEventListener('focusout',()=>history.split(),{signal});
+  dialog.addEventListener('keydown',e=>{
+    if(e.isComposing||e.altKey||!(e.metaKey||e.ctrlKey)||$('target').open||
+       e.target.matches('input,textarea')) return;
+    const key=e.key.toLowerCase();
+    if(key!=='z'&&key!=='y') return;
+    e.preventDefault();
+    restore(key==='y'||e.shiftKey);
+  },{signal});
   $('cancelEdit').onclick=()=>dialog.close();
   $('applyEdit').onclick=()=>attempt(()=>{
     story();

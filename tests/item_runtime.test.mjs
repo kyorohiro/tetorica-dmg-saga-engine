@@ -2625,13 +2625,20 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
   const calls=[];
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   let talking=false,terrain,fieldKeys;
-  const battles=[];
+  const battles=[], inventoryChanges=[];
   let south=false, encounters=0, victories=0;
   let branchProbe=false;
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
     if(south){
       if(pc===0x28a1) encounters++;
+      if([0x3fbf,0x3fcd,0x3fd0,0x3ff6].includes(pc)){
+        inventoryChanges.push([calls.at(-1),pc,r[0xc2d9]]);
+        if(pc===0x3fcd) assert.ok(r.subarray(0xc2da,0xc2f6).every(v=>v===0));
+        if(pc===0x3ff6){
+          for(let n=0;n<14;n++) assert.equal(r[0xc2da+n*2],n<8?9:1);
+        }
+      }
       if(bank===10 && pc===0x710 && r[0xffa2]===0x90 && r[0xffa3]===0x7f) assert.fail("Battle B input leaked into field dialogue");
       if(pc===0x2cbe || dialogue.has(pc)) return 0xc9; // skip transition and dialogue display
       if(pc===0x3844 || pc===0x3887) return 0; // omit display writes on layer change
@@ -2672,7 +2679,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     [0xb1,0,false],[0xc5,0,false],[0xb1,0,true],
     [0xb7,3,false],[0xb7,3,true],[0xb7,3,false,1],[0xb7,3,true,1],
     [0xa8,0,false,67],[0xa8,0,true,67],[0xa8,0,false,67,true],[0xa8,0,true,67,true],
-    [0xa3,0,false,59],[0xa3,0,true,59]
+    [0xa3,0,false,59],[0xa3,0,true,59],[0xa3,0,false,67],[0xa3,0,true,67]
   ]){
     call.restore(base);
     ram.fill(0,0xc000);
@@ -2687,7 +2694,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     ram[0xc0a9]=38;
     if(stage===3){ram[0xc2a0]=0xe4;ram[0xc2f6]=0xa0;call(0x0f48);}
     south=id===0xa8 || id===0xa3;
-    encounters=victories=0;
+    encounters=victories=inventoryChanges.length=0;
     if(south){
       ram[0xff44]=0x90;
       ram[0xc2a0]=0xe4;
@@ -2723,7 +2730,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       call(0x1a43);
       ram[0xff89]=0;
       assert.equal(battles.at(-1),2);
-      assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4],[67,13]);
+      assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4],[total+8,13]);
       function ride(direction,end){
         const start=location()[0];
         for(let n=0;n<1200 && location()[0]===start;n++){
@@ -2741,7 +2748,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       ride(128,63);
       walk('LLLLLLLLUU');
       assert.deepEqual(location(),[0x6010,32,41]);
-      assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc2fd],ram[0xc2fe]>>4,ram[0xc302]>>4,ram[0xc2d9]],[0,0,0xe3,0,13,67]);
+      assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc2fd],ram[0xc2fe]>>4,ram[0xc302]>>4,ram[0xc2d9]],[0,0,0xe3,0,13,total+8]);
     }
     if(south){
       talking=true;
@@ -2881,6 +2888,14 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,progress+4,0]);
     assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
     assert.equal(ram[0xc302],via?0xf0:0xe0);
+    if(south){
+      assert.deepEqual(inventoryChanges,[
+        [0x85,0x3fbf,id===0xa3?total+8:total],[0x85,0x3fcd,0],
+        [0x8e,0x3fd0,1],[0x8e,0x3ff6,78],
+        [0x8f,0x3fbf,78],[0x8f,0x3fcd,0]
+      ]);
+      assert.equal(ram[0xc2d9],0);
+    }
     // Enter the item menu with the recruited party. Keep selection and transfer on one CPU.
     for(const item of [0x77,0xf3]){
       const keys=[...Array(15).fill(0x10),1],reads=[];
@@ -2917,5 +2932,5 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     }
     talking=false;
   }
-  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,2,1,129,128,2,1,129,128]);
+  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat()]);
 });

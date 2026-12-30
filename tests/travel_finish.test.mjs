@@ -1,3 +1,4 @@
+import {route48} from './route_48.mjs';
 import {bootSP} from './sm83_stack.mjs';
 import {route08} from './route_08.mjs';
 import {reach67} from './travel_to67.mjs';
@@ -13,7 +14,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 で秘宝48個からレース4枠を経て67個の門までの連続移動を確認',local,async()=>{
+test('SM83 で秘宝42個からレース4枠を経て67個の門までの連続移動を確認',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -103,12 +104,15 @@ test('SM83 で秘宝48個からレース4枠を経て67個の門までの連続�
     ram[0xc2a0]=0xe4;
     ram[0xc2fd]=0x93;
     const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
-    ram.set(inventory([4,6,6,6,6,6,6,6,0,0,1,0,0,1]),0xc2d9);
+    ram.fill(255,0xc2b9,0xc2d9);
+    ram.set(inventory([3,5,5,5,6,5,5,6,0,0,1,0,0,1]),0xc2d9);
     ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
     skipDialogue=true;
-    route08({ram,call,talks});
-    assert.deepEqual(battles,[3]);
+    route48({ram,call});
+    assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([4,6,6,6,6,6,6,6,0,0,1,0,0,1]));
+    route08({ram,call,talks,after48:true});
+    assert.deepEqual(battles,[8,3]);
     assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory([talks===1?7:8,7,7,6,7,7,7,7,0,1,1,0,0,1]));
     battles.length=events.length=transfers.length=0;
     entering=true;

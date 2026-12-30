@@ -3,18 +3,39 @@ import {move,alive,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
-export function scene(ctx,s){
+export function scene(ctx,s,menu){
   function rect(x,y,w,h,color=0){
     ctx.fillStyle=['#000','#555','#aaa','#fff'][color];
     ctx.fillRect(x,y,w,h);
   }
-  function label(x,y,text){
+  function label(x,y,text,color=0){
     for(const cell of layout(text)){
       for(let i=0;i<7;i++){
         const bits=parseInt(cell.bits.slice(i*2,i*2+2),16);
-        for(let j=0;j<7;j++) if(bits&(64>>j)) rect(x+cell.x-8+j,y+cell.y-112+i,1,1);
+        for(let j=0;j<7;j++) if(bits&(64>>j)) rect(x+cell.x-8+j,y+cell.y-112+i,1,1,color);
       }
     }
+  }
+  if(menu){
+    const {name,rows,page,total,gold}=menu;
+    rect(0,0,160,144);
+    rect(2,2,156,140,3);
+    rect(4,4,152,21);
+    label(12,13,name,3);
+    if(gold!==undefined) label(148-8*(String(gold).length+1),13,gold+'G',3);
+    rows.forEach(([key,value],i)=>{
+      const y=35+i*16;
+      if(i%2) rect(5,y-7,150,16,2);
+      label(12,y,key);
+      label(148-value.length*8,y,value);
+    });
+    rect(6,125,148,1,1);
+    label(60,131,(page+1)+' / '+total);
+    if(total>1) for(let i=-3;i<=3;i++){
+      rect(13+Math.abs(i),134+i,4-Math.abs(i),1);
+      rect(143,134+i,4-Math.abs(i),1);
+    }
+    return;
   }
   const message=text=>dialogue((x,y,w,h,c)=>rect(x,y+100,w,h,c),text);
   if(s.service){

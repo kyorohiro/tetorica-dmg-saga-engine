@@ -1,5 +1,6 @@
 import {party,move,alive,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
+import {menuPages} from './menu.mjs';
 import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
 import {editProject} from './editor.mjs';
@@ -11,6 +12,7 @@ import {maxBytes,parseProject} from './project.mjs';
 import {start,input,firstDifference,actors,actorKey,facingActor,bridgeOpen,objective} from './field.mjs';
 import {display,walkPose} from './draw.mjs';
 
+let menu=null;
 let world=ferry,s=start(world);
 const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
@@ -54,7 +56,7 @@ async function load(){
 }
 function draw(previous,progress=16){
   drawField(previous,progress);
-  if(s.service||s.battle||s.cleared) scene(ctx,s);
+  if(menu||s.service||s.battle||s.cleared) scene(ctx,s,menu);
 }
 function drawField(previous,progress){
   if(!active){
@@ -136,6 +138,8 @@ function render(previous=s){
   control('step').disabled=!s.paused||!s.event;
   control('action').disabled=!!s.event && (!s.dialogue||s.paused);
   for(const b of document.querySelectorAll('.pad button')) b.disabled=!!s.event;
+  $('#menu').disabled=!!(s.event||s.cleared||s.paused);
+  $('#menu').setAttribute('aria-pressed',!!menu);
   const b=s.battle;
   const team=party(world,s);
   const c=world.combat;
@@ -179,6 +183,14 @@ function render(previous=s){
     '会話またはマップ移動で開始');
   if(s.service) $('#next').textContent=s.receipt?'A で続行':'支払いの確認中';
   if(b||s.cleared) $('#next').textContent=(b?'戦闘中':'クリア')+' · VRAM はフィールドの状態';
+  if(menu){
+    control('action').textContent='A　閉じる';
+    control('pause').disabled=true;
+    for(const button of document.querySelectorAll('.pad button')) button.disabled=menu.total===1;
+    $('#speech').textContent=menu.description;
+    $('#next').textContent='メニュー · '+(menu.total>1?'矢印で切り替え · ':'')+'A で戻る';
+    ctx.canvas.setAttribute('aria-label',menu.name+' '+(menu.page+1)+'/'+menu.total+' '+menu.description);
+  }
   $('#events tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{
     const tr=document.createElement('tr');
     for(const v of [script,pc,op,result]){
@@ -191,7 +203,26 @@ function render(previous=s){
 }
 const limit=8192;
 let historyKeys=[];
+function openPage(index){
+  const pages=menuPages(world,s);
+  const page=(index+pages.length)%pages.length;
+  menu={...pages[page],page,total:pages.length,gold:world.combat?.reward?s.gold:undefined};
+  render();
+}
+$('#menu').onclick=()=>send('menu');
 function send(key){
+  // Inspecting the party never enters the input log or advances the town.
+  if(key==='reset') menu=null;
+  if(menu){
+    if(key==='menu'||key==='action'){menu=null;render();}
+    else if(key==='left'||key==='up') openPage(menu.page-1);
+    else if(key==='right'||key==='down') openPage(menu.page+1);
+    return;
+  }
+  if(key==='menu'){
+    if(!$('#menu').disabled) openPage(0);
+    return;
+  }
   if(s.cleared&&key!=='reset'){
     if(key==='action') showTitle();
     return;
@@ -216,6 +247,11 @@ for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
 };
 document.addEventListener('keydown',event=>{
   if($('#editor').open||$('#preferences').open) return;
+  if(menu&&event.key==='Escape'){
+    event.preventDefault();
+    if(!event.repeat) send('menu');
+    return;
+  }
   if(!$('main').hidden && event.target===document.body && event.key==='Escape') return showTitle();
   if($('main').hidden){
     if(event.ctrlKey||event.metaKey||event.altKey) return;
@@ -232,10 +268,10 @@ document.addEventListener('keydown',event=>{
   }
   if((event.target.matches('input') && event.key.startsWith('Arrow')) || event.ctrlKey||event.metaKey||event.altKey) return;
   if(event.key==='Enter' && event.target.matches('button')) return;
-  const key=({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
+  const key=({m:'menu',M:'menu',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
   if (!key) return;
   event.preventDefault();
-  if(!event.repeat||key!=='action') send(key);
+  if(!event.repeat||!['action','menu'].includes(key)) send(key);
 });
 let fileName='ferry.json',request=0;
 function describeIssue(t){
@@ -276,6 +312,7 @@ function setupPanel(){
 }
 setupPanel();
 function replaceWorld(next,name){
+  menu=null;
   wasm?.configure(next);
   if(pending) pending=[];
   historyKeys=[];
@@ -352,6 +389,7 @@ function highlight(i){
 }
 options.forEach((button,i)=>button.onfocus=()=>highlight(i));
 function showTitle(){
+  menu=null;
   request++;
   $('main').hidden=true;
   $('#intro').hidden=false;

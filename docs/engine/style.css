@@ -139,3 +139,6 @@ main[hidden],#intro[hidden]{display:none}
 #dots{width:auto;max-width:100%;height:auto;margin:12px auto;touch-action:none;cursor:crosshair}
 #mini{height:48px;width:auto;margin:0}
 #palette button[aria-pressed=true]{outline:2px solid #ffc577;outline-offset:1px}
+#menu{flex:none;padding:3px 8px;font-size:13px}
+#map{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pos{flex:none}

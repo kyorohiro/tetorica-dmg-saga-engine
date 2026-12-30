@@ -52,6 +52,17 @@ try {
     return Array.from(image.data.filter((_,i)=>i%4===0));
   });
   const ground=await windowPixels();
+  const fieldPicture=()=>page.locator('.screen canvas').evaluate(c=>c.toDataURL());
+  const initialField=await fieldPicture();
+  await press('m');
+  await checkShades();
+  assert.match(await read('speech'),/HP 9.*装備なし.*仲間なし/);
+  await click('right');
+  assert.match(await read('speech'),/薬草 ×2/);
+  await page.click('#checkpoint');
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tetorica.field.save.1')).keys),[]);
+  await press('Escape');
+  assert.equal(await fieldPicture(),initialField);
   const switchTo=async id=>{
     const picture=()=>page.locator('.screen canvas').evaluate(c=>c.toDataURL());
     const before=await picture();
@@ -100,6 +111,9 @@ try {
   await click('up');
   await click('action');
   assert.match(await read('speech'),/潮ガニ/);
+  assert.ok(await page.isDisabled('#menu'));
+  await press('m');
+  assert.match(await read('speech'),/潮ガニ/);
   await checkShades();
   if(process.env.FIELD_SCREENSHOT) await page.locator('.screen canvas').screenshot({path:process.env.FIELD_SCREENSHOT+'.fight.png'});
   await press('a');
@@ -121,6 +135,14 @@ try {
   await checkShades();
   await click('action');
   assert.match(await read('party'),/HP 8\/12.*12 G/);
+  await page.click('#menu');
+  assert.match(await read('speech'),/仲間 灯台守/);
+  if(process.env.FIELD_SCREENSHOT) await page.locator('.screen canvas').screenshot({path:process.env.FIELD_SCREENSHOT+'.menu.png'});
+  await switchTo('wasm');
+  await press('ArrowLeft');
+  assert.match(await read('speech'),/通行証/);
+  await click('action');
+  await switchTo('js');
   for(const k of ['ArrowLeft','ArrowDown','a','ArrowLeft']) await press(k);
   assert.match(await read('speech'),/宿屋.*8 G.*はい$/);
   await checkShades();

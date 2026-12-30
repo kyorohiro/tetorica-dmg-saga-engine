@@ -51,12 +51,12 @@ test('会話の入口から戦闘開始までの深さ',{skip:!existsSync(file)}
         return;
       }
       ends[end]=(ends[end]??0)+1;
-      if(end==='finished')return;
-      if(end==='exception'){
-        assert.deepEqual([last.bank,last.op,last.type],[10,0x19,13]);
-        const key=[root,last.pc,last.event].map(hex).join(' ');
+      for(const step of steps.filter(s=>s.events?.some(e=>e.temporary))){
+        assert.deepEqual([step.bank,step.op,step.type],[10,0x19,13]);
+        const key=[root,step.pc,step.event].map(hex).join(' ');
         transfers.set(key,(transfers.get(key)??0)+1);
       }
+      if(end==='finished')return;
       if(end!=='battle'){
         stops.add([end,hex(root),hex(last.pc)].join(' '));
         return;
@@ -79,7 +79,7 @@ test('会話の入口から戦闘開始までの深さ',{skip:!existsSync(file)}
     }
     visit(new Uint8Array(32),[],[]);
   }
-  assert.deepEqual(ends,{finished:20856,battle:375,exception:258,unsupported:5,restart:1});
+  assert.deepEqual(ends,{finished:21114,battle:375,unsupported:5,restart:1});
   assert.deepEqual(transfers,new Map([
     ['3 7d93 9e',1],['3 781a 9f',255],['1e9 781a 9f',1],['207 7d93 9e',1]
   ]));
@@ -88,7 +88,6 @@ test('会話の入口から戦闘開始までの深さ',{skip:!existsSync(file)}
     '9 4746 198 5e98 88','3c 5357 1d0 66bc dc','41 53b1 1e4 70b2 5','42 53ec ad 686e 0'
   ]));
   assert.deepEqual(stops,new Set([
-    'exception 3 7d93','exception 3 781a','exception 1e9 781a','exception 207 7d93',
     'unsupported 102 423f','unsupported 106 4280','unsupported 107 4287',
     'unsupported 124 44fc','unsupported 132 44fc','restart 1e8 7818'
   ]));

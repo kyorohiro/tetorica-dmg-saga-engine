@@ -47,6 +47,9 @@ function fieldEvents(rom, step, counters) {
     if (type===5 || type===6 || type===0x0e) {
       if (type===6 && arg===255) event.saved=true;
       else event.destination=(type===5 ? 0x4000 : type===6 ? 0x4400 : 0x6f80)+4*arg;
+    } else if (type===0x0d && (arg===0x9e || arg===0x9f)) {
+      event.temporary=true;
+      event.destination=0x4400+4*arg;
     } else if (type===7) {
       event.writes=arg<0x40 ? [[0xffb0,arg],[0xc31a,arg]] :
         arg<0x80 ? [[0xffb1,arg-0x40]] : [[0xffb2,arg-0x80]];

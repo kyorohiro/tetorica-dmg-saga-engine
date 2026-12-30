@@ -264,6 +264,7 @@ function describeWrites(writes) {
 }
 function describeFieldEvent(e) {
   let text=hex(e.pc)+' · '+hex(e.type)+' '+hex(e.arg);
+  if (e.temporary) text+=' · 再戦用の一時転送';
   if (e.extra!=null) text+=' '+hex(e.extra);
   if (e.type===0xf0 && e.arg<4) text+=' · プレイヤーを'+directions[e.arg]+'へ1マス強制移動';
   if (e.type===0xf0 && e.arg===0x0d) text+=' · 現在の状態で地形を再展開（00:2232）';
@@ -405,9 +406,16 @@ function transferView(move,from) {
   const panel=document.createElement('details');
   panel.className='transfer';
   const title=document.createElement('summary');
-  title.textContent=label+'07:'+hex(address)+' · ('+x+', '+y+') '+directions[direction]+'向き · NPC '+occupants.length+'件';
+  title.textContent=label+(event.temporary?'一時転送直後 ':'')+'07:'+hex(address)+' · ('+x+', '+y+') '+directions[direction]+'向き · NPC '+occupants.length+'件';
   panel.append(title);
-  if (move.saved) {
+  if (event.temporary) {
+    const pos=move.temporaryReturn;
+    const info=document.createElement('div');
+    info.textContent='一時退避先 C45C〜C45F（空と仮定） · '+(pos
+      ? '07:'+hex(pos.address)+' ('+pos.x+', '+pos.y+') '+directions[pos.direction]+'向き'
+      : '転送前の位置が未確定')+' · 通常の保存位置 C316 は維持';
+    panel.append(info);
+  } else if (move.saved) {
     const info=document.createElement('div');
     info.textContent=(event.saved ? '読出し（仮定）' : '保存予測')+' C316〜C319 · '+move.saved.map(hex).join(' ')+' ';
     if (!event.saved) {
@@ -438,7 +446,7 @@ function transferView(move,from) {
     pair.className='mapPair';
     const layer=Number($('#layer').value)||0;
     if (from?.address!=null) pair.append(placementView(from.event?'前の到着予測':'会話・イベント開始時',from,layer));
-    pair.append(placementView('到着予測',move,layer));
+    pair.append(placementView(event.temporary?'一時転送直後':'到着予測',move,layer));
     const caption=document.createElement('div');
     caption.textContent='地形 $'+hex(layer)+' · 橙枠は位置、青丸はNPCの初期配置予測';
     panel.append(pair,caption);
@@ -522,6 +530,45 @@ function previewTalk(first) {
     previewScript(out,result,{address:current.address,x,y,direction:side^1},{first,side});
   }
   out.hidden=false;
+}
+
+function defeatView(steps,player) {
+  const panel=document.createElement('details');
+  const title=document.createElement('summary');
+  title.textContent='敗北時の流れを見る（仮定）';
+  panel.append(title);
+  const state=values.slice(), flags=bits.slice();
+  for (const step of steps) {
+    applyStep(step,state,flags);
+    if (step.events?.some(e=>e.destination!=null || e.saved ||
+      (e.type===0xf0 && e.arg<4) || (e.type>=0xf1 && e.type<=0xf6))) player=undefined;
+  }
+  if (state[0x0b]) {
+    panel.append('状態0Bが非ゼロのため再戦せず再起動');
+    return panel;
+  }
+  const saved=assumedReturn;
+  const result=document.createElement('div');
+  for (const [count,label] of ['初回（C2A1 = 0）','再戦済み（C2A1 ≥ 1）'].entries()) {
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.onclick=()=>{
+      const path=dialogue(rom,scriptEntry(rom,0,3),state,[count]);
+      const [move]=transfers(rom,path.steps,state,flags,{player,saved});
+      if (!move?.event.temporary || path.end!=='finished') {
+        result.textContent='再戦選択までの経路が未確定';
+        return;
+      }
+      const view=transferView(move);
+      view.open=true;
+      const step=path.steps.find(s=>s.events?.includes(move.event));
+      result.replaceChildren(view,'会話再開 '+hex(step.bank)+':'+hex(step.fieldReturn)+
+        ' → 00:A6 · 再戦選択時は (21, 29) · 勝利で退避先へ復帰、辞退で再起動');
+    };
+    panel.append(button);
+  }
+  panel.append(result);
+  return panel;
 }
 
 function previewScript(out,result,player,talk) {
@@ -673,6 +720,7 @@ function previewScript(out,result,player,talk) {
       out.append(back);
     }
     const moves=transfers(rom,steps,values,bits,{player,saved:assumedReturn});
+    if (end==='battle') out.append(defeatView(steps,player));
     const canApply=end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null);
     if (canApply) {
       const apply=document.createElement('button');

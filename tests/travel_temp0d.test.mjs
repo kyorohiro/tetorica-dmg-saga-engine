@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {baseline} from '../docs/viewer/maps.mjs';
+import {scriptEntry} from '../docs/viewer/movement.mjs';
+import {baseline,transfers} from '../docs/viewer/maps.mjs';
 import {dialogue} from '../docs/viewer/dialogue.mjs';
 import {bootSP} from './sm83_stack.mjs';
 
@@ -104,4 +105,27 @@ test('SM83 0D:00〜FF の表引きと C319 の上位ビット',local,async()=>{
     assert.deepEqual(position(),[lo,hi,x&63,y&63,x>>6]);
     assert.deepEqual(bytes(0xc316),[0xf9,0x5f,104,savedY|(y&128)]);
   }
+});
+
+test('ビューアーの再戦転送は06 FFの保存位置と分離する',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file), values=new Uint8Array(32), bits=new Uint8Array(256);
+  const player={address:0x5f24,x:30,y:14,direction:2},saved=[0xf9,0x5f,40,15];
+  const steps=[];
+  for(const [count,arg,y] of [[0,0x9e,37],[1,0x9f,29]]){
+    const path=dialogue(rom,scriptEntry(rom,0,3),values,[count]);
+    assert.equal(path.end,'finished');
+    assert.ok(path.steps.some(s=>s.bank===11 && s.pc===0x677e));
+    const [move]=transfers(rom,path.steps,values,bits,{player,saved});
+    assert.deepEqual([move.event.arg,move.address,move.x,move.y,move.direction],[arg,0x5fc9,21,y,1]);
+    assert.deepEqual(move.temporaryReturn,player);
+    steps.push(...path.steps);
+  }
+  steps.push({events:[{type:6,arg:255,saved:true}]});
+  const [,second,back]=transfers(rom,steps,values,bits,{player,saved});
+  assert.deepEqual(second.temporaryReturn,player);
+  assert.deepEqual([back.address,back.x,back.y],[0x5ff9,40,15]);
+  assert.equal(transfers(rom,steps,values,bits)[1].temporaryReturn,null);
+  const copy=rom.slice();
+  copy[9*0x4000+0x7d95]=255;
+  assert.equal(dialogue(copy,scriptEntry(copy,0,3),values,[0]).end,'exception');
 });

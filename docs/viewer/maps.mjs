@@ -98,6 +98,7 @@ export function applyStep(step,state,flags){
 export function transfers(rom, steps, values, bits, {player,saved}={}) {
   const state=values.slice(), flags=bits.slice(), result=[];
   const bank=rom.subarray(7*0x4000,8*0x4000);
+  let temporaryReturn; // undefined before first transfer, null if origin unknown
   for (const step of steps) {
     applyStep(step,state,flags);
     for (const event of step.events??[]) {
@@ -109,7 +110,10 @@ export function transfers(rom, steps, values, bits, {player,saved}={}) {
         const p=event.destination-0x4000;
         if (p>=0 && p+4<=bank.length && (event.type!==14 || observed0E(event.arg)))
           record=bank.subarray(p,p+4);
-        saved=record && player ? savePosition(player,record[3]) : undefined;
+        if (event.temporary) {
+          // 9E/9F leave C316 intact. Only the first 0D saves C45C.
+          if (temporaryReturn===undefined) temporaryReturn=player??null;
+        } else saved=record && player ? savePosition(player,record[3]) : undefined;
       } else continue;
       if (!record) {
         player=undefined;
@@ -119,7 +123,7 @@ export function transfers(rom, steps, values, bits, {player,saved}={}) {
       const [lo,hi,x,y]=record, address=lo+256*hi;
       const map=mapAt(bank,address);
       player={address,x:x&63,y:y&63,direction:x>>6};
-      result.push({event,...player,saved,values:state.slice(),bits:flags.slice(),
+      result.push({event,...player,saved,...(event.temporary ? {temporaryReturn} : {}),values:state.slice(),bits:flags.slice(),
         occupants:evaluate(map.rows,state,flags).filter(r=>r.slot)});
     }
   }

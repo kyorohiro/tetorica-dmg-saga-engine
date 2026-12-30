@@ -214,7 +214,7 @@ async function checkLocalRom(page,errors) {
     await page.selectOption('#player','0');
     for (const [index,pc] of paths.entries()) {
       await page.click('#talk');
-      const actions=page.locator('#talkResult button');
+      const actions=page.locator('#talkResult button:visible');
       assert.equal(await actions.count(),paths.length,await page.textContent('#talkResult'));
       await actions.nth(index).click();
       assert.ok((await page.textContent('#talkResult ol')).includes('0A:'+pc));
@@ -351,6 +351,12 @@ async function checkLocalRom(page,errors) {
   await page.click('tbody tr:first-child button');
   await page.selectOption('#player','0');
   await page.click('#talk');
+  await page.getByText('敗北時の流れを見る').first().click();
+  const defeat=page.locator('#talkResult details').filter({hasText:'敗北時の流れを見る'});
+  await defeat.getByText('初回（C2A1').click();
+  assert.match(await defeat.textContent(),/9E.*21, 37.*C45C.*54A2.*7D96.*21, 29/);
+  await defeat.getByText('再戦済み（C2A1').click();
+  assert.match(await defeat.textContent(),/9F.*21, 29.*781D/);
   await page.getByText('戦闘から復帰と仮定').click();
   assert.match(await page.textContent('#talkResult ol'),/直前の戦闘.*状態 06 = 3 → 4/);
   assert.equal(await progress.inputValue(),'3');

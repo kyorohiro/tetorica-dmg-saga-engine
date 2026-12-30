@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {baseline,inventory,evaluate,applyStep,flagCount} from '../docs/viewer/maps.mjs';
+import {baseline,inventory,evaluate,applyStep,flagCount,transfers,exits} from '../docs/viewer/maps.mjs';
 import {scriptEntry} from '../docs/viewer/movement.mjs';
 import {dialogue} from '../docs/viewer/dialogue.mjs';
 
@@ -44,5 +44,55 @@ test('Local state 18 assignments from terrain and active NPC slots',local,()=>{
     const {steps}=dialogue(rom,scriptEntry(rom,type,event),state,answers);
     assert.deepEqual(steps.filter(s=>s.id===24 && s.after!=null)
       .map(s=>[s.bank,s.pc,s.op,s.after]),[[bank,pc,value===null?0x12:0x14,value??1]]);
+  }
+});
+
+import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
+
+test('Late travel unlock depends on the value entering the battle, not recruitment',local,()=>{
+  const {rom,maps}=fixture();
+  const rows=maps.find(m=>m.address===0x6233).rows;
+  for(let initial=0;initial<16;initial++) for(const visit of [false,true]){
+    const s=new Uint8Array(32), flags=new Uint8Array(flagCount);
+    s[24]=initial;
+    function run(type,id,answers=[]){
+      const result=dialogue(rom,scriptEntry(rom,type,id),s,answers);
+      assert.equal(result.end,'finished');
+      const moves=transfers(rom,result.steps,s,flags);
+      for(const step of result.steps) applyStep(step,s,flags);
+      return moves;
+    }
+    function npc(number,type,id){
+      assert.ok(evaluate(rows,s,flags).some(r=>r.slot && r.number===number && r.type===type && r.event===id));
+    }
+    if(visit) assert.equal(run(0,0x55)[0].address,0x6174);
+    assert.equal(run(0,0x5c)[0].address,0x6233);
+    npc(1,0,0x8e);
+    const pending=dialogue(rom,scriptEntry(rom,0,0x8e),s,[]);
+    assert.equal(pending.end,'battle');
+    assert.ok(!pending.steps.some(step=>step.id===24 && step.after!=null));
+    run(0,0x8e,[0]);
+    const limit=visit?15:Math.min(15,initial+1);
+    assert.deepEqual([s[13],s[24]],[2,limit]);
+    npc(4,0,0x8f);
+    run(0,0x8f);
+    assert.deepEqual([s[13],s[24]],[3,limit]);
+    npc(8,1,0xe6);
+    run(1,0xe6);
+    assert.deepEqual([s[0],s[13],s[24]],[11,4,limit]);
+    // Inspect each unlocked destination independently from the same post-join state.
+    for(const [i,id,target] of [[14,0x55,0x6174],[15,0x5c,0x6233]]){
+      if(i>limit) continue;
+      const d=dialogue(rom,scriptEntry(rom,0,0x60+i),s,[]);
+      const [move]=transfers(rom,d.steps,s,flags);
+      const map=maps.find(m=>m.address===move.address);
+      const tiles=drawTiles(commands(rom,map.address),move.values,rom);
+      const north=exits(map,tiles).find(e=>e.x===move.x && e.y===move.y-1 && e.layer===0);
+      assert.deepEqual([north.entry.type,north.entry.arg],[0,id]);
+      const next=dialogue(rom,scriptEntry(rom,0,id),move.values,[]);
+      const [dest]=transfers(rom,next.steps,move.values,move.bits);
+      assert.equal(dest.address,target);
+      assert.equal(dest.values[24],limit);
+    }
   }
 });

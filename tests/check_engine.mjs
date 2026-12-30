@@ -17,7 +17,21 @@ try {
   const press=key=>page.keyboard.press(key);
   const click=key=>page.click('[data-key="'+key+'"]');
   const read=id=>page.textContent('#'+id);
+  async function checkShades(){
+    const shades=await page.locator('canvas').evaluate(canvas=>{
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      const values=new Set();
+      for(let i=0;i<pixels.length;i+=4){
+        const [r,g,b,a]=pixels.subarray(i,i+4);
+        if(r!==g || g!==b || a!==255) throw Error('Expected opaque monochrome pixels');
+        values.add(r);
+      }
+      return [...values].sort((a,b)=>a-b);
+    });
+    assert.deepEqual(shades,[0,85,170,255]);
+  }
   assert.equal(await read('bridge'),'未開通');
+  await checkShades();
   await click('pause');
   await press('a');
   for(let i=0;i<3;i++) await click('step');
@@ -25,9 +39,11 @@ try {
   await click('pause');
   await press('a');
   for(let i=0;i<19;i++) await press('ArrowRight');
+  await checkShades();
   await click('up');
   await click('action');
   assert.equal(await read('light'),'点灯');
+  await checkShades();
   if(process.env.FIELD_SCREENSHOT) await page.screenshot({path:process.env.FIELD_SCREENSHOT});
   await page.setViewportSize({width:360,height:760});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

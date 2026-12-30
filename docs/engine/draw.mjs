@@ -1,8 +1,7 @@
 import {tileAt} from './field.mjs';
 
 export function draw(ctx,world,s){
-  const ink='#172f38', grass='#a5cc80', pine='#276057', mint='#67a867',
-    gold='#ffbe58', cream='#fff3ba', sea='#377b90', red='#d65839';
+  const ink='#000000', dark='#555555', light='#aaaaaa', paper='#ffffff';
   function box(x,y,w,h,color){
     ctx.fillStyle=color;
     ctx.fillRect(x,y,w,h);
@@ -13,43 +12,43 @@ export function draw(ctx,world,s){
     const t=tileAt(world,s,i,j),x=i*16,y=j*16;
     const seed=(i*7+j*13+i*j)%11;
 
-    box(x,y,16,16,grass);
-    box(x+seed,y+3,2,2,mint);
-    box(x+seed+3,y+1,1,3,mint);
-    box(x+12-seed,y+12,2,1,cream);
+    box(x,y,16,16,light);
+    box(x+seed,y+3,2,2,dark);
+    box(x+seed+3,y+1,1,3,dark);
+    box(x+12-seed,y+12,2,1,paper);
     if (t==='~') {
-      box(x,y,16,16,sea);
-      box(x+seed,y+5,5,1,'#7bcfc1');
-      box(x+11-seed,y+12,4,1,'#275b76');
-      if (tileAt(world,s,i-1,j)!=='~' && i) box(x,y,2,16,'#96e0c3');
+      box(x,y,16,16,dark);
+      box(x+seed,y+5,5,1,light);
+      box(x+11-seed,y+12,4,1,ink);
+      if (tileAt(world,s,i-1,j)!=='~' && i) box(x,y,2,16,paper);
     }
     if (t==='T') {
-      box(x+2,y+12,13,4,pine);
+      box(x+2,y+12,13,4,dark);
       box(x+6,y+11,4,5,ink);
       for(let k=0;k<11;k++){
         const r=1+Math.floor(k*.6);
         box(x+8-r,y+k+1,r*2,2,ink);
-        box(x+9-r,y+k+1,r*2-2,1,k%4===3 ? pine : mint);
-        box(x+8,y+k+1,r,1,pine);
+        box(x+9-r,y+k+1,r*2-2,1,k%4===3 ? ink : light);
+        box(x+8,y+k+1,r,1,dark);
       }
     }
     if (t==='f') for(const [a,b] of [[4,6],[10,10],[12,3]]){
-      box(x+a,y+b,1,4,pine);
-      box(x+a-1,y+b,3,2,cream);
-      box(x+a,y+b,1,1,red);
+      box(x+a,y+b,1,4,dark);
+      box(x+a-1,y+b,3,2,paper);
+      box(x+a,y+b,1,1,dark);
     }
     if (':<>'.includes(t)){
-      box(x,y,16,16,'#e3c080');
-      box(x+seed,y+5,3,1,'#bc8959');
-      box(x+10-seed,y+12,2,1,cream);
+      box(x,y,16,16,paper);
+      box(x+seed,y+5,3,1,light);
+      box(x+10-seed,y+12,2,1,light);
       if(t!==':') for(let k=-4;k<=4;k++)
         box(x+7+(t==='>'?1:-1)*(2-Math.abs(k)),y+7+k,3,1,ink);
     }
     if(t==='='){
       box(x,y,16,16,ink);
-      for(let k=0;k<16;k+=4) box(x+k,y+2,3,12,'#d89758');
+      for(let k=0;k<16;k+=4) box(x+k,y+2,3,12,light);
       for(const a of [1,13]){
-        box(x,y+a,16,1,cream);
+        box(x,y+a,16,1,paper);
         box(x+1,y+a-1,3,3,ink);
       }
     }
@@ -60,40 +59,43 @@ export function draw(ctx,world,s){
   for(const {x,y,t} of buildings){
     const tower=t==='L', h=tower?48:32;
     box(x+4,y+10,24,h-10,ink);
-    box(x+6,y+11,20,h-13,cream);
+    box(x+6,y+11,20,h-13,paper);
     if(tower){
       box(x+6,y+12,20,9,ink);
-      box(x+8,y+13,16,6,s.flags.light?gold:sea);
-      box(x+6,y+25,20,7,red);
-      if(s.flags.light) box(x+12,y+14,8,4,'white');
+      box(x+8,y+13,16,6,s.flags.light?paper:dark);
+      box(x+6,y+25,20,7,dark);
+      if(s.flags.light) {
+        for(const dx of [-3,29]) box(x+dx,y+15,6,2,paper);
+      }
     }
     for(let k=0;k<13;k++){
       box(x+12-k,y+k,8+2*k,2,ink);
-      box(x+13-k,y+k,6+2*k,1,k%4===3?'#953a28':red);
+      box(x+13-k,y+k,6+2*k,1,k%4===3?ink:dark);
     }
     box(x+12,y+h-11,8,11,ink);
-    box(x+14,y+h-9,4,9,'#98553f');
-    box(x+15,y+h-5,1,1,gold);
+    box(x+14,y+h-9,4,9,dark);
+    box(x+15,y+h-5,1,1,paper);
   }
   function person(p,hat){
     const x=p.x*16,y=p.y*16;
-    box(x+2,y+13,12,3,pine);
+    box(x+2,y+13,12,3,dark);
     box(x+3,y+3,10,12,ink);
     box(x+4,y+9,8,4,hat);
-    box(x+4,y+4,8,4,cream);
+    box(x+4,y+11,8,1,hat===ink?paper:dark);
+    box(x+4,y+4,8,4,paper);
     if(p.facing!=='up') for(const a of [5,9])
       box(x+a+(p.facing==='left'?-1:p.facing==='right'?1:0),y+5,1,2,ink);
-    else box(x+4,y+5,8,3,'#864532');
+    else box(x+4,y+5,8,3,dark);
     box(x+4,y,8,4,ink);
     box(x+5,y+1,6,3,hat);
     box(x+2,y+3,12,2,ink);
     box(x+3,y+3,10,1,hat);
-    box(x+7,y+13,2,2,grass);
+    box(x+7,y+13,2,2,light);
   }
-  person(map.npc,gold);
-  person(s,red);
+  person(map.npc,paper);
+  person(s,ink);
   const x=map.npc.x*16,y=map.npc.y*16;
   box(x+4,y-11,8,10,ink);
-  box(x+7,y-10,2,5,gold);
-  box(x+7,y-4,2,2,gold);
+  box(x+7,y-10,2,5,paper);
+  box(x+7,y-4,2,2,paper);
 }

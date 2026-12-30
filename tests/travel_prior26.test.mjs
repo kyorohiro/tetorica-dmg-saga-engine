@@ -146,6 +146,7 @@ test('00:27から05:9Eまで歩き、00:52の往復と50FEの通行条件を比�
         }
         if(path!=='LLL')continue;
         // 北隣の地形属性と現在マスクだけを変え、通行と到着後の更新を分離。
+        const passed=[0,0];
         for(let low=0;low<16;low++)for(let attr=0;attr<16;attr++)for(let m=0;m<4;m++){
           ram.set(center);call.restore(cpuCenter);
           ram[0xc305]=(center[0xc305]&0xf0)|low;
@@ -153,9 +154,11 @@ test('00:27から05:9Eまで歩き、00:52の往復と50FEの通行条件を比�
           walk('U');
           const bits=attr&3;
           const blocked=low!==0 ? !!(attr&8) : bits===3 || (bits&m)!==0;
+          if(ram[0xc42d]+4===11)passed[low===0?0:1]++;
           at(0x50fe,12,blocked?12:11);
           assert.equal(ram[0xc434],blocked || (attr&4)?m:[0,2,1,0][bits]);
         }
+        assert.deepEqual(passed,[32,480]);
       }
       assert.equal(transfers.length,n);
       ram.set(start);call.restore(cpuStart);

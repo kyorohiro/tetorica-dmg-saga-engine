@@ -37,6 +37,8 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   const skipHistory=[], zeroAt=[];
   const allyHP=()=>Array.from({length:5},(_,slot)=>word(0xd041+256*slot));
   const chainsaws={},boundaries=[];
+  let probe,draw,flag;
+  const probeResults=[];
   let hp,trace,comparison,override;
   let nextMenu,reference;
   let control,expected;
@@ -44,8 +46,44 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   const call=createCpu(pc=>{
     if(skip.has(pc)||pc===0x2cbe||pc===0x28fd||pc===0x18) return 0xc9;
     const bank=r[0x2100];
+    if(bank===12 && trace && pc===0x5232 && probe && r[0xd802]===4){
+      r[0xd60e]=probe.power;
+      r[0xd011]=37;
+      r[0xd02d]=probe.mask;
+    }
+    if(bank===12 && trace && pc===0x56b7){
+      const base=0xd000+256*r[0xcf15];
+      assert.deepEqual([r[0xcf13],r[0xcf12],r[0xcfaa],r[0xcfa5],r[0xcf24],r[0xcf25]],
+        [0x4a,6,r[0xd60e],r[base+0x11],50,10]);
+      if(probe) r[0xcf24]=1;
+      else assert.equal(r[0xcfaa],51);
+      flag=r[base+0x2d];
+      draw=null;
+    }
+    if(bank===12 && trace && pc===0x56e7 && draw===null){
+      assert.equal(r[0xcfb0],0);
+      draw=(r[0xc0a6]+1)&255;
+    }
+    if(bank===12 && trace && r[0xcf13]===0x4a && (pc===0x5700 || pc===0x56f1)){
+      assert.equal(r[0xc0a6],draw);
+      const roll=rom[0x3c000+draw]%101;
+      assert.equal(pc,roll<=r[0xcf24]+r[0xcfaa]?0x5700:0x56f1);
+      if(probe) assert.equal(roll,47);
+      if(pc===0x56f1){
+        assert.ok(probe);
+        probeResults.push(null);
+        throw end;
+      }
+    }
+    if(bank===12 && trace && pc===0x570a) assert.equal(word(0xcf74),r[0xcf25]+r[0xcfaa]);
     if(bank===12 && trace && pc===0x5710 && !comparison){
       assert.equal(r[0xcf13],0x4a);
+      assert.equal(r[0xcfa6],flag);
+      assert.equal(word(0xcf74),(r[0xcf25]+r[0xcfaa])>>((flag>>1)&1));
+      if(probe){
+        probeResults.push([word(0xcf74),r[0xcfa5]]);
+        throw end;
+      }
       if(override!==undefined){
         assert.deepEqual([r[0xcf15],word(0xcf74),r[0xcfa5],hp[0]],[0,61,36,324]);
         r[0xcfa5]=override;
@@ -311,6 +349,9 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   accept=true;
   for(override of [60,61,62]) run();
   assert.deepEqual(boundaries,[[60,0],[61,324],[62,324]]);
+  // Keep the roll at 47 and lower CF24 to 1 to expose the hit boundary.
+  for(probe of [{power:45,mask:0},{power:46,mask:0},{power:47,mask:1},{power:47,mask:2}]) run();
+  assert.deepEqual(probeResults,[null,[56,37],[57,37],[28,37]]);
   // Seed, turn/position/slot/offset at HP loss, prior HP, skipped turn/position/slot, ID, damage (null for direct KO).
   assert.deepEqual(skipHistory,[
     [13,1,5,6,0x50,324,1,7,0,0x4a,null],

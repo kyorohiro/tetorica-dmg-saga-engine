@@ -17,7 +17,7 @@ typedef struct { int first,count; } Brush;
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+5*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+12+8*18];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+13*64+12+8*18];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -127,7 +127,12 @@ static void scene(const Field *s) {
     video.wy=144;
     used=1;
     background(&world.maps[s->map],field_bridge(&world,s),field_enabled(s,world.lamp));
+#ifdef __EMSCRIPTEN__
+    const uint8_t *people=world.combat-13*64;
+    for(int i=0;i<13;i++) for(int j=0;j<4;j++) ids[i][j]=upload(people+i*64+16*j);
+#else
     for(int i=0;i<13;i++) for(int j=0;j<4;j++) ids[i][j]=upload(sprites[i]+16*j);
+#endif
     for(int i=0;i<2;i++) sign_tiles[i]=upload(icon+16*i);
     const Map *m=&world.maps[s->map];
     for(int j=0;j<m->count;j++){

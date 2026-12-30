@@ -1,3 +1,4 @@
+import {paintEnemy} from './paint.mjs';
 import {rules,spriteFor} from './combat.mjs';
 import {layout} from './kana.mjs';
 
@@ -76,7 +77,12 @@ export function editEnemies(world,index,refresh){
     bind($('foeName'),enemy,'name');
     bind($('foeKana'),enemy,'kana');
     bind($('foeHp'),enemy,'hp');
-    bind($('foeSprite'),enemy,'sprite');
+    const sprite=$('foeSprite');
+    sprite.value=enemy.sprite;
+    sprite.disabled=!!enemy.pixels;
+    sprite.onchange=()=>enemy.sprite=sprite.value;
+    $('enemyPaint').textContent=enemy.pixels?'自作の絵を編集':'ドット絵';
+    $('enemyPaint').onclick=()=>paintEnemy(enemy,render);
     $('moves').replaceChildren(...moves.map((m,i)=>{
       const row=document.createElement('div');
       row.className='bar';

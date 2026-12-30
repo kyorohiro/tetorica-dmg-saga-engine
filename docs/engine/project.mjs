@@ -1,3 +1,4 @@
+import {actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
@@ -30,7 +31,7 @@ function check(ok,where){
 export function parseProject(text){
   check(new TextEncoder().encode(text).length<=maxBytes,'容量（128 KiB 以下）');
   const w=JSON.parse(text);
-  check(fields(w,['format','title','state','hints','combat','start','maps','scripts']) && w.format==='tetorica-field-1' &&
+  check(fields(w,['format','title','state','hints','combat','sprites','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
   if(!('state' in w)) w.state=legacyState();
   check(fields(w.state,['items','flags','bridge','lamp']),'state');
@@ -38,6 +39,8 @@ export function parseProject(text){
     const table=w.state[group];
     check(record(table)&&Object.entries(table).every(([k,v])=>validId(k)&&label(v)),'state.'+group);
   }
+  const bitmap=(s,n)=>typeof s==='string'&&s.length===n&&!/[^0-3]/.test(s);
+  if('sprites' in w) check(fields(w.sprites,frames)&&Object.values(w.sprites).every(s=>bitmap(s,256)),'人物のドット絵');
   if('combat' in w){
     const c=w.combat;
     const byte=n=>Number.isInteger(n)&&n>0&&n<=255;
@@ -49,7 +52,7 @@ export function parseProject(text){
     if('growth' in c) check(fields(c.growth,['flag','hp','attack'])&&ref('flags',c.growth.flag)&&byte(c.growth.hp)&&byte(c.growth.attack),'growth');
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
     for(const e of c.enemies){
-      check(fields(e,['name','kana','hp','moves','sprite'])&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
+      check(fields(e,['name','kana','hp','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
         [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
       layout(e.kana);
       for(const m of e.moves){
@@ -144,7 +147,8 @@ export function encodeProject(w){
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
   const combat=combatBytes(w,bits);
-  const bytes=new Uint8Array(codeStart+16*64*4+64*70+combat.length);
+  const bytes=new Uint8Array(codeStart+16*64*4+64*70+frames.length*64+combat.length);
+  frames.forEach((key,i)=>bytes.set(actorSheet(w,key).data,codeStart+16*64*4+64*70+i*64));
   bytes.set(combat,bytes.length-combat.length);
   bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing),
     bits.indexOf(w.state.bridge)+1,bits.indexOf(w.state.lamp)+1]);

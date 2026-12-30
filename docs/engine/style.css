@@ -132,3 +132,10 @@ main[hidden],#intro[hidden]{display:none}
 #moves .cue{flex:1 1 13em;display:grid;gap:2px}
 #moves label{font-size:13px}
 #moves input[type=checkbox]{accent-color:#a1e8cc}
+#paint{width:min(630px,96vw);max-width:96vw;max-height:96dvh;color:inherit;background:#10191c;border:1px solid #506969;border-radius:10px}
+#paint::backdrop{background:#060c10cc}
+#paint [hidden]{display:none}
+#paint #acceptPaint{background:#a1e8cc;color:#122522}
+#dots{width:auto;max-width:100%;height:auto;margin:12px auto;touch-action:none;cursor:crosshair}
+#mini{height:48px;width:auto;margin:0}
+#palette button[aria-pressed=true]{outline:2px solid #ffc577;outline-offset:1px}

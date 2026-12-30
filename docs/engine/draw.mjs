@@ -1,4 +1,5 @@
-import {ground,building,person,marker,prop} from './art.mjs';
+import {actorSheet} from './sprites.mjs';
+import {ground,building,marker,prop} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
 import {actors,tileAt,bridgeOpen,lampLit,enabled} from './field.mjs';
@@ -45,9 +46,9 @@ function scene(world,s){
   const v=video();
   v.upload(tiles(1,1)); // Unwritten map entries point to blank tile 0.
   v.mapTiles(v.bg,background(world,s));
-  const npc=v.upload(person('down',true));
+  const npc=v.upload(actorSheet(world,'npc'));
   const hero={};
-  for(const dir of ['up','down','left','right']) hero[dir]=[0,1,2].map(step=>v.upload(person(dir,false,step)));
+  for(const dir of ['up','down','left','right']) hero[dir]=[0,1,2].map(step=>v.upload(actorSheet(world,dir+step)));
   const icon=v.upload(marker());
   const props={};
   for(const {kind} of actors(world.maps[s.map])){

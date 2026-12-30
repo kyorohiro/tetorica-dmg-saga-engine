@@ -1,9 +1,10 @@
+import {actorSheet,frames} from '../docs/engine/sprites.mjs';
 import {combatBytes} from '../docs/engine/combat.mjs';
 import assert from 'node:assert/strict';
 import {actors,exitFor,stateIds,actorKinds} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
-import {ground,building,person,marker,prop} from '../docs/engine/art.mjs';
+import {ground,building,marker,prop} from '../docs/engine/art.mjs';
 
 export const keys=['up','down','left','right','action','pause','step'];
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
@@ -46,12 +47,12 @@ export function fixture(art=false,world=ferry){
   rows.push('static const World world={maps,scripts,'+[id(maps,map),x,y,id(keys,facing),
     bits.indexOf(world.state.bridge)+1,bits.indexOf(world.state.lamp)+1,'combat'].join()+'};');
   rows.push('#endif');
-  if(art) rows.push(artData(texts));
+  if(art) rows.push(artData(texts,world));
   return rows.join('\n');
 }
 
 // Static brush strokes for each type of terrain, never a rendered map.
-function artData(texts){
+function artData(texts,world){
   const rows=[],strokes=[];
   function brush(paint){
     const start=strokes.length;
@@ -68,8 +69,7 @@ function artData(texts){
   rows.push('static const Rect strokes[]={'+strokes.join(',\n')+'};',
     'static const Brush land[128][11]={'+land.join(',\n')+'};',
     'static const Brush shore[]={'+shore.join()+'}, houses[]={'+houses.join()+'};');
-  const sprites=[person('down',true)];
-  for(const dir of keys.slice(0,4)) for(let i=0;i<3;i++) sprites.push(person(dir,false,i));
+  const sprites=frames.map(key=>actorSheet(world,key));
   for(const kind of actorKinds.slice(1)) sprites.push(prop(kind,false),prop(kind,true));
   rows.push('static const uint8_t sprites[][64]={'+sprites.map(s=>'{'+s.data.join()+'}').join(',\n')+'};',
     'static const uint8_t icon[]={'+marker().data.join()+'};');

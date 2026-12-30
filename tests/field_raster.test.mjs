@@ -4,6 +4,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {frames,actorPixels,actorSheet,enemyPixels} from '../docs/engine/sprites.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {start,input} from '../docs/engine/field.mjs';
 import {renderer,walkPose} from '../docs/engine/draw.mjs';
@@ -118,13 +119,28 @@ test('published WASM follows JS inputs, video memory and pixels',async()=>{
   assert.ok(wasm.check(start(ferry)));
 });
 
-for(const [example,path,goal,count] of [
+test('2bpp character sheets round-trip and projects reject invalid pixels',()=>{
+  for(const key of frames){
+    const sprites={[key]:actorPixels(key)};
+    assert.deepEqual(actorSheet({sprites},key).data,actorSheet({},key).data);
+  }
+  for(const sprite of ['rock','crab']) assert.match(enemyPixels(sprite),/^[0-3]{512}$/);
+  for(const sprites of [{npc:'0'},{up3:'1'.repeat(256)},{down0:'4'.repeat(256)}])
+    assert.throws(()=>parseProject(JSON.stringify({...ferry,sprites})),/ドット絵/);
+});
+
+for(const [example,path,goal,count,custom] of [
+  ['key','aa'+'lluaaaa'+'rruaa'+'lua','unlocked',78,true],
   ['seed','aa'+'r'.repeat(7)+'uaa'+'l'.repeat(7)+'uaa','delivered',233],
   ['key','aa'+'lluaaaa'+'rruaa'+'lua','unlocked',78]
-]) test(example+' story: JS, C99 and WASM agree at every frame',{
+]) test(example+(custom?' with custom sprites':'')+' story: JS, C99 and WASM agree at every frame',{
   skip:spawnSync(cc,['--version']).error?.code==='ENOENT'?'needs a C compiler':false
 },async()=>{
   const world=parseProject(readFileSync('docs/engine/'+example+'.json','utf8'));
+  if(custom){
+    world.sprites=Object.fromEntries(frames.map((key,i)=>[key,'3'.repeat(i+1)+actorPixels(key).slice(i+1)]));
+    parseProject(JSON.stringify(world));
+  }
   const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
   const dir=mkdtempSync(join(tmpdir(),'seed-'));
   try {

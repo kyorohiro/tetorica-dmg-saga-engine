@@ -20,6 +20,8 @@ test('combat JSON survives export, rejects invalid actions, names, IDs and dangl
     w=>w.combat.medicine.count=256,
     w=>w.combat.medicine.heal=0,
     w=>w.combat.enemies[0].sprite='unknown',
+    w=>w.combat.enemies[0].pixels='0'.repeat(511),
+    w=>w.combat.enemies[0].pixels='4'.repeat(512),
     w=>w.combat.ally.hp=-1,
     w=>w.combat.enemies[0].moves[0].target='unknown',
     w=>w.combat.ally.flag='spear',

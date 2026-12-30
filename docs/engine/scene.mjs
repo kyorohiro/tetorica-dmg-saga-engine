@@ -1,3 +1,4 @@
+import {enemyPixels} from './sprites.mjs';
 import {move,alive,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
@@ -51,32 +52,9 @@ export function scene(ctx,s){
   }
   member(b.allyMax?72:84,false,b.hp,b.team.hp,b.guard);
   if(b.allyMax) member(88,true,b.allyHp,b.allyMax,b.allyGuard);
-  // Two mirrored claws, eye stalks and a shell.
-  const crab=[
-    '  # #     ##    ',
-    ' ## ##   #..#   ',
-    ' ## ##   #.##   ',
-    ' #####    ##    ',
-    '  ###   ########',
-    '   ##  #..++++++',
-    '    ###..+++++++',
-    '      #++++++++#',
-    '   ###++++++++++',
-    '  #   ##++++....',
-    '    ##  ########',
-    '   #  ##    ##  ',
-    '     #     #    '];
-  crab.forEach((row,y)=>[...row].forEach((p,x)=>{
-    if(p===' ') return;
-    for(const col of [x,31-x]) rect(32+col*3,24+y*3,3,3,'# +.'.indexOf(p));
-  }));
-  if(spriteFor(b.foe,b.index)==='rock'){
-    // The rocky shell distinguishes the rock crab even at 1x.
-    for(let i=0;i<4;i++){
-      rect(65+i*8,40-i%2*4,6,8,1);
-      rect(66+i*8,40-i%2*4,4,2,3);
-    }
-  }
+  const dots=b.foe.pixels??enemyPixels(spriteFor(b.foe,b.index));
+  for(let i=0;i<dots.length;i++) if(dots[i]!=='0')
+    rect(32+i%32*3,24+(i>>5)*3,3,3,3-Number(dots[i]));
   if(!alive(b)) return message('たおれた！\nもういちど いどむ');
   message(move(b).cue+'\n たたかう  まもる'+(s.medicine?'   くすり':''));
   const guard=b.selectAlly?b.allyGuard:b.guard;

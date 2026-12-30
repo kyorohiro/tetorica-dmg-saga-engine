@@ -4,7 +4,9 @@ import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
-import {person,prop} from './art.mjs';
+import {paintPeople} from './paint.mjs';
+import {actorSheet} from './sprites.mjs';
+import {prop} from './art.mjs';
 import {generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
@@ -136,6 +138,7 @@ export function editProject(world,map,apply){
   function enemies(index){
     editEnemies(draft,index,()=>showScript(script));
   }
+  $('peopleEdit').onclick=()=>paintPeople(draft,()=>preview());
   $('enemyEdit').onclick=()=>enemies(0);
   function showScript(id){
     script=id;
@@ -219,13 +222,13 @@ export function editProject(world,map,apply){
         const shade=pixel(sheet.data,(j>>3)*sheet.cols+(i>>3),i,j);
         if(!shade&&transparent) continue;
         const p=4*((y*16+j)*256+x*16+i);
-        image.data.fill(255-85*shade,p,p+3);
+        image.data.fill(transparent&&shade===1?255:255-85*shade,p,p+3);
         image.data[p+3]=255;
       }
     }
     stamp(background(draft,{map:id,items:[draft.state.bridge],flags:{}}),0,0,false);
-    for(const n of actors(m)) stamp(n.kind&&n.kind!=='npc'?prop(n.kind,false):person('down',true),n.x,n.y,true);
-    if(draft.start.map===id) stamp(person(draft.start.facing),draft.start.x,draft.start.y,true);
+    for(const n of actors(m)) stamp(n.kind&&n.kind!=='npc'?prop(n.kind,false):actorSheet(draft,'npc'),n.x,n.y,true);
+    if(draft.start.map===id) stamp(actorSheet(draft,draft.start.facing+'0'),draft.start.x,draft.start.y,true);
     ctx.putImageData(image,0,0);
     [...$(picking?'targetCells':'cells').children].forEach((b,i)=>{
       const x=i%16,y=i>>4,n=actors(m).find(a=>a.x===x&&a.y===y);
@@ -472,7 +475,7 @@ export function editProject(world,map,apply){
   }
   dialog.addEventListener('focusout',()=>history.split(),{signal});
   dialog.addEventListener('keydown',e=>{
-    if(e.isComposing||e.altKey||!(e.metaKey||e.ctrlKey)||$('target').open||$('foes').open||
+    if(e.isComposing||e.altKey||!(e.metaKey||e.ctrlKey)||$('target').open||$('foes').open||$('paint').open||
        e.target.matches('input,textarea')) return;
     const key=e.key.toLowerCase();
     if(key!=='z'&&key!=='y') return;

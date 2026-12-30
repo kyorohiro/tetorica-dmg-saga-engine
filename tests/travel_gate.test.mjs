@@ -22,13 +22,14 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,
     0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,0x2104,0x2155,0x29e2]);
   const up=64,right=16;
-  function route(from,state0c,state10,state12=0,victory=false){
+  function route(from,state0c,state10,state12=0,{victory=false,southExit=false,state1b=0}={}){
     const r=new Uint8Array(65536);
     const scripts=[], exits=[], steps=[];
     const scene=new Error('stop at dialogue boundary');
     const word=a=>r[a]+256*r[a+1];
     let talking=false, terrain;
     const battles=[], snapshots=[];
+    const changes=[], transfers=[];
     const call=(victory?sceneCpu.createCpu:createCpu)(pc=>{
       if(talking && dialogue.has(pc)) return 0xc9;
       // The 00:84 victory fixture in item_runtime, preserving the result check.
@@ -56,6 +57,9 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
       if(skip.has(pc)) return 0xc9;
       const bank=r[0x2100];
       if(pc===0x391d && !r[0xc443]) scripts.push(r[0xc442]);
+      if(southExit && pc===0x391d && word(0xc442)===0x8c)
+        assert.deepEqual([word(0xc2a5),r[0xc42c]+5,r[0xc42d]+4],[0x5ff9,32,28]);
+      if(southExit && pc===0x3934 && r[0xc443]===6) transfers.push(r[0xc442]);
       if(pc===0x1ad9) exits.push(word(0xc442));
       if(pc===0x710 && bank===11){
         steps.push(word(0xffa2));
@@ -69,6 +73,7 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
       return rom[pc<0x4000?pc:(bank-1)*0x4000+pc];
     },(a,v)=>{
       assert.ok(a>=0xc000 || a===0x2100 || (a>=0x9800 && a<0xa000));
+      if(southExit && a===0xc303) changes.push([steps.at(-1),r[a],v]);
       r[a]=v;
     },0xfffe,0,0);
     r[0xff88]=r[0x2100]=7;
@@ -81,6 +86,7 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
     r[0xc2fe]=state10<<4;
     r[0xc2ff]=state12<<4;
     r[0xc302]=0xd0;
+    if(southExit) r[0xc303]=0xa0|state1b;
     r[0xc0a9]=38;
     if(victory){
       r.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -114,8 +120,20 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
         assert.deepEqual([r[0xc2f6]>>4,r[0xc284],r[0xc2fd]],[10,0xea,0xf3]);
         call(0x1a43);
         talking=false;
-        walk(right,11);
-        walk(up,3);
+        if(southExit){
+          assert.equal(r[0xc303],0xa0);
+          walk(128,16);
+          walk(right,2);
+          assert.deepEqual([word(0xc2a5),r[0xc42c]+5,r[0xc42d]+4],[0x5ff9,32,27]);
+          walk(128,1);
+          assert.deepEqual(transfers,[0xa8,0xb7,0xb0]);
+          assert.deepEqual(changes,state0c===0?[[0x47cb,0xa0|state1b,0xa0],[0x6436,0xa0,0xa1]]:
+            [[0x47cb,0xa0|state1b,0xa0]]);
+          assert.equal(r[0xc303],state0c===0?0xa1:0xa0);
+        }else{
+          walk(right,11);
+          walk(up,3);
+        }
       }else{
         if(from===0xba) walk(right,9);
         walk(up,from===0xa8?13:from===0xba?3:1);
@@ -125,7 +143,7 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
     if(victory) assert.equal(r[0xc2d9],0);
     assert.equal(r[0xc2fe],state10<<4);
     assert.equal(r[0xc302],0xd0);
-    return {location:[word(0xc2a5),r[0xc42c]+5,r[0xc42d]+4],scripts,exits,steps,progress:r[0xc2fd]};
+    return {location:[word(0xc2a5),r[0xc42c]+5,(r[0xc42d]+4)&255],scripts,exits,steps,progress:r[0xc2fd]};
   }
   for(const from of [0xba,0xa8,0xab]) for(let n=0;n<16;n++) for(let gate=0;gate<16;gate++){
     const {location,scripts,exits,steps,progress}=route(from,n,gate);
@@ -140,11 +158,18 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
     assert.equal(progress,pass?0xf3:0xe3,label);
   }
   for(const n of [0,1,2]) for(const gate of [0,1,15]){
-    const {location,scripts,exits,steps}=route(0xa8,n,gate,0,true);
+    const {location,scripts,exits,steps}=route(0xa8,n,gate,0,{victory:true});
     assert.deepEqual(exits,gate?[0x6b7,0x6ba,0x6aa]:[0x6b7,0x6ba]);
     assert.deepEqual(location,gate?[0x6097,32,61]:[0x6010,32,29]);
     assert.equal(scripts.at(-1),gate?0x32:0x4d);
     if(!gate) assert.deepEqual(steps.slice(-2),[0x546a,0x546c]);
+  }
+  for(const n of [0,1,2]) for(const state1b of [0,1,15]){
+    const {location,scripts,steps}=route(0xa8,n,0,0,{victory:true,southExit:true,state1b});
+    assert.deepEqual(scripts.slice(-3),[0x31,0x31,0x8c]);
+    assert.deepEqual(location,[0x60a8,11,2]);
+    assert.deepEqual(steps.slice(steps.indexOf(0x642d)),n===0?
+      [0x642d,0x6430,0x6433,0x6436,0x6439]:[0x642d,0x6430,0x6433,0x643a]);
   }
   assert.deepEqual(route(0xba,3,1,1).location,[0x6010,25,31]);
 });

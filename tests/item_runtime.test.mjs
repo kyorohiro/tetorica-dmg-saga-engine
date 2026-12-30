@@ -1110,3 +1110,60 @@ test('Local SM83: 09 fixed encounter flags reach both D844 and CFEA',local,async
   }
   assert.equal(blocked,61);
 });
+
+test('Local SM83: single ally action checks remaining count after target selection',local,async()=>{
+  // Supply the picker result, not controller input. Test the menu handoff separately.
+  const menu=await machine(1,[0x6aed,0x6b4d]);
+  for(const target of [1,255]){
+    menu.ram[0xff8c]=target;
+    menu.ram[0xd045]=9;
+    menu.ram[0xd140]=0x80;
+    const state=menu.call.save();
+    state.registers[1]=0;
+    menu.call.restore(state);
+    menu.call(0x6bed);
+    assert.equal(menu.ram[0xd045],target===255?9:1);
+  }
+  let cure;
+  const {ram,call}=await machine(12,[0x20],false,pc=>{
+    if(pc===0x5947) cure=true;
+  });
+  for(const id of [0x1d,0x1e,0x24,0x41,0x42,0x99,0xf4]){
+    for(const status of [2,0x10,0x80]) for(const count of [0,1]){
+      ram.fill(0,0xc000);
+      ram[0xff88]=12;
+      ram[0xff8b]=1;
+      ram.set([id,0,1,0],0xd043);
+      ram.set([id,0,5],0xd012);
+      ram[0xd000]=ram[0xd001]=ram[0xd100]=1;
+      ram[0xd101]=count;
+      ram[0xd140]=status;
+      ram[0xd50a]=255;
+      cure=false;
+      const state=call.save();
+      state.registers.set([0x52,0x32],2);
+      call.restore(state);
+      call(0x4000);
+      assert.equal(ram[0xcf13],count?id:255);
+      assert.equal(ram[0xd101],count);
+      assert.equal(cure,!!count && (id===0x42 || id===0xf4));
+      if(!count) assert.deepEqual([...ram.slice(0xd140,0xd143)],[status,0,0]);
+      if(count && id===0xf4 && status===2) assert.equal(ram[0xd140],0);
+    }
+  }
+});
+
+test('Local SM83: battle exit repairs zero HP before next party count initialization',local,async()=>{
+  const {ram,call}=await machine(13);
+  for(const hp of [0,1,256]) for(let status=0;status<256;status++){
+    ram.fill(0,0xc000,0xe000);
+    ram[0xc2a0]=0xe4;
+    ram.set([status,hp&255,hp>>8],0xd140);
+    call(0x437e);
+    const after=!hp || (status&128)?1:hp;
+    assert.deepEqual([...ram.slice(0xc226,0xc229)],[status&0x70,after&255,after>>8]);
+    assert.equal(ram[0xd101],0);
+    call(0x405b);
+    assert.equal(ram[0xd101],Number(!(status&16)));
+  }
+});

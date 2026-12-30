@@ -85,3 +85,29 @@ test('optional harpoon applies on retry and stacks with growth and the keeper',a
   play(r,a,a);
   assert.equal(s.cleared,true);
 });
+
+test('two weapons keep separate ownership and battle equipment in JS and WASM',async()=>{
+  const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+  const s=start(w);
+  function play(...keys){
+    for(const k of keys){
+      input(w,s,k);
+      c.send(k);
+      assert.ok(c.check(s),k);
+    }
+  }
+  const a='action';
+  play(a,a,a,'right','right','up',a,a,'equip:axe');
+  assert.equal(s.equipped,'spear');
+  play(...Array(14).fill('right'),'down',a,a);
+  assert.ok(s.items.includes('axe'));
+  assert.equal(s.equipped,'spear');
+  play('pause','equip:axe','pause');
+  assert.equal(s.equipped,'spear');
+  play('unequip');
+  assert.equal(s.equipped,null);
+  play('equip:spear','equip:axe','right','right','right','up',a,'equip:spear',a);
+  assert.equal(s.equipped,'axe');
+  assert.equal(s.battle.team.attack,7);
+  assert.equal(s.battle.enemy,5);
+});

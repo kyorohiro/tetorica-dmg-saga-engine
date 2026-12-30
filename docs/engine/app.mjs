@@ -1,4 +1,4 @@
-import {party,move,alive,targetsAlly} from './combat.mjs';
+import {party,equipped,move,alive,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages} from './menu.mjs';
 import {scene} from './scene.mjs';
@@ -9,7 +9,7 @@ import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
 import {ferry} from './ferry.mjs';
 import {maxBytes,parseProject} from './project.mjs';
-import {start,input,firstDifference,actors,actorKey,facingActor,bridgeOpen,objective} from './field.mjs';
+import {fieldKeys,start,input,firstDifference,actors,actorKey,facingActor,bridgeOpen,objective} from './field.mjs';
 import {display,walkPose} from './draw.mjs';
 
 let menu=null;
@@ -142,10 +142,11 @@ function render(previous=s){
   $('#menu').setAttribute('aria-pressed',!!menu);
   const b=s.battle;
   const team=party(world,s);
+  const weapon=equipped(world,s);
   const c=world.combat;
   $('#party').textContent=c?[
     'Lv '+team.level,c.reward?'HP '+(b?.hp??team.hp-s.wounds)+'/'+team.hp:'最大HP '+team.hp,c.reward?s.gold+' G':'','攻撃 '+team.attack,
-    c.weapon&&s.items.includes(c.weapon.item)?'装備 '+world.state.items[c.weapon.item]+'（攻撃 +'+c.weapon.attack+'）':'',
+    weapon?'装備 '+world.state.items[weapon.item]+'（攻撃 +'+weapon.attack+'）':'',
     team.assist?'仲間 '+c.ally.name+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',
     c.medicine?'薬草 ×'+s.medicine+'（HP +'+c.medicine.heal+'）':''
   ].filter(Boolean).join(' · '):'';
@@ -184,10 +185,14 @@ function render(previous=s){
   if(s.service) $('#next').textContent=s.receipt?'A で続行':'支払いの確認中';
   if(b||s.cleared) $('#next').textContent=(b?'戦闘中':'クリア')+' · VRAM はフィールドの状態';
   if(menu){
-    control('action').textContent=menu.confirm?'A　決定':menu.heal?'A　薬草を使う':'A　閉じる';
+    const option=menu.options?.[menu.cursor];
+    const change=option&&option.id!==s.equipped;
+    control('action').textContent=change?(option.id?'A　装備':'A　外す'):menu.confirm?'A　決定':menu.heal?'A　薬草を使う':'A　閉じる';
     control('pause').disabled=true;
     for(const button of document.querySelectorAll('.pad button')) button.disabled=menu.total===1;
-    const description=menu.confirm?
+    const description=option?
+      '↑↓ 武器を選択 · '+option.name+' · 攻撃 '+menu.attack+' → '+option.attack+(change?'':'（装備中）'):
+      menu.confirm?
       '薬草を1個使って HP を '+menu.heal+' 回復しますか？　← はい / → いいえ · '+(menu.yes?'はい':'いいえ'):
       menu.description;
     $('#speech').textContent=description;
@@ -221,11 +226,20 @@ function send(key){
   // Inspecting the party never enters the input log or advances the town.
   if(key==='reset') menu=null;
   if(menu){
-    if(key==='menu'||(key==='action'&&!menu.heal)){
+    const option=menu.options?.[menu.cursor];
+    if(option&&(key==='up'||key==='down')){
+      const count=menu.options.length;
+      menu.cursor=(menu.cursor+count+(key==='up'?-1:1))%count;
+      return render();
+    }
+    const change=option&&option.id!==s.equipped;
+    if(key==='menu'||(key==='action'&&!menu.heal&&!change)){
       menu=null;
       return render();
     }
-    if(key==='action'){
+    if(key==='action'&&change){
+      key=option.id?'equip:'+option.id:'unequip';
+    } else if(key==='action'){
       if(!menu.confirm){
         menu.confirm=true;
         menu.yes=false;
@@ -262,6 +276,7 @@ function send(key){
     wasm.send(key);
     if(!wasm.check(s)) unavailable(Error('C と JS の内部状態が一致しません。'));
   }
+  if(menu?.options) return openPage(menu.page);
   if(key==='herb') return openPage(menu.page,menu.heal);
   render(key==='reset'?s:previous);
 }
@@ -448,10 +463,11 @@ $('#checkpoint').onclick=()=>{
 $('#resume').onclick=()=>{
   try{
     const data=JSON.parse(readLocal(slot));
-    const allowed=['up','down','left','right','action','pause','step','herb'];
     if(data?.version!==1||typeof data.fileName!=='string'||!Array.isArray(data.keys)||
-      data.keys.length>limit||data.keys.some(k=>!allowed.includes(k))) throw Error('保存形式を確認してください。');
+      data.keys.length>limit) throw Error('保存形式を確認してください。');
     const next=parseProject(JSON.stringify(data.world));
+    const allowed=fieldKeys(next);
+    if(data.keys.some(k=>!allowed.includes(k))) throw Error('保存された操作を確認してください。');
     const restored=start(next);
     for(const key of data.keys) input(next,restored,key);
     replaceWorld(next,data.fileName);

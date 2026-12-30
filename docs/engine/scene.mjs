@@ -29,16 +29,18 @@ export function scene(ctx,s,menu){
     if(gold!==undefined) label(148-8*(String(gold).length+1),13,gold+'G',3);
     rows.forEach(([key,value],i)=>{
       const y=35+i*16;
-      if(i%2) rect(5,y-7,150,16,2);
-      label(12,y,key);
-      label(148-value.length*8,y,value);
+      const selected=menu.cursor===i;
+      if(selected||i%2) rect(5,y-7,150,16,selected?0:2);
+      label(12,y,key,selected?3:0);
+      label(148-value.length*8,y,value,selected?3:0);
     });
     if(menu.confirm){
       confirmUse('やくそうを つかう？',menu.yes);
       return;
     }
     rect(6,125,148,1,1);
-    const footer=menu.recovered?'たいりょく '+menu.recovered+' かいふく':(page+1)+' / '+total;
+    const footer=menu.options?'こうげき '+menu.attack+' / '+menu.options[menu.cursor].attack:
+      menu.recovered?'たいりょく '+menu.recovered+' かいふく':(page+1)+' / '+total;
     label(80-4*footer.length,131,footer);
     if(total>1) for(let i=-3;i<=3;i++){
       rect(13+Math.abs(i),134+i,4-Math.abs(i),1);

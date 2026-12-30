@@ -9,6 +9,7 @@ import {scene} from '../docs/engine/scene.mjs';
 test('inspect equipment, growth, ally and remaining herbs without changing the game',()=>{
   const s=start(adventure);
   s.items.push('pass','spear');
+  s.equipped='spear';
   s.flags.light=s.flags.victory=true;
   s.medicine=1;
   s.wounds=4;

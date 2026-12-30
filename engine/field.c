@@ -8,7 +8,10 @@ void field_start(const World *w, Field *s) {
     s->visits[s->map]=1;
 }
 
-/* combatBytes: hero stats, ally, weapon, growth, then 8 enemy records. */
+/* Weapon bonuses follow the reward byte, indexed by one-based item slot. */
+static int bonus(const World *w,int slot){
+    return slot && w->combat ? w->combat[REWARD_OFFSET+slot] : 0;
+}
 static const unsigned char *enemy(const World *w,int id) {
     return w->combat+12+18*id;
 }
@@ -32,7 +35,10 @@ static void execute(const World *w, Field *s) {
     switch(i.op) {
     case HAS:     if (s->items & (1u<<i.a)) next=i.b; break;
     case IF_FLAG: if (s->flags & (1u<<i.a)) next=i.b; break;
-    case GIVE: s->items |= 1u<<i.a; break;
+    case GIVE:
+        if(!s->equipped && !(s->items & (1u<<i.a)) && bonus(w,i.a+1)) s->equipped=i.a+1;
+        s->items |= 1u<<i.a;
+        break;
     case SET: s->flags |= 1u<<i.a; break;
     case SAY: s->dialogue=true; break;
     case WARP:
@@ -108,6 +114,12 @@ static void interact(const World *w, Field *s, enum Key key) {
 void field_input(const World *w, Field *s, enum Key key) {
     s->moved=0;
     if(s->cleared) return;
+    if(key>=UNEQUIP && key<=EQUIP_LAST){
+        if(s->paused || s->script!=NO_SCRIPT) return;
+        int slot=key-UNEQUIP;
+        if(!slot || (bonus(w,slot) && (s->items & (1u<<(slot-1))))) s->equipped=slot;
+        return;
+    }
     if(key==HERB){
         if(!s->paused && s->script==NO_SCRIPT && s->medicine && s->wounds && w->combat && w->combat[11]){
             s->wounds-=w->combat[11];
@@ -177,7 +189,7 @@ void field_input(const World *w, Field *s, enum Key key) {
            (!s->ally_guard || (ally && counter))) s->enemy-=c[3];
         if(s->hp && s->heal!=1 && (!s->guard || (!ally && counter))){
             s->enemy-=c[1];
-            if(field_enabled(s,c[4])) s->enemy-=c[5];
+            s->enemy-=bonus(w,s->equipped);
             if(field_enabled(s,c[6])) s->enemy-=c[8];
         }
         s->heal=0;
@@ -189,7 +201,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->turn++;
             return;
         }
-        int reward=c[12+8*18];
+        int reward=c[REWARD_OFFSET];
         if(reward){
             s->gold+=reward;
             if(s->gold>9999) s->gold=9999;

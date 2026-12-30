@@ -32,7 +32,7 @@ try {
   await press('ArrowUp');
   await press('a');
   await checkScale(3);
-  async function checkShades(selector=".screen canvas"){
+  async function checkShades(selector=".screen canvas",expected=[0,85,170,255]){
     const shades=await page.locator(selector).evaluate(canvas=>{
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
       const values=new Set();
@@ -43,7 +43,7 @@ try {
       }
       return [...values].sort((a,b)=>a-b);
     });
-    assert.deepEqual(shades,[0,85,170,255]);
+    assert.deepEqual(shades,expected);
   }
   assert.equal(await read('bridge'),'未開通');
   await checkShades();
@@ -71,6 +71,20 @@ try {
     assert.equal(await picture(),before);
     assert.equal(await read('warning'),'');
   };
+  for(const k of ['a','a','a','ArrowRight','ArrowRight','ArrowUp','a','a',...Array(14).fill('ArrowRight'),'ArrowDown','a','a','m','ArrowLeft']) await press(k);
+  assert.match(await read('speech'),/銛.*5 → 5/);
+  await click('down');
+  assert.match(await read('speech'),/斧.*5 → 7/);
+  await checkShades(".screen canvas",[0,85,255]);
+  if(process.env.FIELD_SCREENSHOT) await page.locator('.screen canvas').screenshot({path:process.env.FIELD_SCREENSHOT+'.equip.png'});
+  await click('action');
+  assert.match(await read('party'),/攻撃 7.*装備 斧/);
+  await page.click('#checkpoint');
+  await page.reload();
+  await page.click('#resume');
+  await switchTo('wasm');
+  assert.match(await read('party'),/攻撃 7.*装備 斧/);
+  await click('reset');
   await switchTo('wasm');
   await click('pause');
   await press('a');

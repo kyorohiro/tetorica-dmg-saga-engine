@@ -6,11 +6,13 @@ const classic={hp:9,attack:3,enemies:[{name:'潮ガニ',kana:'しおがに',hp:1
 export const rules=w=>w.combat??classic;
 export const spriteFor=(enemy,index)=>enemy.sprite??(index===1?'rock':'crab');
 export const move=b=>b.foe.moves[(b.turn-1)%b.foe.moves.length];
+export const weapons=w=>w.combat?.weapons??(w.combat?.weapon?[w.combat.weapon]:[]);
+export const equipped=(w,s)=>weapons(w).find(v=>v.item===s.equipped);
 export function party(w,s){
-  const {hp,attack,ally,weapon,growth}=rules(w);
-  const joined=ally&&s.flags[ally.flag],armed=weapon&&s.items.includes(weapon.item);
+  const {hp,attack,ally,growth}=rules(w);
+  const joined=ally&&s.flags[ally.flag],weapon=equipped(w,s);
   const trained=growth&&s.flags[growth.flag];
-  return {hp:hp+(trained?growth.hp:0),attack:attack+(armed?weapon.attack:0)+(trained?growth.attack:0),
+  return {hp:hp+(trained?growth.hp:0),attack:attack+(weapon?.attack??0)+(trained?growth.attack:0),
     assist:joined?ally.attack:0,level:trained?2:1};
 }
 export function battle(w,s,index=0){
@@ -73,11 +75,13 @@ export function fight(w,s,key){
 
 // Fixed transfer format shared by native fixtures and WASM. One-based condition slots.
 export function combatBytes(w,bits){
-  const {hp,attack,ally,weapon,growth,enemies}=rules(w);
+  const {hp,attack,ally,growth,enemies}=rules(w);
   const slot=k=>bits.indexOf(k)+1;
-  const bytes=new Uint8Array(12+8*18+1);
-  bytes[bytes.length-1]=w.combat?.reward??0;
-  bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,slot(weapon?.item),weapon?.attack??0,
+  const reward=12+8*18;
+  const bytes=new Uint8Array(reward+1+16);
+  bytes[reward]=w.combat?.reward??0;
+  for(const weapon of weapons(w)) bytes[reward+slot(weapon.item)]=weapon.attack;
+  bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,0,0,
     slot(growth?.flag),growth?.hp??0,growth?.attack??0,ally?.hp??0,w.combat?.medicine?.count??0,w.combat?.medicine?.heal??0]);
   enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,(+m.counter)|(m.target==='ally'?2:0)])],12+i*18));
   return bytes;

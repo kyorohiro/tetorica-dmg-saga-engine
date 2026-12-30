@@ -25,7 +25,10 @@ test('combat JSON survives export, rejects invalid actions, names, IDs and dangl
     w=>w.combat.ally.hp=-1,
     w=>w.combat.enemies[0].moves[0].target='unknown',
     w=>w.combat.ally.flag='spear',
-    w=>w.combat.weapon.item='light',
+    w=>w.combat.weapons[0].item='light',
+    w=>w.combat.weapons[1].item='spear',
+    w=>w.combat.weapons[1].attack=256,
+    w=>w.combat.weapon=w.combat.weapons[0],
     w=>w.combat.growth.hp=0,
     w=>w.scripts.keeper[1]=['BATTLE',2],
     w=>w.scripts.keeper[1]=['BATTLE',null]
@@ -128,4 +131,24 @@ test('enemy edits stay local until accepted and preserve BATTLE references acros
   assert.deepEqual(w.scripts.guard[battle],['BATTLE',1]);
   assert.deepEqual(w.scripts.keeper[1],['BATTLE']);
   assert.equal(parseProject(JSON.stringify(w)).combat.enemies[1].hp,50);
+});
+
+test('legacy single weapon still equips on pickup and conflicting definitions are rejected',async()=>{
+  const old=structuredClone(adventure);
+  const parse=()=>parseProject(JSON.stringify(old));
+  old.combat.weapon=old.combat.weapons[0];
+  assert.throws(parse,/weapon/);
+  delete old.combat.weapon;
+  old.combat.weapons.push(old.combat.weapons[0]);
+  assert.throws(parse,/weapons/);
+  old.combat.weapon=old.combat.weapons[0];
+  delete old.combat.weapons;
+  const w=parse(),s=start(w);
+  const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+  for(const k of ['action','action','action','right','right','up','action','action']){
+    input(w,s,k);
+    c.send(k);
+    assert.ok(c.check(s),k);
+  }
+  assert.equal(s.equipped,'spear');
 });

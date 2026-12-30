@@ -1,12 +1,12 @@
 import {npcDirections,npcSheet,actorSheet,frames} from '../docs/engine/sprites.mjs';
 import {combatBytes} from '../docs/engine/combat.mjs';
 import assert from 'node:assert/strict';
-import {actors,exitFor,stateIds,actorKinds} from '../docs/engine/field.mjs';
+import {actors,exitFor,stateIds,actorKinds,fieldKeys} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
 import {terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
 
-export const keys=['up','down','left','right','action','pause','step','herb'];
+export const keys=fieldKeys(ferry);
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
 export const bits=stateIds(ferry);
 export function id(list,name){

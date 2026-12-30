@@ -5,8 +5,14 @@ import {parseProject} from './project.mjs';
 const story=structuredClone(ferry);
 story.combat=JSON.parse(await readData('./combat.json'));
 story.state.items.spear='銛';
+story.state.items.axe='斧';
+story.scripts.axe=[
+  ['HAS','axe',4],['GIVE','axe'],['SAY','おのを てにいれた！'],['END'],
+  ['SAY','からっぽだ。'],['END']
+];
 const cape=story.maps.cape;
 cape.npcs=[cape.npc,{name:'宿屋',script:'inn',x:9,y:6},{name:'薬屋',script:'shop',x:8,y:6}];
+cape.npcs.push({kind:'chest',name:'斧の宝箱',script:'axe',openWhen:'axe',x:7,y:6});
 delete cape.npc;
 story.scripts.inn=[['INN',8],['END']];
 story.scripts.shop=[['SHOP',4],['END']];
@@ -19,7 +25,7 @@ story.scripts.angler=[
   ['SAY','あかりが みえる！'],['END']
 ];
 story.scripts.weapon=[
-  ['HAS','spear',4],['GIVE','spear'],['SAY','もりを そうびした！'],['END'],
+  ['HAS','spear',4],['GIVE','spear'],['SAY','もりを てにいれた！'],['END'],
   ['SAY','からっぽだ。'],['END']
 ];
 story.state.flags.victory='潮ガニ撃退';
@@ -40,6 +46,6 @@ story.scripts.guard.splice(8,3,
   ['SAY','ここからも あかりが みえるよ！\nふねが かえってきた！'],
   ['CLEAR'],['END']);
 story.hints[0].text='渡し守への報告を終えました。';
-story.hints[1].text='灯台の南西に宿屋と薬屋。西岸へ戻り、渡し守の前で岩ガニを撃退しよう。';
+story.hints[1].text='灯台の南西に宿屋・薬屋と斧の宝箱。M で装備変更。西岸の渡し守へ戻ろう。';
 story.hints[3].text='橋の手前の宝箱に銛がある。橋を渡って東の灯台へ。';
 export const adventure=parseProject(JSON.stringify(story));

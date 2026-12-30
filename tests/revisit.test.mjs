@@ -100,11 +100,11 @@ test('Local SM83: replay progress handlers and rebuild the full placement list',
   assert.deepEqual(counts,{'12':34,'13':5,'14':68,'15':73,'18':200,'4b':528});
 });
 
-test('Local SM83: A button selects the expected dialogue before and after re-entry',{
+test('Local SM83: A button selects dialogue and follows changed branches on re-entry',{
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 },async()=>{
   const {createCpu}=await import(cpu);
-  let entries=0, absent=0;
+  let entries=0, absent=0, decisions=0, calls=0;
   survey((rom,map,steps,result,{actor,side,move,terrain,values,bits})=>{
     function visit(state,flags,target,trace){
       const ram=new Uint8Array(65536);
@@ -119,11 +119,26 @@ test('Local SM83: A button selects the expected dialogue before and after re-ent
       ram.set([move.x-5,move.y-4,80,64],0xc42c);
       ram[0xc436]=side^1;
       ram.fill(255,0xc442,0xc444);
-      const stop=Error('first script fetch');
+      const stop=Error('script checkpoint');
+      const fetched=[];
+      let decision, followCall=false;
       let searched=false, slot, entry;
       const call=createCpu(a=>{
         if(a===0x710) entry=[ram[0x2100],ram[0xffa2]+256*ram[0xffa3]];
-        if(a===0x711) throw stop; // RST 30 returned the first opcode in A
+        if(a===0xbdc) decision={id:call.save().registers[3]&31}; // E before 063E
+        if(a===0xbdf) decision.value=call.save().registers[7];
+        if(a===0x711){ // RST 30 returned the opcode in A
+          const op=call.save().registers[7];
+          fetched.push([...entry,op]);
+          if(!result.branch || followCall) throw stop;
+          if(decision){
+            if(op!==0x19) throw stop;
+            followCall=true;
+          }
+          assert.ok(fetched.length<512);
+        }
+        // Skip glyphs, line breaks and name output after operand fetch.
+        if([0x728,0x731,0x754,0xe06,0x1045].includes(a)) return 0xc9;
         if(a===0x3077){
           const r=call.save().registers;
           slot=256*r[4]+r[5]; // HL returned by 3183
@@ -155,12 +170,31 @@ test('Local SM83: A button selects the expected dialogue before and after re-ent
       const pose=ram[slot+5];
       assert.equal((pose>>4)&3,target.pose===3?target.direction:side,label);
       assert.throws(()=>call(0x391d),e=>e===stop,label);
-      assert.deepEqual(entry,[trace[0].bank,trace[0].pc],label);
-      assert.equal(call.save().registers[7],trace[0].op,label);
+      const expected=[];
+      for(const [index,step] of trace.entries()){
+        const {bank,pc,op}=step;
+        expected.push([bank,pc,op]);
+        if(!result.branch) break;
+        if(step.op===0x15){
+          assert.deepEqual(decision,{id:step.id,value:step.value},label);
+          const next=trace[index+1];
+          expected.push([bank,pc+(step.pass?3:7),next.op]);
+          if(next.op===0x19){
+            const dest=trace[index+2];
+            expected.push([dest.bank,dest.pc,dest.op]);
+            calls++;
+          }
+          decisions++;
+          break;
+        }
+        for(let i=1;i<(step.run?.length??1);i++)
+          expected.push([bank,pc+i,rom[(bank-1)*0x4000+pc+i]]);
+      }
+      assert.deepEqual(fetched,expected,label);
       entries++;
     }
     visit(values,bits,actor,steps);
     visit(result.state,result.flags,result.next,result.steps);
   });
-  assert.deepEqual({entries,absent},{entries:645,absent:27});
+  assert.deepEqual({entries,absent,decisions,calls},{entries:645,absent:27,decisions:40,calls:34});
 });

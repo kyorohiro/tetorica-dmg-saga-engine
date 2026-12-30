@@ -254,6 +254,10 @@ async function checkLocalRom(page,errors) {
       await page.getByRole('button',{name:'前の分岐に戻る'}).click();
     }
   }
+  await page.fill('#filter','0E:10');
+  await page.click('nav button');
+  assert.equal(await page.textContent('#map'),'07:4807');
+  assert.match(await page.textContent('#refs'),/0E:10.*0E:11.*0E:12/);
   await page.fill('#filter','0E:07');
   await page.click('nav button');
   assert.equal(await page.textContent('#map'),'07:65D8');

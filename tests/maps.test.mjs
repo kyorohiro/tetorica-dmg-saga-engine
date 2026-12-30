@@ -225,16 +225,17 @@ test('Local 05:D7 fixed predecessors and state-06 terrain branches',{skip:!exist
   }
 });
 
-test('Local viewer: all 521 observed table references resolve to searchable placements',
+test('Local viewer: all 537 observed table references resolve to searchable placements',
   {skip:!existsSync('w/roms/SaGa2.gb')},()=>{
   const rom=readFileSync('w/roms/SaGa2.gb');
   const maps=inventory(rom.subarray(0x1c000,0x20000),{include0E:true});
   assert.equal(maps.length,219);
   const refs=new Map(maps.flatMap(m=>m.refs.map(ref=>[ref,m])));
-  assert.equal(refs.size,521);
+  assert.equal(refs.size,537);
   const state=new Uint8Array(32), bits=new Uint8Array(256);
-  for(const [type,base,count] of [[5,0x4000,256],[6,0x4400,255],[14,0x6f80,10]]){
+  for(const [type,base,count] of [[5,0x4000,256],[6,0x4400,255],[14,0x6f80,32]]){
     for(let arg=0;arg<count;arg++){
+      if(type===14 && arg>=10 && arg<16) continue;
       const ref=[type,arg].map(n=>n.toString(16).toUpperCase().padStart(2,'0')).join(':');
       const map=refs.get(ref);
       const [move]=transfers(rom,[{events:[{type,arg,destination:base+4*arg}]}],state,bits);
@@ -245,5 +246,9 @@ test('Local viewer: all 521 observed table references resolve to searchable plac
   }
   assert.equal(refs.get('0E:07'),refs.get('0E:08'));
   assert.equal(refs.has('06:FF'),false);
-  assert.equal(refs.has('0E:0A'),false);
+  for(const arg of [10,15,32]){
+    assert.equal(refs.has('0E:'+arg.toString(16).toUpperCase().padStart(2,'0')),false);
+    const [move]=transfers(rom,[{events:[{type:14,arg,destination:0x6f80+4*arg}]}],state,bits);
+    assert.equal(move.address,undefined);
+  }
 });

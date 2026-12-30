@@ -53,6 +53,9 @@ function mapAt(bank, address) {
   return {address, rows, entries, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
 }
 
+// Script transfers and the sixteen destinations of the travel menu.
+function observed0E(i) { return (i>=0 && i<=9) || (i>=0x10 && i<=0x1f); }
+
 export function inventory(bank,{include0E=false}={}) {
   const maps = new Map();
   function add(offset,ref) {
@@ -61,8 +64,8 @@ export function inventory(bank,{include0E=false}={}) {
     maps.get(address).refs.push(ref);
   }
   for (let i = 0; i < 511; i++) add(i*4,(i < 256 ? '05' : '06') + ':' + hex(i & 255));
-  // Only the ten observed arguments. Keep the original survey population by default.
-  if (include0E) for (let i=0;i<=9;i++) add(0x2f80+i*4,'0E:'+hex(i));
+  // Keep the original survey population by default.
+  if (include0E) for (let i=0;i<=0x1f;i++) if (observed0E(i)) add(0x2f80+i*4,'0E:'+hex(i));
   return [...maps.values()].sort((a,b) => a.address-b.address);
 }
 
@@ -104,7 +107,7 @@ export function transfers(rom, steps, values, bits, {player,saved}={}) {
         record=saved;
       } else if (event.destination!=null) {
         const p=event.destination-0x4000;
-        if (p>=0 && p+4<=bank.length && !(event.type===14 && event.arg>9))
+        if (p>=0 && p+4<=bank.length && (event.type!==14 || observed0E(event.arg)))
           record=bank.subarray(p,p+4);
         saved=record && player ? savePosition(player,record[3]) : undefined;
       } else continue;

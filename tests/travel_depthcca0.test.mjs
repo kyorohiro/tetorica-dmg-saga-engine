@@ -72,7 +72,7 @@ test('会話プレビューで命令19・16・47の退避量を集計', {skip:!e
       }
     }
   }
-  assert.deepEqual(counts,{4:4052,8:2382,12:448,15:898,19:300});
+  assert.deepEqual(counts,{4:4004,8:2430,12:448,15:898,19:300});
   assert.deepEqual(rootsAtPeak,new Set([8,0x122]));
 });
 

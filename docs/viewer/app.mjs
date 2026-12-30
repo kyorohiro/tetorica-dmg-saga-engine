@@ -643,7 +643,7 @@ function previewScript(out,result,player,talk) {
           item.append(line);
         }
         if (s.terminator!=null) item.append(hex(s.terminator)+' · FF 終端 ');
-        if (s.notification) item.append('秘宝取得の通知 01:02 → '+hex(s.notification.bank)+':'+hex(s.notification.pc));
+        if (s.notification) item.append((s.notification.itemId!=null?'アイテム取得の通知 01:07 → ':'秘宝取得の通知 01:02 → ')+hex(s.notification.bank)+':'+hex(s.notification.pc));
         else if (s.fieldReturn!=null) item.append('復帰 → '+hex(s.bank)+':'+hex(s.fieldReturn));
       }
       list.append(item);

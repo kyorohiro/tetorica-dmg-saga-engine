@@ -121,7 +121,7 @@ export function dialogue(rom, entry, values, answers=[]) {
       // 0B28 exits the current interpreter loop. 089A restores the caller.
       const caller=stack.pop();
       if (!caller) return {steps,end:'finished'};
-      if (origin.relic!=null) step.relicEnd=true;
+      if (origin.relic!=null || origin.itemId!=null) step.notificationEnd=true;
       ({bank,pc,origin}=caller);
       step.resume={bank,pc};
       continue;
@@ -171,17 +171,36 @@ export function dialogue(rom, entry, values, answers=[]) {
       }
       continue;
     }
-    // 3F4E supplies C71D to notification 01:02. Other 1C sources are unknown here.
-    if (op===0x1c && origin.relic!=null) {
+    // 109F / 10D4. A standalone notification does not provide C71D.
+    if (op===0x1c || op===0x22) {
       if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
-      if (rom[offset+1]!==0x20) return {steps,end:'unsupported'};
-      const address=0x6e40+8*origin.relic;
-      if (0x38000+address+8>rom.length) return {steps,end:'boundary'};
+      const relic=op===0x1c, arg=rom[offset+1];
+      const literal=!relic && arg===0xff;
+      if (!literal && arg!==(relic?0x20:0)) return {steps,end:'unsupported'};
+      const size=literal?3:2;
+      if (pc+size>0x8000 || offset+size>rom.length) return {steps,end:'boundary'};
+      const id=literal?rom[offset+2]:relic?origin.relic:origin.itemId;
+      const name=relic?'秘宝名':'アイテム名';
       step.command=op;
-      step.arg=0x20;
-      step.source='秘宝名 C71D = '+hex(origin.relic)+' → 0F:'+hex(address);
-      step.run=textRun(rom,15,address,8);
-      if (step.run.length!==8) return {steps,end:'unsupported'};
+      step.arg=arg;
+      step.source=name+(literal?' 固定番号':' C71D');
+      if (id==null) {
+        step.placeholder='〔'+step.source+'〕';
+      } else {
+        const address=(relic?0x6e40:0x6640)+8*id;
+        if (0x38000+address+8>rom.length) return {steps,end:'boundary'};
+        step.source+=' = '+hex(id)+' → 0F:'+hex(address);
+        step.run=textRun(rom,15,address,8);
+        if (step.run.length!==8) return {steps,end:'unsupported'};
+      }
+      pc+=size;
+      continue;
+    }
+    if (op===0x32) {
+      if (pc+2>0x8000 || offset+2>rom.length) return {steps,end:'boundary'};
+      if (rom[offset+1]!==0x13) return {steps,end:'unsupported'};
+      step.arg=0x13;
+      step.source='持ち物の選択（FF は再入力、選択完了を仮定）';
       pc+=2;
       continue;
     }
@@ -370,11 +389,11 @@ export function dialogue(rom, entry, values, answers=[]) {
           state[31]=mount.vehicle;
         }
         pc=step.fieldReturn;
-        const relic=step.events.find(e=>e.type===0x0a);
-        if (relic) {
-          const next=scriptEntry(rom,1,2);
+        const reward=step.events.find(e=>e.type===0x0a || e.item);
+        if (reward) {
+          const next=scriptEntry(rom,1,reward.item?7:2);
           if (next.kind!=='script') return {steps,end:next.kind};
-          step.notification={...next,relic:relic.arg};
+          step.notification=reward.item ? {...next,itemId:reward.arg} : {...next,relic:reward.arg};
           if (!enter(step.notification)) return {steps,end:'revisit'};
         }
         continue;
@@ -402,7 +421,7 @@ export function dialogueBlocks(steps) {
   const blocks=[];
   let text='';
   for (const step of steps) {
-    if (step.notification || step.relicEnd) {
+    if (step.notification || step.notificationEnd) {
       if (text.trim()) blocks.push(text);
       text='';
     }

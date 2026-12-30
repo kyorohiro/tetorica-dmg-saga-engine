@@ -387,7 +387,7 @@ async function checkLocalRom(page,errors) {
   await page.selectOption('#player','0');
   await page.click('#talk');
   await page.locator('#talkResult').getByText('一致なし（4バイト飛ばす）').click();
-  assert.match(await page.textContent('#talkResult ol'),/0A:43BE.*0B 1D.*満杯.*0C:7E9D.*0A:43C1/);
+  assert.match(await page.textContent('#talkResult ol'),/0A:43BE.*0B 1D.*満杯.*0C:7E9D.*通知 01:07.*0A:4287.*C71D = 1D.*0F:6728.*0A:43C1/);
   await page.fill('#filter','4CC9');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(2) button');

@@ -79,7 +79,7 @@ test('会話の入口から戦闘開始までの深さ',{skip:!existsSync(file)}
     }
     visit(new Uint8Array(32),[],[]);
   }
-  assert.deepEqual(ends,{finished:21114,battle:375,unsupported:5,restart:1});
+  assert.deepEqual(ends,{finished:21119,battle:375,restart:1});
   assert.deepEqual(transfers,new Map([
     ['3 7d93 9e',1],['3 781a 9f',255],['1e9 781a 9f',1],['207 7d93 9e',1]
   ]));
@@ -88,7 +88,6 @@ test('会話の入口から戦闘開始までの深さ',{skip:!existsSync(file)}
     '9 4746 198 5e98 88','3c 5357 1d0 66bc dc','41 53b1 1e4 70b2 5','42 53ec ad 686e 0'
   ]));
   assert.deepEqual(stops,new Set([
-    'unsupported 102 423f','unsupported 106 4280','unsupported 107 4287',
-    'unsupported 124 44fc','unsupported 132 44fc','restart 1e8 7818'
+    'restart 1e8 7818'
   ]));
 });

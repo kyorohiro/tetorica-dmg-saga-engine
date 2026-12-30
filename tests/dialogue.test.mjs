@@ -299,10 +299,15 @@ test('19 0B resumes after an item ID and stops on missing counts or unknown FF',
   const rom=new Uint8Array(0x40000);
   rom.set([0x19,11,0x1d,0x80,0],start.pc);
   rom[0x33e9d]=0xfe;
+  rom.set([0,0x42],0x2800e);
+  rom.set([0x22,0,0],0x28200);
+  rom.fill(0x82,0x3e728,0x3e730);
   const {steps,end}=dialogue(rom,start,[]);
   assert.equal(end,'finished');
   assert.equal(steps[0].events[0].item.uses,0xfe);
-  assert.equal(steps[1].pc,start.pc+3);
+  assert.equal(steps[1].run.text,'22222222');
+  assert.deepEqual(steps[2].resume,{bank:1,pc:start.pc+3});
+  assert.equal(steps[3].pc,start.pc+3);
   assert.equal(dialogue(rom.subarray(0,0x33e9d),start,[]).end,'boundary');
   rom[start.pc+2]=255;
   assert.equal(dialogue(rom,start,[]).end,'exception');
@@ -632,7 +637,7 @@ test('Relic notification reads each name from the active event, then resumes the
     assert.deepEqual(steps[3].resume,{bank:1,pc:start.pc+4});
     assert.deepEqual(dialogueBlocks(steps),['0',String(id%10).repeat(8),'1']);
   }
-  assert.equal(dialogue(rom,{bank:10,pc:0x4200},[]).end,'unsupported');
+  assert.deepEqual(dialogueBlocks(dialogue(rom,{bank:10,pc:0x4200},[]).steps),['〔秘宝名 C71D〕']);
   rom[0x28201]=0x21;
   assert.equal(dialogue(rom,start,[]).end,'unsupported');
 });
@@ -744,4 +749,19 @@ test('Local Door and Teleport scripts retain Goddess and select consecutive tran
     for(const step of result.steps) applyStep(step,state,flags);
     assert.deepEqual([state[0],state[13]],[11,4]);
   }
+});
+
+test('Item and window operands stop at the bank boundary and reject unknown forms',()=>{
+  const rom=new Uint8Array(0xc000);
+  for(const bytes of [[0x1c],[0x22],[0x22,255],[0x32]]){
+    const pc=0x8000-bytes.length;
+    rom.set(bytes,pc);
+    assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
+  }
+  for(const op of [0x1c,0x22,0x32]){
+    rom.set([op,1,0],start.pc);
+    assert.equal(dialogue(rom,start,[]).end,'unsupported');
+  }
+  rom.set([0x22,0,0],start.pc);
+  assert.deepEqual(dialogueBlocks(dialogue(rom,start,[]).steps),['〔アイテム名 C71D〕']);
 });

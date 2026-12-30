@@ -2624,7 +2624,7 @@ test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
 test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,async()=>{
   const calls=[];
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
-  let talking=false,terrain;
+  let talking=false,terrain,fieldKeys;
   const battles=[];
   let south=false, encounters=0, victories=0;
   let branchProbe=false;
@@ -2632,6 +2632,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
     if(south){
       if(pc===0x28a1) encounters++;
+      if(bank===10 && pc===0x710 && r[0xffa2]===0x90 && r[0xffa3]===0x7f) assert.fail("Battle B input leaked into field dialogue");
       if(pc===0x2cbe || dialogue.has(pc)) return 0xc9; // skip transition and dialogue display
       if(pc===0x3844 || pc===0x3887) return 0; // omit display writes on layer change
     }
@@ -2653,10 +2654,11 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
         r[0xd50a]=255;
       }
       if(pc>=0x4000 && pc<=0x4002) return [0xc3,0x17,0x42][pc-0x4000];
-      if(pc===0x4157) r[0xff89]=2;
+      if(pc===0x4157){fieldKeys=r[0xff89];r[0xff89]=2;}
       if([0x20,0x550,0x437e,0x1915].includes(pc)) return 0xc9;
     }
     if(pc===0xf10){
+      r[0xff89]=fieldKeys;
       if(r[0xc7f3]===0xff) victories++;
       assert.equal(r[0xc763],0);
       r.set(terrain,0xd000);
@@ -2669,7 +2671,8 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
   for(const [id,stage,via,total=67,skipChest=false] of [
     [0xb1,0,false],[0xc5,0,false],[0xb1,0,true],
     [0xb7,3,false],[0xb7,3,true],[0xb7,3,false,1],[0xb7,3,true,1],
-    [0xa8,0,false,67],[0xa8,0,true,67],[0xa8,0,false,67,true],[0xa8,0,true,67,true]
+    [0xa8,0,false,67],[0xa8,0,true,67],[0xa8,0,false,67,true],[0xa8,0,true,67,true],
+    [0xa3,0,false,59],[0xa3,0,true,59]
   ]){
     call.restore(base);
     ram.fill(0,0xc000);
@@ -2683,7 +2686,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     ram[0xc2fd]=0xf3;
     ram[0xc0a9]=38;
     if(stage===3){ram[0xc2a0]=0xe4;ram[0xc2f6]=0xa0;call(0x0f48);}
-    south=id===0xa8;
+    south=id===0xa8 || id===0xa3;
     encounters=victories=0;
     if(south){
       ram[0xff44]=0x90;
@@ -2691,6 +2694,12 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       ram[0xc2fd]=0xe3;
       ram.set([0xf9,0x5f],0xc2a5);
       call(0xf48);
+    }
+    if(id===0xa3){
+      ram[0xc302]=0xc0;
+      ram[0xc2fd]=0xd3;
+      ram.set([0xbe,0x5f],0xc2a5);
+      ram.set([3,7,80,64],0xc42c);
     }
     ram.set([id,6],0xc442);
     call(0x391d);
@@ -2707,6 +2716,33 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       }
     }
     const location=()=>[ram[0xc2a5]+256*ram[0xc2a6],(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255];
+    if(id===0xa3){
+      walk('U'.repeat(8));
+      assert.deepEqual(location(),[0x5fc9,21,29]);
+      ram[0xff89]=1;
+      call(0x1a43);
+      ram[0xff89]=0;
+      assert.equal(battles.at(-1),2);
+      assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4],[67,13]);
+      function ride(direction,end){
+        const start=location()[0];
+        for(let n=0;n<1200 && location()[0]===start;n++){
+          ram[0xff89]=location()[2]===end?0:direction;
+          call(0x1a43);
+        }
+        ram[0xff89]=0;
+        assert.notEqual(location()[0],start);
+      }
+      for(const leg of ['U14R16D4L1D3R2D3L2D3R2D3L1D2','D1L1D3R2D3L2D3R2D3L1D10','D1R28U8L1U1']){
+        for(const [,key,n] of leg.matchAll(/([UDLR])(\d+)/g)) walk(key.repeat(Number(n)));
+      }
+      ride(64,1);
+      walk('RRRRRRRUU');
+      ride(128,63);
+      walk('LLLLLLLLUU');
+      assert.deepEqual(location(),[0x6010,32,41]);
+      assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc2fd],ram[0xc2fe]>>4,ram[0xc302]>>4,ram[0xc2d9]],[0,0,0xe3,0,13,67]);
+    }
     if(south){
       talking=true;
       walk('UUUUU');
@@ -2775,7 +2811,10 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       id===0xb7?[0x31,0x6ba]:[0x31,0x31,0x6ba]);
     assert.equal(ram[0xc302],via?0xe0:0xd0);
     if(!south && stage!==3) continue;
-    if(south) assert.deepEqual([encounters,victories],[15,15]);
+    if(south){
+      const expected=id===0xa3?19:15;
+      assert.deepEqual([encounters,victories,ram[0xc324]&4],[expected,expected,0]);
+    }
     walk('RRRRRRRRRUU');
     assert.deepEqual(location(),[0x6010,32,29]);
     talking=true;
@@ -2878,5 +2917,5 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     }
     talking=false;
   }
-  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129]);
+  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,2,1,129,128,2,1,129,128]);
 });

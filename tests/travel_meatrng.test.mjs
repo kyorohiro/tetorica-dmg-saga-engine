@@ -36,13 +36,26 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   const nextTurns=[],orders=[],firstSkips=[],secondSkips=[[],[],[]];
   const skipHistory=[], zeroAt=[];
   const allyHP=()=>Array.from({length:5},(_,slot)=>word(0xd041+256*slot));
-  let hp,trace;
+  const chainsaws={},boundaries=[];
+  let hp,trace,comparison,override;
   let nextMenu,reference;
   let control,expected;
   let seed,consumed,before,menu,accept,party,afterGrowth,meat,input,reward;
   const call=createCpu(pc=>{
     if(skip.has(pc)||pc===0x2cbe||pc===0x28fd||pc===0x18) return 0xc9;
     const bank=r[0x2100];
+    if(bank===12 && trace && pc===0x5710 && !comparison){
+      assert.equal(r[0xcf13],0x4a);
+      if(override!==undefined){
+        assert.deepEqual([r[0xcf15],word(0xcf74),r[0xcfa5],hp[0]],[0,61,36,324]);
+        r[0xcfa5]=override;
+      }
+      comparison={slot:r[0xcf15],left:word(0xcf74),right:r[0xcfa5]};
+    }
+    if(bank===12 && comparison && (pc===0x5718 || pc===0x5727)){
+      assert.equal(pc,comparison.left>comparison.right?0x5727:0x5718);
+      comparison.branch=pc;
+    }
     if(bank===12 && trace && (pc===0x694e || pc===0x5744 || pc===0x6969 || pc===0x6995) && trace.at(-1)?.pc!==pc){
       const slot=r[0xcf15], base=0xd000+256*slot;
       trace.push({pc,id:r[0xcf13],slot,index:r[0xcf16],damage:word(0xcf74),
@@ -100,6 +113,21 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
       if(pc===0x41bd){
         const [,,d,e]=call.save().registers;
         const i=r[0xd802], after=allyHP();
+        if(comparison){
+          const {slot,left,right,branch}=comparison;
+          assert.equal(r[256*d+e+3],0x4a);
+          assert.ok(branch && hp[slot]>0);
+          const success=branch===0x5727;
+          assert.deepEqual(trace.map(t=>t.pc),success?[0x5744,0x6969,0x6995]:[]);
+          assert.deepEqual(after,hp.map((v,j)=>success && j===slot?0:v));
+          comparison=null;
+          if(override!==undefined){
+            boundaries.push([right,after[slot]]);
+            throw end;
+          }
+          const key=[left,right,after[slot]===0?hp[slot]:'unchanged'].join('/');
+          chainsaws[key]=(chainsaws[key]??0)+1;
+        }
         orders.at(-1).actions.push([i,d-0xd0,e]);
         for(let slot=0;slot<after.length;slot++){
           if(after[slot]) zeroAt[slot]=null;
@@ -220,7 +248,8 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
     call(0x1a43);
   }
   const state=call.save(),arrival=r.slice();
-  for(seed=0;seed<256;seed++) for(accept of [false,true]){
+  function run(){
+    trace=comparison=null;
     zeroAt.length=0;
     nextMenu=null;
     nextTurns.length=orders.length=0;
@@ -235,6 +264,9 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
       step(128);
       assert.fail('次戦の行動列に未到達');
     }catch(e){if(e!==end) throw e;}
+  }
+  for(seed=0;seed<256;seed++) for(accept of [false,true]){
+    run();
     assert.deepEqual(events,[0x2b85,0x4000,0x4274,0x437e,0x4292,
       ...(meat===null?[]:accept?[0x1dd,0x4361]:[0x1dd]),0x4349,0x434e,0xf10,0x2b85]);
     const outcome=[meat,before,reward,afterGrowth,party.slice(32)];
@@ -273,6 +305,12 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
       [0xc0a9,196],[0xc0a9,197],[0xc0aa,4],[0xc0ab,4],[0xc0ab,5],[0xc0ab,6]
     ]);
   }
+  assert.deepEqual(chainsaws,{'61/90/unchanged':367,'30/42/unchanged':35,'61/36/324':8,'61/36/51':4});
+  // Repeat the same hit, varying only CFA5 at the comparison.
+  seed=13;
+  accept=true;
+  for(override of [60,61,62]) run();
+  assert.deepEqual(boundaries,[[60,0],[61,324],[62,324]]);
   // Seed, turn/position/slot/offset at HP loss, prior HP, skipped turn/position/slot, ID, damage (null for direct KO).
   assert.deepEqual(skipHistory,[
     [13,1,5,6,0x50,324,1,7,0,0x4a,null],

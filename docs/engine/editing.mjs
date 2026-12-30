@@ -1,4 +1,5 @@
-import {actors} from './field.mjs';
+import {destination,maxMaps} from './project.mjs';
+import {actors,exitFor} from './field.mjs';
 
 export function paintTile(w,map,x,y,t){
   const m=w.maps[map],rows=m.rows.map(r=>[...r]);
@@ -33,4 +34,59 @@ export function spliceCommand(code,pc,insert){
   }
   if(insert) code.splice(pc,0,['SAY','こんにちは。']);
   else code.splice(pc,1);
+}
+
+export function addMap(w,source){
+  if(Object.keys(w.maps).length>=maxMaps) throw Error('地図は16枚までです。');
+  let i=1;
+  while(w.maps['map'+i]) i++;
+  const id='map'+i;
+  const m=source?structuredClone(w.maps[source]):{rows:Array(10).fill('.'.repeat(16))};
+  m.name=source?m.name.slice(0,36)+'の複製':'新しい地図 '+i;
+  w.maps[id]=m;
+  return id;
+}
+
+export function checkRemoval(w,id){
+  const refs=[];
+  if(w.start.map===id) refs.push('開始地点');
+  for(const [script,code] of Object.entries(w.scripts)) code.forEach(([op,target],pc)=>{
+    if(op==='WARP'&&target===id) refs.push(script+' PC '+pc+' (WARP)');
+  });
+  w.hints?.forEach((h,i)=>{if(h.map===id) refs.push('案内文 hints['+i+']');});
+  if(refs.length) throw Error(id+' を削除できません。参照先を変更してください。 '+refs.join('、'));
+}
+
+export function removeMap(w,id){
+  checkRemoval(w,id);
+  delete w.maps[id];
+}
+
+export function bindExit(m,t,id){
+  if(m.exit){
+    m.exits=Object.fromEntries(['<','>'].filter(k=>m.rows.some(r=>r.includes(k))).map(k=>[k,m.exit]));
+    delete m.exit;
+  }
+  m.exits??={};
+  m.exits[t]=id;
+}
+
+export function connect(w,map,t,dest,x,y){
+  if(!destination(w,dest,x,y)) throw Error('人物がいない地面・道・花を選んでください。');
+  const m=w.maps[map],old=exitFor(m,t),code=w.scripts[old];
+  // A shared event or one containing story logic must stay intact.
+  const shared=old&&Object.entries(w.maps).some(([k,other])=>
+    actors(other).some(n=>n.script===old)||['<','>'].some(side=>
+      (k!==map||side!==t)&&(other.exits?.[side]===old||
+        other.exit===old&&other.rows.some(r=>r.includes(side)))));
+  let id=old;
+  if(!code||shared||code.length!==2||code[0][0]!=='WARP'){
+    if(Object.keys(w.scripts).length>=16) throw Error('移動用のイベントを作れません。上限は16本です。');
+    let i=1;
+    while(w.scripts['warp'+i]) i++;
+    id='warp'+i;
+  }
+  w.scripts[id]=[['WARP',dest,x,y],['END']];
+  bindExit(m,t,id);
+  return id;
 }

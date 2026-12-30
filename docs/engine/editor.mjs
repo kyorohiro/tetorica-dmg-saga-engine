@@ -1,9 +1,9 @@
 import {actors,exitFor} from './field.mjs';
-import {parseProject} from './project.mjs';
+import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
 import {person} from './art.mjs';
-import {paintTile,spliceCommand} from './editing.mjs';
+import {paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
 const tools={npc:'人物',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
@@ -96,8 +96,9 @@ export function editProject(world,map,apply){
     });
   }
 
-  function preview(){
-    const ctx=$('preview').getContext('2d'), image=ctx.createImageData(256,160);
+  function preview(id=map,picking=false){
+    const m=draft.maps[id];
+    const ctx=$(picking?'targetPreview':'preview').getContext('2d'), image=ctx.createImageData(256,160);
     function stamp(sheet,x,y,transparent){
       for(let j=0;j<sheet.rows*8;j++) for(let i=0;i<sheet.cols*8;i++){
         const shade=pixel(sheet.data,(j>>3)*sheet.cols+(i>>3),i,j);
@@ -107,16 +108,53 @@ export function editProject(world,map,apply){
         image.data[p+3]=255;
       }
     }
-    stamp(background(draft,{map,items:[draft.state.bridge],flags:{}}),0,0,false);
-    for(const n of actors(current())) stamp(person('down',true),n.x,n.y,true);
-    if(draft.start.map===map) stamp(person(draft.start.facing),draft.start.x,draft.start.y,true);
+    stamp(background(draft,{map:id,items:[draft.state.bridge],flags:{}}),0,0,false);
+    for(const n of actors(m)) stamp(person('down',true),n.x,n.y,true);
+    if(draft.start.map===id) stamp(person(draft.start.facing),draft.start.x,draft.start.y,true);
     ctx.putImageData(image,0,0);
-    [...$('cells').children].forEach((b,i)=>{
-      const x=i%16,y=i>>4,n=at(x,y);
-      b.title=x+','+y+' '+(n?.name??(isStart(x,y)?'開始地点':tools[current().rows[y][x]]));
+    [...$(picking?'targetCells':'cells').children].forEach((b,i)=>{
+      const x=i%16,y=i>>4,n=actors(m).find(a=>a.x===x&&a.y===y);
+      b.title=x+','+y+' '+(n?.name??(draft.start.map===id&&draft.start.x===x&&draft.start.y===y?'開始地点':tools[m.rows[y][x]]));
       b.setAttribute('aria-label',b.title);
-      b.setAttribute('aria-current',!!n&&n===npc);
+      b.setAttribute('aria-current',!picking&&!!n&&n===npc);
     });
+  }
+  function pickTarget(side,placement){
+    const picker=$('target'),select=$('targetMap');
+    const code=draft.scripts[exitFor(current(),side)];
+    const old=code?.find(r=>r[0]==='WARP');
+    $('targetNotice').textContent=!placement&&code&&(code.length!==2||!old)?
+      'この出口は直接移動に切り替わります。会話や条件を残すには「戻る」を押し、イベント内の WARP を編集してください。':'';
+    const ids=Object.keys(draft.maps);
+    options(select,ids,old?.[1]??ids.find(k=>k!==map)??map);
+    for(const option of select.options) option.textContent+=' · '+draft.maps[option.value].name;
+    select.onchange=()=>{
+      const id=select.value;
+      $('targetCells').replaceChildren(...Array.from({length:160},(_,i)=>{
+        const x=i%16,y=i>>4;
+        const b=button('',()=>{
+          picker.close();
+          attempt(()=>{
+            const rows=current().rows;
+            if(placement) paintTile(draft,map,placement.x,placement.y,side);
+            try {
+              const event=connect(draft,map,side,id,x,y);
+              refresh();
+              showScript(event);
+            } catch(e){
+              current().rows=rows;
+              throw e;
+            }
+          });
+        });
+        b.disabled=!destination(draft,id,x,y)||(id===map&&placement?.x===x&&placement.y===y);
+        return b;
+      }));
+      preview(id,true);
+    };
+    select.onchange();
+    $('cancelTarget').onclick=()=>picker.close();
+    picker.showModal();
   }
   function editableActors(){
     const m=current();
@@ -147,11 +185,11 @@ export function editProject(world,map,apply){
         editableActors().push(npc);
       }
     } else {
-      paintTile(draft,map,x,y,tool);
-      if('<>'.includes(tool)&&!exitFor(m,tool)){
-        m.exits??={};
-        m.exits[tool]=script||addScript();
+      if('<>'.includes(tool)&&!m.rows.some(r=>r.includes(tool))){
+        if(n||isStart(x,y)) throw Error('先に人物か開始地点を移動してください。');
+        return pickTarget(tool,{x,y});
       }
+      paintTile(draft,map,x,y,tool);
     }
     refresh();
     showScript(npc?.script??('<>'.includes(tool)?exitFor(m,tool):script));
@@ -173,14 +211,12 @@ export function editProject(world,map,apply){
       el.setAttribute('aria-label',tools[t]);
       options(el,scripts(),exitFor(m,t));
       el.onchange=()=>{
-        if(m.exit){
-          m.exits={'<':m.exit,'>':m.exit};
-          delete m.exit;
-        }
-        m.exits[t]=el.value;
+        bindExit(m,t,el.value);
         showScript(el.value);
       };
-      $('exits').append(button(tools[t],()=>showScript(exitFor(m,t))),el);
+      const link=button('出口の行き先',()=>pickTarget(t));
+      link.dataset.exit=t;
+      $('exits').append(button(tools[t],()=>showScript(exitFor(m,t))),el,link);
     }
   }
   function selectTool(t){
@@ -194,7 +230,24 @@ export function editProject(world,map,apply){
     return b;
   }));
   $('cells').replaceChildren(...Array.from({length:160},(_,i)=>button('',()=>attempt(()=>click(i%16,i>>4)))));
-  options($('editMap'),Object.keys(draft.maps),map);
+  function openMap(id){
+    const ids=Object.keys(draft.maps);
+    options($('editMap'),ids,id);
+    $('mapCount').textContent=ids.length+' / '+maxMaps;
+    $('addMap').disabled=$('copyMap').disabled=ids.length>=maxMaps;
+    $('editMap').onchange();
+  }
+  $('addMap').onclick=()=>attempt(()=>openMap(addMap(draft)));
+  $('copyMap').onclick=()=>attempt(()=>{
+    openMap(addMap(draft,map));
+    status.textContent='地形・人物を複製しました。イベントは元の地図と共有します。';
+  });
+  $('removeMap').onclick=()=>attempt(()=>{
+    checkRemoval(draft,map);
+    if(!confirm('「'+current().name+'」を削除しますか？')) return;
+    removeMap(draft,map);
+    openMap(draft.start.map);
+  });
   $('editMap').onchange=()=>{
     map=$('editMap').value;
     $('mapName').value=current().name;
@@ -228,6 +281,6 @@ export function editProject(world,map,apply){
     dialog.close();
   });
   status.textContent='反映すると開始地点から再開します。キャンセルで現在のプレイに戻ります。';
-  $('editMap').onchange();
+  openMap(map);
   dialog.showModal();
 }

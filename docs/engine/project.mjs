@@ -17,6 +17,11 @@ const record=v=>v && typeof v==='object' && !Array.isArray(v);
 const fields=(v,list)=>record(v)&&Object.keys(v).every(k=>list.includes(k));
 const label=v=>typeof v==='string' && v.trim() && v.length<=40;
 const point=(m,x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&['.',':','f'].includes(m.rows[y]?.[x]);
+export function destination(w,map,x,y){
+  if(!Object.keys(w.maps).includes(map)) return false;
+  const m=w.maps[map];
+  return point(m,x,y)&&!actors(m).some(n=>x===n.x&&y===n.y);
+}
 function check(ok,where){
   if(!ok) throw Error(where+' を確認してください。');
 }
@@ -67,13 +72,8 @@ export function parseProject(text){
       }
     }));
   }
-  function destination(map,x,y){
-    if(!Object.keys(w.maps).includes(map)) return false;
-    const m=w.maps[map];
-    return point(m,x,y)&&!actors(m).some(n=>x===n.x&&y===n.y);
-  }
   const {map,x,y}=w.start;
-  check(destination(map,x,y)&&facing.includes(w.start.facing),'start');
+  check(destination(w,map,x,y)&&facing.includes(w.start.facing),'start');
   const texts=[];
   for(const [name,code] of Object.entries(w.scripts)){
     check(Array.isArray(code)&&code.length<=64&&code.at(-1)?.[0]==='END',name+' の長さ・末尾 END');
@@ -85,7 +85,7 @@ export function parseProject(text){
       if(op==='HAS'||op==='GIVE') check(typeof a==='string'&&Object.hasOwn(w.state.items,a),at+' のアイテム');
       if(op==='IF'||op==='SET') check(typeof a==='string'&&Object.hasOwn(w.state.flags,a),at+' のフラグ');
       if(op==='IF'||op==='HAS') check(Number.isInteger(b)&&b>pc&&b<code.length,at+' の分岐先');
-      if(op==='WARP') check(destination(a,b,c),at+' の移動先');
+      if(op==='WARP') check(destination(w,a,b,c),at+' の移動先');
       if(op==='SAY'){
         check(typeof a==='string'&&a.trim()&&texts.length<64,at+' の会話');
         try { layout(a); } catch(e){throw Error(at+' '+e.message);}

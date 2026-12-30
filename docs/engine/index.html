@@ -91,13 +91,14 @@
 <div class="editGrid">
 <section>
 <div class="bar"><label>地図 <select id="editMap"></select></label><input id="mapName" aria-label="地図名" maxlength="40"></div>
+<div class="bar"><button id="addMap">＋ 地図</button><button id="copyMap">複製</button><button id="removeMap">地図を削除</button><small id="mapCount"></small></div>
 <div id="brushes" class="bar"></div>
 <div class="board"><canvas id="preview" width="256" height="160" aria-hidden="true"></canvas><div id="cells"></div></div>
 <p id="toolHint"></p>
 <div class="bar" id="exits"></div>
 <div id="actorEdit" hidden>
 <div class="bar"><label>人物 <input id="npcName" maxlength="40"></label><label>イベント <select id="npcScript"></select></label></div>
-<div class="bar"><button id="moveNpc">移動先を選ぶ</button><button id="deleteNpc">人物を削除</button></div>
+<div class="bar"><button id="moveNpc">人物を移す</button><button id="deleteNpc">人物を削除</button></div>
 </div>
 </section>
 <section>
@@ -107,6 +108,13 @@
 <p>＋ で直前に会話を挿入。分岐先は PC 番号。会話はかなで各行17文字、2行まで。</p>
 </section>
 </div>
+<dialog id="target" aria-labelledby="targetTitle">
+<div class="bar"><h2 id="targetTitle">移動先のマスを選択</h2><button id="cancelTarget">戻る</button></div>
+<select id="targetMap" aria-label="移動先の地図"></select>
+<p>人物のいない地面・道・花を選んでください。同じ地図の同じ向きの出口は移動先を共有します。</p>
+<p id="targetNotice"></p>
+<div class="board"><canvas id="targetPreview" width="256" height="160" aria-hidden="true"></canvas><div id="targetCells"></div></div>
+</dialog>
 </dialog>
 <script type="module" src="app.mjs"></script>
 </html>

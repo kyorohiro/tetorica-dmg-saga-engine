@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -27,7 +28,7 @@ test('秘宝59・63・67個の門と戦闘後の取得命令を照合する',loc
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   ram.set([0xcb,0,0xc9],0xc0e9);
   function execute(bank,pc){
     ram[0xff88]=ram[0x2100]=bank;

@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -88,7 +89,7 @@ test('Local SM83: the two 06:FF exits restore the last departure, including y=0'
   const call=createCpu(a=>a<0x4000?rom[a]:a<0x8000?rom[a+(ram[0x2100]-1)*0x4000]:ram[a],(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   function stand(address,x,y,dir){
     ram.set([address&255,address>>8],0xc2a5);
     ram.set([x-5,y-4,80,64],0xc42c);

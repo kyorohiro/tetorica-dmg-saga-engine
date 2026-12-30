@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {route08} from './route_08.mjs';
 import {reach67} from './travel_to67.mjs';
 import {test} from 'node:test';
@@ -74,9 +75,10 @@ test('SM83 で秘宝48個からレース4枠を経て67個の門までの連続�
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xcf00,0,0);
+  },bootSP,0,0);
   // 00:0201 sets SP. Starting at FFFE lets nested calls overwrite scroll state FFC2.
-  assert.equal(rom.readUInt16LE(0x202),0xcf00);
+  assert.equal(rom[0x201],0x31);
+  assert.equal(rom.readUInt16LE(0x202),bootSP);
   const initial=call.save();
   function step(key){
     ram[0xff89]=key;

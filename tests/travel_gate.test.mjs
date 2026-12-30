@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -75,7 +76,7 @@ test('Local SM83: 07:6010 approach to 06:AA via south, west and north entrances'
       assert.ok(a>=0xc000 || a===0x2100 || (a>=0x9800 && a<0xa000));
       if(southExit && a===0xc303) changes.push([steps.at(-1),r[a],v]);
       r[a]=v;
-    },0xfffe,0,0);
+    },bootSP,0,0);
     r[0xff88]=r[0x2100]=7;
     r.set([0,0xc8],0xc779);
     r.set([0xcb,0,0xc9],0xc0e9);

@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -29,7 +30,7 @@ test('00:85の秘宝消去後も開封済みの箱は復活せず、未開封の
     assert.ok(a>=0xc000 || a===0x2100);
     if(a>=0xc200 && a<0xc326) writes.push([a,v]);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram[0xff88]=ram[0x2100]=11;
   ram.fill(0x42,0xc2b9,0xc2d9);
@@ -97,7 +98,7 @@ test('F0:18 combines slot counts with masks but always writes total 78',local,as
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   for(let seed=0;seed<256;seed++){
     ram[0xff88]=ram[0x2100]=11;
     ram.set([0x36,0x65],0xffa2);

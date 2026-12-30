@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -26,7 +27,7 @@ test('秘宝21箱と会話38個の取得で最初の59個を構成する',local,
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram[0xff88]=ram[0x2100]=11;
   function run(pc,regs){

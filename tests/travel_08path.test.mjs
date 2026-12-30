@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {route08} from './route_08.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,7 +63,7 @@ test('SM83 で状態08の会話を歩いてつなぎ59個の門へ戻る',local,
     assert.ok(a>=0xc000 || a===0x2100);
     if(a===0xc2fa) changes.push(v>>4);
     ram[a]=v;
-  },0xcf00,0,0);
+  },bootSP,0,0);
   const initial=call.save();
   for(const talks of [1,2,3]){
     ram.fill(0);ram[0xff44]=0x90;ram.set(rom.subarray(0xe6,0xef),0xc0e0);

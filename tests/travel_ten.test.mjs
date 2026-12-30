@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -25,7 +26,7 @@ test('秘宝01・02の9個と10個を装備欄、戦闘用転記、個数文字�
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   function run(bank,pc){
     ram[0xff88]=ram[0x2100]=bank;
     call(pc);

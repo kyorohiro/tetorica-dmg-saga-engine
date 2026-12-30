@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -39,7 +40,7 @@ function field(createCpu,rom,stage,slot,direction,actors=false) {
   const call=createCpu(read,(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100,'Unexpected write '+a.toString(16));
     ram[a]=v;
-  },0xd000,0,0);
+  },bootSP,0,0);
   const id=[0x2d,0x37,0x38,0x39][stage];
   const p=0x1c400+4*id;
   const address=rom.readUInt16LE(p), x=rom[p+2]&63, y=rom[p+3]&63;
@@ -222,7 +223,7 @@ test('Local SM83: normal actors use +0C as a one-time flag index outside the rac
       if(a===0x2100){ram[a]=v;return;}
       assert.ok(a>=0xc000);
       ram[a]=v;
-    },0xfffe,0,0);
+    },bootSP,0,0);
     function place(){
       const state=call.save();
       state.registers.set([0xc6,0,0xd0,0],2); // DE = actor, HL = record

@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -23,14 +24,15 @@ test('SM83 消去前の移動先をドアとテレポートで選択',local,asyn
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
   const keys=[],reads=[],writes=[],moves=[],events=[];
-  let selection; const stop=Error();
+  let selection;
 
   const display=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   const call=createCpu(a=>{
+    if(a===0x5482 && ram[0x2100]===1) return 0xc9; // return after saving menu SP
+    if(a===0x5ce2 && ram[0x2100]===1) assert.equal(call.save().sp,bootSP-2);
     if(a===0x1ad9 && ram[0xc443]===6) moves.push(ram[0xc442]);
     if(a===0x391d && ram[0xc443]===0) events.push(ram[0xc442]);
     const bank=ram[0x2100];
-    if(reads.length===4 && a===0x21c9) throw stop;
     if([0x5eb1,0xa4,0x18,0x1a9,0x1ad,0x191b,0x2d00].includes(a)) return 0xc9;
     if(a===0x1a7) return 0x3e;
     if(a===0x1a8){assert.ok(keys.length);return keys.shift();}
@@ -47,7 +49,7 @@ test('SM83 消去前の移動先をドアとテレポートで選択',local,asyn
     assert.ok(a>=0xc000 || a===0x2100 || (a>=0x9800 && a<0xa000),a.toString(16));
     if(a===0xc302) writes.push(v);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   ram[0xff88]=ram[0x2100]=7;
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram.set([0,0xc8],0xc779);
@@ -110,7 +112,10 @@ test('SM83 消去前の移動先をドアとテレポートで選択',local,asyn
       keys.push(...Array(n).fill(0x10),1);
       selection=null;
       reads.length=writes.length=0;
-      assert.throws(()=>call(0x5bc6),e=>e===stop);
+      call(0x547f);
+      assert.equal(ram[0xc7d7]+256*ram[0xc7d8],bootSP-2);
+      call(0x5bc6);
+      assert.equal(call.save().sp,bootSP);
       const index=Math.min(last,n),entry=0x6fc0+4*index;
       assert.equal(keys.length,0);
       assert.deepEqual(selection,[last+1,index]);

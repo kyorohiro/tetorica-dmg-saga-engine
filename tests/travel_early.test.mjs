@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -61,7 +62,7 @@ test('SM83 秘宝消去前の入口と 07:616D への経路',local,async()=>{
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   ram[0xff88]=ram[0x2100]=7;
   ram.set([0xcb,0,0xc9],0xc0e9);
   ram.set([0,0xc8],0xc779);

@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -29,7 +30,7 @@ test('秘宝01と武器ごとのすばやさ補正',local,async()=>{
     assert.ok(a>=0xc000 || a===0x2100);
     if(a===0xcfab) speed.push(v);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   const word=a=>ram[a]+256*ram[a+1];
   function attack(item,n,seed,other=0){
     const id=1;

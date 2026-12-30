@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -50,7 +51,7 @@ async function machine(keys=[],field=false){
     if(a>=0xa000 && a<0xc000) assert.ok(enabled);
     if(a===0xc354) writes.push(v);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   const initial=call.save();
   function run(pc,a=0){
     const state={...initial,registers:initial.registers.slice()};
@@ -232,7 +233,7 @@ test('Local SM83: 01:E8 ending keeps the lock until startup clears work RAM',loc
     assert.ok(a>=0x8000 || a===0x2100);
     if(a===0xc354) writes.push([trace.at(-1)?.[0],v]);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   const initial=call.save();
   for(const progress of [0x39,0x3a]){
     call.restore(initial);

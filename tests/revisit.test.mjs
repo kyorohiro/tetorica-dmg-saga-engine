@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
@@ -69,7 +70,7 @@ test('Local SM83: replay progress handlers and rebuild the full placement list',
       rom[(ram[0x2100]-1)*0x4000+a] : ram[a],(a,v)=>{
       assert.ok(a>=0xc000 || a===0x2100);
       ram[a]=v;
-    },0xfffe,0,0);
+    },bootSP,0,0);
     function replay(trace){
       for(const s of trace){
         if(s.id==null && s.bit==null) continue;
@@ -173,7 +174,7 @@ test('Local SM83: A button selects dialogue and follows changed branches on re-e
       },(a,v)=>{
         assert.ok(a>=0xc000 || a===0x2100);
         ram[a]=v;
-      },0xfffe,0,0);
+      },bootSP,0,0);
       const pc=map.rows[0].pc;
       const regs=call.save();
       regs.registers.set([0xc6,0,pc>>8,pc&255],2);

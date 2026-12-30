@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -38,7 +39,7 @@ test('SM83 で秘宝の箱と01:9Fの再入力を確認',local,async()=>{
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   const initial=call.save();
   const maps=inventory(rom.subarray(0x1c000,0x20000));
   const boxes=maps.flatMap(m=>m.rows.filter(r=>r.type===10).map(row=>({...row,map:m.address})));

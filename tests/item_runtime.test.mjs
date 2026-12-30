@@ -1,3 +1,4 @@
+import {bootSP,seedMenuStack} from './sm83_stack.mjs';
 import {reach67} from './travel_to67.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,7 +53,7 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null,allowTileMa
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100 || (allowTileMap && a>=0x9800 && a<0xa000));
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   ram[0xff88]=ram[0x2100]=bankNumber;
   return {rom,ram,call,reached};
 }
@@ -2519,6 +2520,7 @@ test('Local SM83: C354 gates Door and Teleport before destination selection',loc
       ram[0xc2fc]=0x34;
       ram.set([0x33,0x62],0xc2a5);
       ram[0xc354]=lock;
+      seedMenuStack(ram,call);
       call(0x5bc6);
     }
     for(let lock=1;lock<256;lock++){
@@ -2901,9 +2903,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     for(const item of [0x77,0xf3]){
       const keys=[...Array(15).fill(0x10),1],reads=[];
       let selection;
-      const arrival=Error("before VRAM update");
       const menu=await routeMachine((pc,r,bank)=>{
-        if(reads.length===4 && pc===0x21c9)throw arrival;
         if([0x5eb1,0xa4,0x18,0x1a9,0x1ad,0x191b,0x2d00,0x1a6f,0x3249,0x212c,0x2178].includes(pc) || dialogue.has(pc)) return 0xc9;
         if(pc===0x1a7) return 0x3e;
         if(pc===0x1a8){assert.ok(keys.length);return keys.shift();}
@@ -2920,7 +2920,9 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
       menu.ram[0xc20f]=menu.ram[0xcff0]=item;
       const count=rom[0x33e80+item];
       menu.ram[0xc210]=count;
-      assert.throws(()=>menu.call(0x5bc6),e=>e===arrival);
+      seedMenuStack(menu.ram,menu.call);
+      menu.call(0x5bc6);
+      assert.equal(menu.call.save().sp,bootSP);
       assert.equal(keys.length,0);
       assert.deepEqual(selection,via?[16,15]:[15,14]);
       const entry=via?0x6ffc:0x6ff8;

@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -30,7 +31,7 @@ test('秘宝の個数と攻撃のダメージ',local,async()=>{
     if(a===0xcfab) speed.push(v);
     if(a===0xcfac) magic.push(v);
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   const word=a=>ram[a]+256*ram[a+1];
   function attack(id,n,stat,seed,threshold,damage){
     const item=id===1?0x0f:0x12;

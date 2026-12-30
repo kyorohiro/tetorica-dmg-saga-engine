@@ -1,3 +1,4 @@
+import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -29,7 +30,7 @@ function setup(createCpu,rom,bank,read){
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100 || (a>=0x9800 && a<0xa000));
     ram[a]=v;
-  },0xfffe,0,0);
+  },bootSP,0,0);
   return {ram,call};
 }
 

@@ -56,7 +56,21 @@ async function runtime(){
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
+  let menu=null;
   const call=createCpu(a=>{
+    if(menu){
+      if(a>=0xe000 && a<0xfe00) a-=0x2000;
+      if([0x18,0xa4,0x1ad].includes(a)) return 0xc9;
+      if(ram[0x2100]===1 && [0x5e77,0x5eb1,0x5f2b].includes(a)) return 0xc9;
+      if([0x31e1,0x31f2,0x363f,0x1a60,0x1a7].includes(a) || (ram[0x2100]===1 && a===0x5471)){
+        if(call.save().pc===a) menu.trace.push(a);
+        if(a===0x31f2) assert.equal(ram[0xc452],0x80);
+      }
+      // 00:01A7 の入力読み取りに B を返す。
+      if(a===0x1a7) return 0x3e;
+      if(a===0x1a8) return 2;
+      if(a===0x1a9) return 0xc9;
+    }
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
     if(a===0x1bf0) transfers.push(ram[0xc443]*256+ram[0xc442]);
@@ -66,7 +80,12 @@ async function runtime(){
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
   },(a,v)=>{
-    assert.ok(a>=0xc000 || a===0x2100);
+    if(menu && a>=0xe000 && a<0xfe00) a-=0x2000;
+    if(menu && (a===0xc434 || (a>=0xc600 && a<0xc630))){
+      assert.equal(v,ram[a]);
+      menu.writes.push(a);
+    }
+    assert.ok(a>=0xc000 || a===0x2100 || (menu && a>=0x9800 && a<0xa000));
     ram[a]=v;
   },bootSP,0,0);
   function walk(path){
@@ -99,7 +118,17 @@ async function runtime(){
     call(0x391d);
 
   }
-  return {ram,call,events,transfers,walk,pos,map,enter};
+  function cancel(){
+    menu={trace:[],writes:[]};
+    ram[0xff89]=8;
+    call(0x1a43);
+    ram[0xff89]=0;
+    call(0x1a43);
+    const result=menu;
+    menu=null;
+    return result;
+  }
+  return {cancel,ram,call,events,transfers,walk,pos,map,enter};
 }
 
 test('転送から歩いて固定枠を正面にし、C434別に会話要求を確認する',local,async()=>{
@@ -226,4 +255,35 @@ test('06:15から58CCを歩き、途中のA入力と固定枠の有無を比較�
   assert.deepEqual(talks,new Set(['21,14,1,3,162','22,13,2,0,82','22,15,1,1,2']));
   assert.deepEqual([...exits],[0x616]);
   assert.deepEqual([...target],[1]);
+});
+
+test('58CCでStartからBで戻り、固定枠の占有と会話を確かめる',local,async()=>{
+  const {ram,events,transfers,walk,pos,map,enter,cancel}=await runtime();
+  for(const [id,path,y,mask,face,pose] of [
+    [0x15,'UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRDDDDDDDDDDDRRRDRU',15,1,1,2],
+    [0x15,'UURRUUUUUUUUURUUUUUUURRRRURRRRRRRRRRRRRDDDDDDDDDDDA',13,2,0,0x52],
+    [0xe1,'DDRRRUURUUUU',15,2,1,2]
+  ]){
+    enter(id,6,1);
+    walk(path);
+    const before=[22,y,mask];
+    assert.deepEqual(pos(),before);
+    assert.equal(ram[0xc436],face);
+    assert.equal(ram[0xc605],pose);
+    const slots=ram.slice(0xc600,0xc630);
+    events.length=transfers.length=0;
+    const {trace,writes}=cancel();
+    assert.deepEqual(trace,[0x31e1,0x5471,0x1a7,0x31f2,0x363f,0x1a60,0x1a60]);
+    const perLoop=y===13?[0xc607,0xc617,0xc627]:[0xc607,0xc627];
+    assert.deepEqual(writes,[...perLoop,...perLoop]);
+    assert.deepEqual(ram.slice(0xc600,0xc630),slots);
+    assert.equal(ram[0xc436],face);
+    assert.deepEqual(pos(),before);
+    assert.deepEqual(events,[]);
+    walk(y===13?'DDA':'UA');
+    assert.deepEqual(pos(),before);
+    assert.deepEqual(events,[0]);
+    assert.deepEqual(transfers,[]);
+    assert.equal(map(),0x58cc);
+  }
 });

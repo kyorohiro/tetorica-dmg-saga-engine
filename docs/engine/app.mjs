@@ -1,7 +1,7 @@
 import {inspector} from './inspect.mjs';
 import {ferry as world} from './ferry.mjs';
 import {start,input,firstDifference} from './field.mjs';
-import {display} from './draw.mjs';
+import {display,walkPose} from './draw.mjs';
 
 let s=start(world);
 const $=selector=>document.querySelector(selector);
@@ -24,7 +24,7 @@ function paint(previous){
   const startTime=performance.now();
   function tick(now){
     const pixels=Math.max(0,Math.min(16,Math.round((now-startTime)*16/100)));
-    draw(s,{x:previous.x*16+dx*pixels,y:previous.y*16+dy*pixels,stride:pixels>=2 && pixels<14?foot+1:0});
+    draw(s,walkPose(previous,s,pixels,foot));
     if(pixels<16) frame=requestAnimationFrame(tick);
   }
   tick(startTime);

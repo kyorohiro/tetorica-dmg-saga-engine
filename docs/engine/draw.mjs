@@ -2,6 +2,15 @@ import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
 import {tileAt} from './field.mjs';
 
+// Distance in whole pixels along one adjacent-cell move.
+export function walkPose(previous,current,pixels,foot){
+  return {
+    x:previous.x*16+(current.x-previous.x)*pixels,
+    y:previous.y*16+(current.y-previous.y)*pixels,
+    stride:pixels>=2 && pixels<14?foot+1:0
+  };
+}
+
 // The player position is the top left of a 16 px sprite, in world pixels.
 export function camera(map,player){
   const offset=(pos,size,view)=>Math.max(0,Math.min(pos+8-view/2,size*16-view));

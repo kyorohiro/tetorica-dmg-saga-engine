@@ -261,6 +261,12 @@ function describeWrites(writes) {
 function describeFieldEvent(e) {
   let text=hex(e.pc)+' · '+hex(e.type)+' '+hex(e.arg);
   if (e.extra!=null) text+=' '+hex(e.extra);
+  if (e.type===0xf1 || e.type===0xf6) {
+    const steps=e.arg>>4;
+    text+=' · '+(e.type===0xf1?'プレイヤー':'NPC 枠 '+((e.extra&15)+1));
+    text+=' · '+directions[e.arg&3]+(steps?'へ'+steps+'歩':'向き指定のみ');
+    text+=e.type===0xf1?'（移動中は無視）':'（姿勢3は表示方向を維持）';
+  }
   if (e.destination!=null) text+=' · 移動先表 07:'+hex(e.destination);
   if (e.vehicle) text+=' · 乗車枠 '+e.vehicle+'（降りた位置の保存先 '+hex(e.record)+'）';
   if (e.saved) text+=' · 保存位置 C316';

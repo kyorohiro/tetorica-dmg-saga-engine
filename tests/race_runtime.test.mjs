@@ -12,8 +12,8 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 
 // Run fixed-bank field routines with bank 07 data. No graphics,
-// interrupt timing, party graphics lookup or moving NPCs.
-function field(createCpu,rom,stage,slot,direction) {
+// interrupt timing or party graphics lookup. NPC updates are opt-in.
+function field(createCpu,rom,stage,slot,direction,actors=false) {
   const ram=new Uint8Array(65536);
   const skip=new Set([0x20db,0x1ec2,0x29e2,0x32d8,0x2104,0x2155,0x212c,0x2178,
     0x2f7f,0x10,0x1a97,0x21ea]);
@@ -21,7 +21,7 @@ function field(createCpu,rom,stage,slot,direction) {
   skip.add(0x1a6f);
   skip.add(0x1765);
   skip.add(0x3249); // random NPC movement
-  skip.add(0x344b); // sprites
+  if (!actors) skip.add(0x344b); // sprites
   let pad=0;
   const reads=[];
   function read(a) {
@@ -29,6 +29,7 @@ function field(createCpu,rom,stage,slot,direction) {
     if (a>=0xc600 && a<0xc700 && (a&15)===12) reads.push(a);
     if (a>=0x8000) return ram[a];
     if (a>=0x4000) {
+      if (actors && ram[0x2100]===1) return rom[a];
       assert.equal(ram[0x2100],7);
       return rom[0x18000+a];
     }
@@ -276,4 +277,61 @@ test('Local SM83: normal actors use +0C as a one-time flag index outside the rac
   }
   assert.deepEqual(counts,[93,12,22]);
   assert.equal(new Set(rows.flatMap(r=>r.condition.bit==null?[]:[r.condition.bit])).size,127);
+});
+
+test('Local SM83: F1 and F6 field sequences',{
+  skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
+},async()=>{
+  const {createCpu}=await import(cpu);
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const {ram,call}=field(createCpu,rom,0,1,3,true);
+  function run(...bytes){
+    ram.set([...bytes,255],0xcb00);
+    ram[0xc468]=0x70;
+    ram[0xff88]=ram[0x2100]=7;
+    const state=call.save();
+    state.registers.set([0xcb,0],4);
+    call.restore(state);
+    call(0x388c);
+  }
+  const delta=[[0,1],[0,-1],[-1,0],[1,0]];
+  for(let arg=0;arg<256;arg++){
+    ram.set([24,24,80,64],0xc42c);
+    run(0xf1,arg);
+    const [dx,dy]=delta[arg&3],n=arg>>4;
+    assert.deepEqual([...ram.slice(0xc42c,0xc430)],[24+n*dx,24+n*dy,80,64]);
+    assert.equal(ram[0xc435],0);
+    assert.equal(ram[0xc436],arg&3);
+  }
+  ram.set([24,24,80,64],0xc42c);
+  run(0xf1,0x13,0xf1,0x21);
+  assert.deepEqual([...ram.slice(0xc42c,0xc430)],[25,24,80,64]);
+  assert.equal(ram[0xc436],3);
+  for(let arg=0;arg<256;arg++) for(const pose of [1,3]){
+    ram.set([24,24,80,64],0xc42c);
+    ram.fill(0x80,0xc600,0xc700);
+    const slot=(arg*5+3)&255, p=0xc600+16*(slot&15);
+    ram.set([0x40+29,0,28,0,0,0x50|pose],p);
+    // Split long movements across calls to stay within the CPU instruction budget.
+    if (arg<64) run(0xf6,arg,slot);
+    else {
+      ram[0xc444]=slot;
+      const state=call.save();
+      state.registers.set([0xf6,arg]);
+      call.restore(state);
+      call(0x3934);
+      for(let j=0;j<16*(arg>>4)+1;j++) call(0x344b);
+    }
+    const [dx,dy]=delta[arg&3],n=arg>>4;
+    assert.deepEqual([...ram.slice(p,p+6)],[0x40+29+n*dx,0,28+n*dy,0,0,
+      pose | (pose===3?16:(arg&3)<<4) | (arg&3)<<6]);
+  }
+  ram.fill(0x80,0xc600,0xc700);
+  ram.set([29,0,28,0,0,0],0xc600);
+  run(0xf6,0x13,0,0xf6,0x21,0);
+  assert.deepEqual([...ram.slice(0xc600,0xc606)],[29,0,26,0,0,80]);
+  run(0xf1,0x12,0xf6,0x20,0);
+  assert.deepEqual([...ram.slice(0xc42c,0xc430)],[23,24,80,64]);
+  assert.deepEqual([...ram.slice(0xc600,0xc606)],[29,0,28,0,0,0]);
 });

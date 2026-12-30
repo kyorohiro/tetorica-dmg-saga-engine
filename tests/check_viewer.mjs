@@ -231,6 +231,12 @@ async function checkLocalRom(page,errors) {
   await page.click('nav button');
   assert.equal(await page.textContent('#map'),'07:65D8');
   assert.match(await page.textContent('#refs'),/0E:07.*0E:08/);
+  await page.fill('#filter','5910');
+  await page.click('nav button');
+  await page.click('tbody tr:nth-child(4) button');
+  await page.selectOption('#player','0');
+  await page.click('#talk');
+  assert.match(await page.textContent('#talkResult ol'),/F6 33 00.*NPC 枠 1.*右へ3歩.*52C7/);
   await page.fill('#filter','4FC6');
   await page.click('nav button');
   await page.click('tbody tr:nth-child(2) button');

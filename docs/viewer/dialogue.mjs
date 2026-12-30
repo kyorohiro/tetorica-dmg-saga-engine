@@ -4,6 +4,25 @@ import {textRun} from './text.mjs';
 
 export const dialogueLimit=512;
 
+// Japanese Rev 0. Window $45 has a four-byte header, then 17 selectable rows.
+export function musicChoices(rom) {
+  const base=10*0x4000;
+  const pointer=base+0x70a0+2*0x45;
+  let pc=(rom[pointer]|rom[pointer+1]<<8)+4;
+  const rows=[];
+  while(rows.length<17 && pc>=0x4004 && pc+4<0x8000){
+    if(rows.length && rom[base+pc++]!==6) break;
+    const at=base+pc;
+    if(rom[at]!==2 || rom[at+1]!==0x2e || rom[at+2]!==1) break;
+    const run=textRun(rom,11,pc+3);
+    const value=rom[0x3faee+rows.length];
+    if(!run.length || value==null) break;
+    rows.push({name:run.text,value});
+    pc+=3+run.length;
+  }
+  return rows.length===17 && rom[base+pc]===0 ? rows : [];
+}
+
 // 388C reads a stream starting at the type byte, independent of text decoding.
 // Keep the event cursor local until the whole stream has a known return point.
 function fieldEvents(rom, step, counters) {

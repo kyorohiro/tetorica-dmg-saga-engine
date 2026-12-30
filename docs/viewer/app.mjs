@@ -2,7 +2,7 @@ import {pickup} from './pickup.mjs';
 import {raceComparison,raceMaps} from './race.mjs';
 import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
-import {dialogue, dialogueBlocks, dialogueLimit, terrainBranch} from './dialogue.mjs';
+import {dialogue, dialogueBlocks, dialogueLimit, musicChoices, terrainBranch} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
 import {openRom, evaluate, exits, attributeExits, inspectCell, transfers, hex} from './maps.mjs';
 
@@ -576,14 +576,23 @@ function previewScript(out,result,player) {
     if (end==='counter' || end==='selection') {
       const form=document.createElement('form');
       const label=document.createElement('label');
-      label.textContent='命令 '+hex(last.op)+' · '+last.field+' の仮の値（10進） ';
-      const input=document.createElement('input');
-      Object.assign(input,{type:'number',min:0,max:255,required:true,placeholder:'0〜255'});
+      const choices=end==='selection' ? musicChoices(rom) : [];
+      const input=document.createElement(choices.length?'select':'input');
+      if (choices.length) {
+        label.textContent='命令 47 · 曲を選択（FF8C → FFB0） ';
+        choices.forEach(({name,value},i)=>input.add(new Option(i+' · '+name+' → $'+hex(value),i)));
+        input.add(new Option('キャンセル · 現在値を保持',255));
+      } else {
+        label.textContent='命令 '+hex(last.op)+' · '+last.field+' の仮の値（10進） ';
+        Object.assign(input,{type:'number',min:0,max:255,required:true,placeholder:'0〜255'});
+      }
       label.append(input);
       const button=document.createElement('button');
       button.textContent='続行';
       form.append(label,button);
-      if (end==='selection') form.append(' 255 で保持。実際に選べる範囲は未確認。');
+      if (end==='selection') {
+        if (!choices.length) form.append(' 選択肢を取得できません。255 で保持。');
+      }
       else {
         form.append(' '+last.threshold+comparison(last.op));
         if (last.op===0x44) {
@@ -596,7 +605,7 @@ function previewScript(out,result,player) {
       }
       form.onsubmit=event=>{
         event.preventDefault();
-        show([...answers,input.valueAsNumber]);
+        show([...answers,Number(input.value)]);
       };
       out.append(form);
     }

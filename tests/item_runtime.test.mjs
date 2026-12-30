@@ -13,7 +13,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
 const local={
   skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false
 };
-async function machine(bankNumber=1,stops=[],turn=false,observe=null){
+async function machine(bankNumber=1,stops=[],turn=false,observe=null,allowTileMap=false){
   const reached=[];
   const {createCpu}=await import(cpu);
   const rom=readFileSync(file);
@@ -39,7 +39,7 @@ async function machine(bankNumber=1,stops=[],turn=false,observe=null){
     assert.ok(bank===bankNumber || bank===12 || bank===15);
     return rom[(bank-1)*0x4000+a];
   },(a,v)=>{
-    assert.ok(a>=0xc000 || a===0x2100);
+    assert.ok(a>=0xc000 || a===0x2100 || (allowTileMap && a>=0x9800 && a<0xa000));
     ram[a]=v;
   },0xfffe,0,0);
   ram[0xff88]=ram[0x2100]=bankNumber;
@@ -833,6 +833,37 @@ test('Local SM83: 19 0B fills the first free slot or retries forced replacement'
       assert.equal(ram[0xc71d],id);
       assert.equal(ram[0xffa2]+256*ram[0xffa3],pc+3);
       assert.equal(ram[0xff88],bank);
+    }
+  }
+});
+
+test('Local SM83: 47 menu and 44 comparison',local,async()=>{
+  const keys=[];
+  const {rom,ram,call}=await machine(11,[],false,(a,r,bank)=>{
+    // Skip VRAM transfer, frame waits, DMA and scrolling. Inject one key per poll.
+    if([0xa4,0x10,0x18,0x1a9,0x1ad].includes(a)) return 0xc9;
+    if(a===0x1a7) return 0x3e;
+    if(a===0x1a8) { assert.ok(keys.length); return keys.shift(); }
+    if(bank===1 && a>=0x4000 && a<0x8000) return rom[a];
+  },true);
+  for(const prior of [9,0x41]) for(let n=0;n<=18;n++){
+    ram.fill(0,0xc000);
+    ram[0xff88]=ram[0x2100]=11;
+    ram.set([0,0xc6],0xc779);
+    ram.set([1,11,0x38,0x47],0xffa0);
+    ram[0xffb0]=prior;
+    ram[0xc31a]=0x42;
+    keys.push(...Array(n).fill(0x10),n===18?2:1);
+    call(0x70c); // nested dialogue, including 47, 0D and 11
+    const value=n===18?prior:rom[0x3faee+Math.min(n,16)];
+    assert.equal(keys.length,0);
+    assert.equal(ram[0xc7ca],17);
+    assert.equal(ram[0xff8c],n===18?255:Math.min(n,16));
+    assert.equal(ram[0xc31a],n===18?0x42:value);
+    for(const pc of [0x473b,0x473c,value===9?0x473e:0x4742]){
+      if(pc!==0x473b) call(0x70c);
+      assert.equal(ram[0xffb0],value);
+      assert.equal(ram[0xffa2]+256*ram[0xffa3],pc);
     }
   }
 });

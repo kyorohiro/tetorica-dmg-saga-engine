@@ -1,5 +1,5 @@
 import {npcSheet,actorSheet} from './sprites.mjs';
-import {ground,building,marker,prop} from './art.mjs';
+import {drawTerrain,ground,building,marker,prop} from './art.mjs';
 import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
 import {actors,tileAt,bridgeOpen,lampLit,enabled} from './field.mjs';
@@ -31,7 +31,8 @@ export function background(world,s){
     const t=tileAt(world,s,i,j),x=i*16,y=j*16;
     const seed=(i*7+j*13+i*j)%11;
 
-    ground(box,x,y,t,seed,i>0 && tileAt(world,s,i-1,j)!=='~');
+    if(world.terrain?.[t]) drawTerrain(box,x,y,world.terrain[t]);
+    else ground(box,x,y,t,seed,i>0 && tileAt(world,s,i-1,j)!=='~');
     if((t==='H'||t==='L') && row[i-1]!==t && map.rows[j-1]?.[i]!==t){
       buildings.push({x,y,t});
     }

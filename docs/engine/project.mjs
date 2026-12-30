@@ -2,6 +2,7 @@ import {npcSheet,actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {actors,exitFor,stateIds,actorKinds} from './field.mjs';
+import {terrainKeys,terrainBytes} from './art.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
@@ -31,7 +32,7 @@ function check(ok,where){
 export function parseProject(text){
   check(new TextEncoder().encode(text).length<=maxBytes,'容量（128 KiB 以下）');
   const w=JSON.parse(text);
-  check(fields(w,['format','title','state','hints','combat','sprites','start','maps','scripts']) && w.format==='tetorica-field-1' &&
+  check(fields(w,['format','title','state','hints','combat','sprites','terrain','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
   if(!('state' in w)) w.state=legacyState();
   check(fields(w.state,['items','flags','bridge','lamp']),'state');
@@ -40,6 +41,7 @@ export function parseProject(text){
     check(record(table)&&Object.entries(table).every(([k,v])=>validId(k)&&label(v)),'state.'+group);
   }
   const bitmap=(s,n)=>typeof s==='string'&&s.length===n&&!/[^0-3]/.test(s);
+  if('terrain' in w) check(fields(w.terrain,terrainKeys)&&Object.values(w.terrain).every(s=>bitmap(s,256)),'地形のドット絵');
   if('sprites' in w) check(fields(w.sprites,frames)&&Object.values(w.sprites).every(s=>bitmap(s,256)),'人物のドット絵');
   if('combat' in w){
     const c=w.combat;
@@ -148,8 +150,10 @@ export function encodeProject(w){
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
   const combat=combatBytes(w,bits);
-  const portraits=codeStart+16*64*4+64*70,people=portraits+maxMaps*maxActors*64;
+  const terrain=terrainBytes(w),terrainStart=codeStart+16*64*4+64*70;
+  const portraits=terrainStart+terrain.length,people=portraits+maxMaps*maxActors*64;
   const bytes=new Uint8Array(people+frames.length*64+combat.length);
+  bytes.set(terrain,terrainStart);
   frames.forEach((key,i)=>bytes.set(actorSheet(w,key).data,people+i*64));
   bytes.set(combat,bytes.length-combat.length);
   bytes.set([maps.indexOf(map),x,y,facing.indexOf(w.start.facing),

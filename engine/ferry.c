@@ -13,11 +13,12 @@ typedef struct { int x,y,w,h,color; } Rect;
 typedef struct { int first,count; } Brush;
 #include "ferry.h"
 
+enum { TERRAIN_SIZE=8*65 };
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
 enum { MAP_HEADER=3+5*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
-static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+MAX_MAPS*MAX_ACTORS*64+13*64+12+8*18];
+static uint8_t project[6+MAX_MAPS*MAP_SIZE+16*64*4+64*70+TERRAIN_SIZE+MAX_MAPS*MAX_ACTORS*64+13*64+12+8*18];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
 static Instruction code[16][64];
@@ -86,11 +87,22 @@ static char terrain(const Map *m,int x,int y,bool pass) {
 }
 
 static void background(const Map *m,bool pass,bool lit) {
+#ifdef __EMSCRIPTEN__
+    const uint8_t *terrain_art=project+6+MAX_MAPS*MAP_SIZE+16*64*4+64*70;
+#endif
+    const uint8_t *custom[128]={0};
+    for(int i=0;i<TERRAIN_SIZE;i+=65)
+        if(terrain_art[i] && terrain_art[i]<128) custom[terrain_art[i]]=terrain_art+i+1;
     cols=m->width*2;
     for(int y=0;y<m->height;y++) for(int x=0;x<m->width;x++){
         unsigned t=terrain(m,x,y,pass);
         int seed=(7*x+13*y+x*y)%11;
         bool edge=t=='~' && x && terrain(m,x-1,y,pass)!='~';
+        if(custom[t]){
+            for(int row=0;row<2;row++)
+                memcpy(sheet+16*((2*y+row)*cols+2*x),custom[t]+32*row,32);
+            continue;
+        }
         if(t=='H' || t=='L') t='.';
         paint(x*16,y*16,edge ? shore[seed] : land[t][seed]);
     }

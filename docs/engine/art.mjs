@@ -1,6 +1,32 @@
-import {tiles} from './video.mjs';
+import {tiles,pixel} from './video.mjs';
 
 const ink=3, dark=2, light=1, paper=0;
+
+export const terrainKeys=[...'.:fT~=<>'];
+
+export function terrainPixels(t){
+  const sheet=tiles(2,2);
+  ground(sheet.box,0,0,t,0,false);
+  return Array.from({length:256},(_,i)=>pixel(sheet.data,(i>>7)*2+((i>>3)&1),i,i>>4)).join('');
+}
+
+// Eight records: ASCII terrain type (zero for procedural art), then four 2bpp tiles.
+export function terrainBytes(world){
+  const bytes=new Uint8Array(terrainKeys.length*65);
+  terrainKeys.forEach((t,i)=>{
+    const pixels=world.terrain?.[t];
+    if(!pixels) return;
+    const sheet=tiles(2,2);
+    drawTerrain(sheet.box,0,0,pixels);
+    bytes[i*65]=t.charCodeAt(0);
+    bytes.set(sheet.data,i*65+1);
+  });
+  return bytes;
+}
+
+export function drawTerrain(box,x,y,pixels){
+  for(let i=0;i<256;i++) box(x+i%16,y+(i>>4),1,1,Number(pixels[i]));
+}
 
 export function ground(box,x,y,t,seed,shore){
   box(x,y,16,16,light);

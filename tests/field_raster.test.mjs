@@ -4,11 +4,12 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {terrainKeys} from '../docs/engine/art.mjs';
 import {frames,actorPixels,actorSheet,enemyPixels} from '../docs/engine/sprites.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {start,input} from '../docs/engine/field.mjs';
-import {renderer,walkPose} from '../docs/engine/draw.mjs';
-import {video,raster} from '../docs/engine/video.mjs';
+import {background,renderer,walkPose} from '../docs/engine/draw.mjs';
+import {pixel,video,raster} from '../docs/engine/video.mjs';
 
 import {createFerry} from '../docs/engine/wasm.mjs';
 import {parseProject} from '../docs/engine/project.mjs';
@@ -138,6 +139,8 @@ for(const [example,path,goal,count,custom] of [
 },async()=>{
   const world=parseProject(readFileSync('docs/engine/'+example+'.json','utf8'));
   if(custom){
+    world.terrain=Object.fromEntries(terrainKeys.map((key,i)=>[key,
+      Array.from({length:256},(_,j)=>(j+(j>>4)+i+(j>>7))%4).join('')]));
     const list=world.maps.wood.npcs;
     list[0].pixels=actorPixels('npc');
     assert.throws(()=>parseProject(JSON.stringify(world)),/wood.npcs/);
@@ -180,4 +183,26 @@ for(const [example,path,goal,count,custom] of [
     wasm.send('reset');
     assert.ok(wasm.check(start(world)));
   } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('terrain overrides are limited to single-cell background patterns',()=>{
+  for(const terrain of [{H:'0'.repeat(256)},{T:'3'.repeat(255)},{'~':'4'.repeat(256)}])
+    assert.throws(()=>parseProject(JSON.stringify({...ferry,terrain})),/地形/);
+});
+
+test('custom water gives way to bridge art only after the pass',async()=>{
+  const world=parseProject(JSON.stringify({...ferry,terrain:{'~':'1'.repeat(256),'=':'3'.repeat(256)}}));
+  const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
+  const s=start(world),draw=renderer(world);
+  function check(shade){
+    const sheet=background(world,s);
+    assert.equal(pixel(sheet.data,10*sheet.cols+16,0,0),shade);
+    assert.deepEqual(wasm.frame(0).video.vram,draw(s).vram);
+  }
+  check(1);
+  for(const key of 'aaaaa'){
+    input(world,s,controls[key]);
+    wasm.send(controls[key]);
+  }
+  check(3);
 });

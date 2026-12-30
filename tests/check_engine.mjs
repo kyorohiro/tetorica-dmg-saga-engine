@@ -150,6 +150,19 @@ try {
   assert.ok(await page.isVisible('#begin'));
   await page.click('#begin');
   await page.click('#edit');
+  await page.click('#terrainEdit');
+  await page.selectOption('#direction',':');
+  await page.click('#clearDot');
+  await page.locator('#dots').click({position:{x:7,y:7}});
+  await page.click('#copyDot');
+  await page.selectOption('#direction','T');
+  await page.click('#pasteDot');
+  await page.click('#flipDot');
+  await page.selectOption('#direction','f');
+  await page.click('#backDot');
+  assert.equal(await page.inputValue('#direction'),'T');
+  await page.click('#nextDot');
+  await page.click('#acceptPaint');
   await page.click('#peopleEdit');
   await page.selectOption('#direction','up');
   await page.check('#linkPoses');
@@ -239,6 +252,7 @@ try {
   let storyText='';
   for await(const chunk of await (await exported).createReadStream()) storyText+=chunk;
   const story=JSON.parse(storyText);
+  assert.deepEqual(story.terrain,{':':'3'+'0'.repeat(255),T:'0'.repeat(15)+'3'+'0'.repeat(240)});
   const guard=story.maps.river.npcs.find(n=>n.script==='guard');
   const traveler=story.maps.river.npcs.find(n=>n.name==='旅人');
   assert.equal(guard.pixels.slice(0,2),'30');

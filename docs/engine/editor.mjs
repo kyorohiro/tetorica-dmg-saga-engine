@@ -4,7 +4,7 @@ import {actors,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
-import {paintNpc,paintPeople} from './paint.mjs';
+import {paintTerrain,paintNpc,paintPeople} from './paint.mjs';
 import {npcSheet,actorSheet} from './sprites.mjs';
 import {prop} from './art.mjs';
 import {generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
@@ -138,6 +138,7 @@ export function editProject(world,map,apply){
   function enemies(index){
     editEnemies(draft,index,()=>showScript(script));
   }
+  $('terrainEdit').onclick=()=>paintTerrain(draft,tools,tool,preview);
   $('peopleEdit').onclick=()=>paintPeople(draft,()=>preview());
   $('enemyEdit').onclick=()=>enemies(0);
   function showScript(id){

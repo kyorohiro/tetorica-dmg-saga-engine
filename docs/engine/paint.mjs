@@ -1,6 +1,16 @@
 import {actorPixels,enemyPixels,frames} from './sprites.mjs';
 
+import {terrainKeys,terrainPixels} from './art.mjs';
+
 const $=id=>document.getElementById(id);
+export function paintTerrain(world,tools,tool,refresh){
+  const base=Object.fromEntries(terrainKeys.map(k=>[k,terrainPixels(k)]));
+  paint({...world.terrain},base,changes=>{
+    if(Object.keys(changes).length) world.terrain=changes;
+    else delete world.terrain;
+    refresh();
+  },{terrain:true,tools,tool});
+}
 export function paintPeople(world,refresh){
   paint({...world.sprites},Object.fromEntries(frames.map(k=>[k,actorPixels(k)])),changes=>{
     if(Object.keys(changes).length) world.sprites=changes;
@@ -13,7 +23,7 @@ export function paintNpc(world,n,refresh){
     if(changes.npc) n.pixels=changes.npc;
     else delete n.pixels;
     refresh();
-  },n.name||"町の人");
+  },{name:n.name||'町の人'});
 }
 export function paintEnemy(enemy,refresh){
   paint(enemy.pixels?{enemy:enemy.pixels}:{},{enemy:enemyPixels(enemy.sprite)},changes=>{
@@ -23,20 +33,26 @@ export function paintEnemy(enemy,refresh){
   });
 }
 
-function paint(initial,base,save,name){
+function paint(initial,base,save,{name,terrain,tool,tools}={}){
   const dialog=$('paint'),canvas=$('dots'),mini=$('mini'),dir=$('direction'),pose=$('pose');
   const enemy=!!base.enemy,width=enemy?32:16,unit=enemy?18:24;
-  const colors=enemy?['#fff','#aaa','#555','#000']:[null,'#fff','#555','#000'];
-  const labels=enemy?['白','薄灰','濃灰','黒']:['透明','白','濃灰','黒'];
+  const colors=enemy||terrain?['#fff','#aaa','#555','#000']:[null,'#fff','#555','#000'];
+  const labels=enemy||terrain?['白','薄灰','濃灰','黒']:['透明','白','濃灰','黒'];
   let data={...base,...initial},color=3,stroke=null,copy=null;
   const undo=[],redo=[];
-  const key=()=>enemy?'enemy':dir.value==='npc'?'npc':dir.value+pose.value;
-  const linked=()=>!enemy&&dir.value!=='npc'&&$('linkPoses').checked;
+  const key=()=>terrain?dir.value:enemy?'enemy':dir.value==='npc'?'npc':dir.value+pose.value;
+  const linked=()=>!terrain&&!enemy&&dir.value!=='npc'&&$('linkPoses').checked;
   const selected=()=>linked()?[0,1,2].map(n=>dir.value+n):[key()];
   $('paintTitle').textContent=enemy?'敵の絵 · 32×16':'人物の絵 · 16×16';
   if(name) $('paintTitle').textContent=name+' · 16×16';
   $('poseBar').hidden=enemy||!!name;
   dir.replaceChildren(...Object.entries({down:'主人公 ↓',up:'主人公 ↑',left:'主人公 ←',right:'主人公 →',npc:'町の人（共通）'}).map(([k,v])=>new Option(v,k)));
+  dir.setAttribute('aria-label',terrain?'地形':'人物と向き');
+  if(terrain){
+    $('paintTitle').textContent='地形の絵 · 16×16';
+    dir.replaceChildren(...terrainKeys.map(k=>new Option(tools[k],k)));
+    if(terrainKeys.includes(tool)) dir.value=tool;
+  }
   if(name) dir.value='npc';
   pose.replaceChildren(...['停止','歩行 1','歩行 2'].map((v,i)=>new Option(v,i)));
   $('linkPoses').checked=false;
@@ -52,7 +68,7 @@ function paint(initial,base,save,name){
   });
   $('palette').replaceChildren(...swatches);
   function draw(){
-    const player=!enemy&&dir.value!=='npc';
+    const player=!terrain&&!enemy&&dir.value!=='npc';
     pose.hidden=$('linkLabel').hidden=!player;
     $('copyDot').hidden=$('pasteDot').hidden=enemy||!!name;
     $('pasteDot').disabled=copy===null;
@@ -77,7 +93,7 @@ function paint(initial,base,save,name){
         preview.fillRect(n*(width+2)+x,y,1,1);
       }
     });
-    $('paintHint').textContent=player?'停止 / 歩行 1 / 歩行 2':enemy?'白は背景色':name?'この人のみ · 標準に戻すと共通の絵になります':'全マップ共通';
+    $('paintHint').textContent=terrain?'全マップ共通 · 絵を変えても通行条件は変わりません':player?'停止 / 歩行 1 / 歩行 2':enemy?'白は背景色':name?'この人のみ · 標準に戻すと共通の絵になります':'全マップ共通';
   }
   dir.onchange=pose.onchange=draw;
   function record(before){
@@ -107,8 +123,9 @@ function paint(initial,base,save,name){
       const previous=from.pop();
       const changed=Object.keys(data).find(k=>data[k]!==previous[k]);
       if(!enemy&&data[key()]===previous[key()]){
-        dir.value=changed==='npc'?'npc':changed.slice(0,-1);
-        if(changed!=='npc') pose.value=changed.at(-1);
+        if(terrain) dir.value=changed;
+        else dir.value=changed==='npc'?'npc':changed.slice(0,-1);
+        if(!terrain&&changed!=='npc') pose.value=changed.at(-1);
       }
       data=previous;
       draw();

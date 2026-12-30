@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {actors,exitFor,stateIds,actorKinds} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
-import {ground,building,marker,prop} from '../docs/engine/art.mjs';
+import {terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
 
 export const keys=['up','down','left','right','action','pause','step'];
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
@@ -71,7 +71,8 @@ function artData(texts,world){
     'static const Brush shore[]={'+shore.join()+'}, houses[]={'+houses.join()+'};');
   const portraits=Object.values(world.maps).map(m=>
     '{'+(actors(m).map(n=>'{'+npcSheet(world,n).data.join()+'}').join()||'{0}')+'}');
-  rows.push('#ifndef __EMSCRIPTEN__','static const uint8_t portraits[][MAX_ACTORS][64]={'+portraits.join()+ '};','#endif');
+  rows.push('#ifndef __EMSCRIPTEN__','static const uint8_t terrain_art[]={'+terrainBytes(world).join()+'};',
+    'static const uint8_t portraits[][MAX_ACTORS][64]={'+portraits.join()+ '};','#endif');
   const sprites=frames.map(key=>actorSheet(world,key));
   for(const kind of actorKinds.slice(1)) sprites.push(prop(kind,false),prop(kind,true));
   rows.push('static const uint8_t sprites[][64]={'+sprites.map(s=>'{'+s.data.join()+'}').join(',\n')+'};',

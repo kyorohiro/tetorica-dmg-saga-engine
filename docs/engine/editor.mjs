@@ -1,0 +1,233 @@
+import {actors,exitFor} from './field.mjs';
+import {parseProject} from './project.mjs';
+import {background} from './draw.mjs';
+import {pixel} from './video.mjs';
+import {person} from './art.mjs';
+import {paintTile,spliceCommand} from './editing.mjs';
+
+const $=id=>document.getElementById(id);
+const tools={npc:'人物',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
+function options(el,values,current){
+  el.replaceChildren(...values.map(v=>new Option(v,v)));
+  el.value=current;
+}
+function button(text,fn){
+  const b=document.createElement('button');
+  b.textContent=text;
+  b.onclick=fn;
+  return b;
+}
+
+export function editProject(world,map,apply){
+  const draft=structuredClone(world);
+  const dialog=$('editor'),status=$('editStatus');
+  let tool='npc',npc=null,script;
+  const current=()=>draft.maps[map];
+  const scripts=()=>Object.keys(draft.scripts);
+  const at=(x,y)=>actors(current()).find(n=>n.x===x&&n.y===y);
+  const isStart=(x,y)=>draft.start.map===map&&draft.start.x===x&&draft.start.y===y;
+  function attempt(fn){
+    status.textContent='';
+    try {fn();} catch(e){status.textContent=e.message;}
+  }
+  function showScript(id){
+    script=id;
+    options($('editScript'),scripts(),script);
+    const uses=[];
+    for(const [k,m] of Object.entries(draft.maps)){
+      for(const n of actors(m)) if(n.script===id) uses.push(k+' · '+n.name);
+      for(const t of '<>') if(m.rows.some(r=>r.includes(t))&&exitFor(m,t)===id) uses.push(k+' · '+tools[t]);
+    }
+    $('uses').textContent=uses.length?'使用先　'+uses.join(' / '):'使用先なし';
+    const list=$('commands');
+    list.replaceChildren();
+    if(!id) return;
+    const code=draft.scripts[id];
+    const items=Object.keys(draft.state.items),flags=Object.keys(draft.state.flags);
+    const defaults={SAY:['こんにちは。'],END:[],WARP:[draft.start.map,draft.start.x,draft.start.y]};
+    if(items.length) Object.assign(defaults,{GIVE:[items[0]],HAS:[items[0],code.length-1]});
+    if(flags.length) Object.assign(defaults,{SET:[flags[0]],IF:[flags[0],code.length-1]});
+    code.forEach((row,pc)=>{
+      const line=document.createElement('div'),num=document.createElement('code');
+      line.className='command';
+      num.textContent=pc;
+      line.append(num);
+      function field(i,label,values){
+        const el=document.createElement(values?'select':row[0]==='SAY'?'textarea':'input');
+        el.setAttribute('aria-label','PC '+pc+' '+label);
+        el.title=label;
+        if(values) options(el,values,row[i]);
+        else {
+          if(row[0]!=='SAY') el.type='number';
+          el.value=row[i];
+        }
+        el.oninput=()=>{
+          if(i===0){
+            code[pc]=[el.value,...defaults[el.value]];
+            showScript(id);
+          } else row[i]=el.type==='number'?el.valueAsNumber:el.value;
+        };
+        line.append(el);
+        return el;
+      }
+      const op=row[0],last=pc===code.length-1;
+      field(0,'命令',Object.keys(defaults)).disabled=last;
+      if(op==='SAY') field(1,'会話');
+      if(op==='WARP'){
+        field(1,'移動先',Object.keys(draft.maps));
+        field(2,'X');field(3,'Y');
+      }
+      if(op==='HAS'||op==='GIVE') field(1,'アイテム',items);
+      if(op==='IF'||op==='SET') field(1,'フラグ',flags);
+      if(op==='IF'||op==='HAS'){
+        line.append('→');
+        field(2,'分岐先 PC');
+      }
+      for(const insert of [true,false]){
+        const b=button(insert?'＋':'−',()=>attempt(()=>{
+          spliceCommand(code,pc,insert);
+          showScript(id);
+        }));
+        b.title=insert?'直前に挿入':'この命令を削除';
+        b.disabled=insert?code.length>=64:last;
+        line.append(b);
+      }
+      list.append(line);
+    });
+  }
+
+  function preview(){
+    const ctx=$('preview').getContext('2d'), image=ctx.createImageData(256,160);
+    function stamp(sheet,x,y,transparent){
+      for(let j=0;j<sheet.rows*8;j++) for(let i=0;i<sheet.cols*8;i++){
+        const shade=pixel(sheet.data,(j>>3)*sheet.cols+(i>>3),i,j);
+        if(!shade&&transparent) continue;
+        const p=4*((y*16+j)*256+x*16+i);
+        image.data.fill(255-85*shade,p,p+3);
+        image.data[p+3]=255;
+      }
+    }
+    stamp(background(draft,{map,items:[draft.state.bridge],flags:{}}),0,0,false);
+    for(const n of actors(current())) stamp(person('down',true),n.x,n.y,true);
+    if(draft.start.map===map) stamp(person(draft.start.facing),draft.start.x,draft.start.y,true);
+    ctx.putImageData(image,0,0);
+    [...$('cells').children].forEach((b,i)=>{
+      const x=i%16,y=i>>4,n=at(x,y);
+      b.title=x+','+y+' '+(n?.name??(isStart(x,y)?'開始地点':tools[current().rows[y][x]]));
+      b.setAttribute('aria-label',b.title);
+      b.setAttribute('aria-current',!!n&&n===npc);
+    });
+  }
+  function editableActors(){
+    const m=current();
+    m.npcs=actors(m);
+    delete m.npc;
+    return m.npcs;
+  }
+  function addScript(){
+    if(scripts().length>=16) throw Error('イベントは16本までです。');
+    let i=1;
+    while(draft.scripts['event'+i]) i++;
+    const id='event'+i;
+    draft.scripts[id]=[['SAY','こんにちは。'],['END']];
+    return id;
+  }
+  function click(x,y){
+    const m=current(),n=at(x,y);
+    if(tool==='npc'&&n) npc=n;
+    else if(['npc','move','start'].includes(tool)){
+      if(n||isStart(x,y)||!'.:f'.includes(m.rows[y][x])) throw Error('空いている地面・道・花を選んでください。');
+      if(tool==='start') Object.assign(draft.start,{map,x,y});
+      else if(tool==='move'){
+        Object.assign(npc,{x,y});
+        tool='npc';
+      } else {
+        if(actors(m).length>=6) throw Error('人物は各地図6人までです。');
+        npc={x,y,name:'村人',script:addScript()};
+        editableActors().push(npc);
+      }
+    } else {
+      paintTile(draft,map,x,y,tool);
+      if('<>'.includes(tool)&&!exitFor(m,tool)){
+        m.exits??={};
+        m.exits[tool]=script||addScript();
+      }
+    }
+    refresh();
+    showScript(npc?.script??('<>'.includes(tool)?exitFor(m,tool):script));
+  }
+  function refresh(){
+    preview();
+    for(const b of $('brushes').children) b.setAttribute('aria-pressed',b.dataset.tool===tool);
+    $('toolHint').textContent=tool==='npc'?'人物を選んで会話を編集。空き地を押すと人物を追加します。':
+      tool==='move'?'人物の移動先を選んでください。':tools[tool]+'を置くマスを選んでください。';
+    $('actorEdit').hidden=!npc;
+    if(npc){
+      $('npcName').value=npc.name;
+      options($('npcScript'),scripts(),npc.script);
+    }
+    const m=current();
+    $('exits').replaceChildren();
+    for(const t of '<>') if(m.rows.some(r=>r.includes(t))){
+      const el=document.createElement('select');
+      el.setAttribute('aria-label',tools[t]);
+      options(el,scripts(),exitFor(m,t));
+      el.onchange=()=>{
+        if(m.exit){
+          m.exits={'<':m.exit,'>':m.exit};
+          delete m.exit;
+        }
+        m.exits[t]=el.value;
+        showScript(el.value);
+      };
+      $('exits').append(button(tools[t],()=>showScript(exitFor(m,t))),el);
+    }
+  }
+  function selectTool(t){
+    tool=t;
+    if(t!=='move') npc=null;
+    refresh();
+  }
+  $('brushes').replaceChildren(...Object.entries(tools).map(([id,text])=>{
+    const b=button(text,()=>selectTool(id));
+    b.dataset.tool=id;
+    return b;
+  }));
+  $('cells').replaceChildren(...Array.from({length:160},(_,i)=>button('',()=>attempt(()=>click(i%16,i>>4)))));
+  options($('editMap'),Object.keys(draft.maps),map);
+  $('editMap').onchange=()=>{
+    map=$('editMap').value;
+    $('mapName').value=current().name;
+    npc=actors(current())[0]??null;
+    tool='npc';
+    refresh();
+    showScript(npc?.script??scripts()[0]);
+  };
+  $('mapName').oninput=()=>current().name=$('mapName').value;
+  $('npcName').oninput=()=>{
+    npc.name=$('npcName').value;
+    preview();
+    showScript(script);
+  };
+  $('npcScript').onchange=()=>showScript(npc.script=$('npcScript').value);
+  $('moveNpc').onclick=()=>selectTool('move');
+  $('deleteNpc').onclick=()=>{
+    const list=editableActors();
+    list.splice(list.indexOf(npc),1);
+    selectTool('npc');
+    showScript(script);
+  };
+  $('editScript').onchange=()=>showScript($('editScript').value);
+  $('newScript').onclick=()=>attempt(()=>{
+    showScript(addScript());
+    refresh();
+  });
+  $('cancelEdit').onclick=()=>dialog.close();
+  $('applyEdit').onclick=()=>attempt(()=>{
+    apply(parseProject(JSON.stringify(draft)));
+    dialog.close();
+  });
+  status.textContent='反映すると開始地点から再開します。キャンセルで現在のプレイに戻ります。';
+  $('editMap').onchange();
+  dialog.showModal();
+}

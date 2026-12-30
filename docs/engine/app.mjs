@@ -1,3 +1,4 @@
+import {editProject} from './editor.mjs';
 import {analyze} from './reach.mjs';
 import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
@@ -157,6 +158,7 @@ for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
   send(b.dataset.key);
 };
 document.addEventListener('keydown',event=>{
+  if($('#editor').open) return;
   if((event.target.matches('input') && event.key.startsWith('Arrow')) || event.ctrlKey||event.metaKey||event.altKey) return;
   if(event.key==='Enter' && event.target.matches('button')) return;
   const key=({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
@@ -225,6 +227,13 @@ for(const name of ['shore','seed']) $('#'+name).onclick=async()=>{
   } catch(e){
     if(id===request) $('#project').textContent=fileName+' を継続中。読込失敗　'+e.message;
   }
+};
+$('#edit').onclick=()=>{
+  request++;
+  editProject(world,s.map,next=>{
+    replaceWorld(next,fileName);
+    $('#project').textContent=fileName+' · 反映済み。書き出すと保存できます。';
+  });
 };
 $('#open').onclick=()=>$('#file').click();
 $('#file').onchange=async event=>{

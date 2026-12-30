@@ -21,7 +21,7 @@ export function camera(map,player){
   };
 }
 
-function background(world,s){
+export function background(world,s){
   const map=world.maps[s.map];
   const sheet=tiles(map.rows[0].length*2,map.rows.length*2);
   const {box}=sheet;

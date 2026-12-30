@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>灯台の渡し場 · Tetorica DMG</title>
 <link rel="stylesheet" href="style.css">
-<header><a href="../">← Tetorica DMG</a><span>PHASE 03　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
+<header><a href="../">← Tetorica DMG</a><span>PHASE 04　/　FIELD</span><a href="../viewer/?demo">配置ビューアー ↗</a></header>
 <main>
 <section>
 <div class="heading">
@@ -29,6 +29,7 @@
 <p>黒い帽子を矢印キーで移動。相手の方を向いて A または Enter。</p>
 <div class="project">
 <input type="file" id="file" accept=".json,application/json" hidden>
+<button id="edit">地図・イベント編集</button>
 <button id="open">JSON を開く</button>
 <button id="save">書き出す</button>
 <button id="shore">3地図の例</button>
@@ -84,5 +85,28 @@
 </div>
 </section>
 </main>
+<dialog id="editor" aria-labelledby="editHeading">
+<div class="bar"><h2 id="editHeading">フィールド編集</h2><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
+<p id="editStatus" role="status"></p>
+<div class="editGrid">
+<section>
+<div class="bar"><label>地図 <select id="editMap"></select></label><input id="mapName" aria-label="地図名" maxlength="40"></div>
+<div id="brushes" class="bar"></div>
+<div class="board"><canvas id="preview" width="256" height="160" aria-hidden="true"></canvas><div id="cells"></div></div>
+<p id="toolHint"></p>
+<div class="bar" id="exits"></div>
+<div id="actorEdit" hidden>
+<div class="bar"><label>人物 <input id="npcName" maxlength="40"></label><label>イベント <select id="npcScript"></select></label></div>
+<div class="bar"><button id="moveNpc">移動先を選ぶ</button><button id="deleteNpc">人物を削除</button></div>
+</div>
+</section>
+<section>
+<div class="bar"><label>イベント <select id="editScript"></select></label><button id="newScript">＋ 新規</button></div>
+<p id="uses"></p>
+<div id="commands"></div>
+<p>＋ で直前に会話を挿入。分岐先は PC 番号。会話はかなで各行17文字、2行まで。</p>
+</section>
+</div>
+</dialog>
 <script type="module" src="app.mjs"></script>
 </html>

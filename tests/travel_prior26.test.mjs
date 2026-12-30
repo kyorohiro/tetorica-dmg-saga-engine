@@ -125,6 +125,40 @@ test('00:27から05:9Eまで歩き、00:52の往復と50FEの通行条件を比�
     at(0x50fe,20,13);
     walk(route.junction);
     at(0x50fe,15,12);
+    if(mode==='straight'){
+      const start=ram.slice(),cpuStart=call.save(),n=transfers.length;
+      assert.equal(start[0xc305]&15,0);
+      assert.deepEqual([0xc534,0xc535,0xc53e,0xc53f].map(a=>start[a]),[1,0x52,4,0x52]);
+      const exits={U:[0,-1],D:[0,1],L:[-1,0],R:[1,0]};
+      for(const [path,mask] of [['LLL',1],['LLLLR',1],[route.detour,2],[route.detour+'DU',2]]){
+        ram.set(start);call.restore(cpuStart);
+        walk(path.slice(0,-1));
+        assert.equal(ram[0xc434],mask);
+        walk(path.at(-1));
+        at(0x50fe,12,12);
+        assert.equal(ram[0xc434],mask);
+        const center=ram.slice(),cpuCenter=call.save();
+        for(const [d,[dx,dy]] of Object.entries(exits)){
+          ram.set(center);call.restore(cpuCenter);
+          walk(d);
+          at(0x50fe,12+(mask===1?dx:0),12+(mask===2?dy:0));
+          assert.equal(ram[0xc434],mask);
+        }
+        if(path!=='LLL')continue;
+        // 北隣の地形属性と現在マスクだけを変え、通行と到着後の更新を分離。
+        for(let attr=0;attr<8;attr++)for(let m=0;m<4;m++){
+          ram.set(center);call.restore(cpuCenter);
+          ram[0xc534]=attr;ram[0xc434]=m;
+          walk('U');
+          const bits=attr&3;
+          const blocked=bits===3 || (bits&m)!==0;
+          at(0x50fe,12,blocked?12:11);
+          assert.equal(ram[0xc434],blocked || (attr&4)?m:[0,2,1][bits]);
+        }
+      }
+      assert.equal(transfers.length,n);
+      ram.set(start);call.restore(cpuStart);
+    }
     // 同じ地点でも進入経路で C434 が異なる。
     walk(mode==='straight'?'LLL':route.detour);
     at(0x50fe,12,12);

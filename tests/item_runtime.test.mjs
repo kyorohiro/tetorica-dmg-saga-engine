@@ -961,8 +961,10 @@ test('Local SM83: escape script 01 through dialogue 09',local,async()=>{
   });
   const start=call.save();
   // Reach 4120 after setup, inject the menu result, retain the original script.
-  for(const [flag,party,enemies] of [
+  for(const [flag,party,enemies,size=1] of [
     [0,[10,10,10,10,10],[30,0,0]],
+    [0,[10,10,10,10,10],[30,0,0],3],
+    [0,[10,10,10,10,10],[10,20,10],2],
     [0,[10,10,10,10,10],[10,20,20]],
     [0,[10,0,0,0,0],[30,0,0]],
     [0,[70,70,70,70,70],[100,100,100]],
@@ -979,7 +981,8 @@ test('Local SM83: escape script 01 through dialogue 09',local,async()=>{
       ram[0xd844]=(seed&0xdf)|flag; // vary all other bits
       ram[0xc31a]=0x34;
       [...party,...enemies].forEach((value,i)=>{
-        ram[0xd001+i*256]=Number(value>0);
+        ram[0xd000+i*256]=i<5?1:size;
+        ram[0xd001+i*256]=value ? ram[0xd000+i*256] : 0;
         ram[0xd00f+i*256]=value||77; // ignored for inactive slots
       });
       ram[0xc763]=255;
@@ -1038,4 +1041,72 @@ test('Local SM83: three enemy group counts initialize both battle counters',loca
       if(count) assert.equal(ram[page+10],id);
     });
   }
+});
+
+test('Local SM83: target damage updates remaining count and escape sums once per group',local,async()=>{
+  // Synthetic script at 7FF0: call the original damage routine, then end.
+  const wrapper=[5,0x4e,0x69,0x1f];
+  const {ram,rom,call}=await machine(12,[0x20],false,pc=>wrapper[pc-0x7ff0]);
+  function run(address){
+    const state=call.save();
+    state.registers.set([address>>8,address&255],2);
+    call.restore(state);
+    call(0x4000);
+  }
+  const word=a=>ram[a]+256*ram[a+1];
+  for(let group=0;group<8;group++){
+    const base=0xd000+group*256;
+    const size=group<5?1:3;
+    for(const hp of [1,10,256,999]){
+      ram.fill(0,0xc000);
+      ram[0xff88]=12;
+      ram[0xff8b]=1;
+      for(let i=0;i<8;i++){
+        const page=0xd000+i*256;
+        ram[page]=ram[page+1]=1;
+        ram[page+15]=10;
+      }
+      ram[base]=ram[base+1]=size;
+      for(let i=0;i<size;i++) ram.set([2,hp&255,hp>>8],base+0x40+i*8);
+      for(const slot of size===1?[0]:[1,0,2]){
+        const target=base+0x40+slot*8;
+        for(const damage of [hp-1,slot===0?1:2]){
+          const remaining=ram[base+1];
+          const before=word(target+1);
+          const lethal=damage>=before;
+          ram[0xcf15]=group;
+          ram[0xcf16]=slot;
+          ram.set([damage&255,damage>>8],0xcf74);
+          run(0x7ff0);
+          assert.equal(word(target+1),Math.max(0,before-damage));
+          assert.equal(ram[target],lethal?0x82:2);
+          assert.equal(ram[0xcf76],Number(lethal));
+          assert.equal(ram[base],size);
+          assert.equal(ram[base+1],remaining-Number(lethal));
+          const empty=ram[base+1]===0;
+          run(0x4773);
+          assert.equal(word(0xcf45),group<5 && empty?140:50);
+          assert.equal(word(0xcf47),(group>=5 && empty?20:30)+rom[0x3c000+ram[0xc0a6]]%51);
+        }
+      }
+      assert.equal(ram[base+1],0);
+    }
+  }
+});
+
+test('Local SM83: 09 fixed encounter flags reach both D844 and CFEA',local,async()=>{
+  const {ram,rom,call}=await machine(13,[0x2b53]);
+  let blocked=0;
+  for(let id=0;id<255;id++){
+    const flags=rom[0x36c73+5*(id&127)+(id>>7)];
+    ram[0xcfea]=ram[0xd844]=flags^255;
+    const state=call.save();
+    state.registers[1]=id;
+    call.restore(state);
+    call(0x2b14);
+    assert.equal(ram[0xcfea],flags);
+    assert.equal(ram[0xd844],flags);
+    if(flags&32) blocked++;
+  }
+  assert.equal(blocked,61);
 });

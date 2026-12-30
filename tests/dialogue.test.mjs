@@ -192,11 +192,13 @@ test('16 pauses at each decision and skips bytes, not instructions',()=>{
 });
 
 test('09 distinguishes the high bit from FF and requires an explicit normal return',()=>{
-  const rom=new Uint8Array(0x8000);
+  const rom=new Uint8Array(0x38000);
+  rom[0x36c79]=0x20;
   for (const [id,record,variant] of [[1,0x6c75,0x6c78],[129,0x6c75,0x6c79],[255,undefined,undefined]]) {
     rom.set([9,id,0x80,0],start.pc);
     const {steps,end}=dialogue(rom,start,[]);
     assert.equal(end,'battle');
+    assert.equal(steps[0].escapeBlocked,id===255?undefined:id===129);
     assert.equal(steps.length,1);
     assert.deepEqual([steps[0].encounter,steps[0].record,steps[0].variant],[id,record,variant]);
     assert.equal(dialogue(rom,start,[],[1]).end,'battle');

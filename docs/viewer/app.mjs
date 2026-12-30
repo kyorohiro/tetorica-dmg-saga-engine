@@ -562,6 +562,7 @@ function previewScript(out,result,player,talk) {
       if (s.checkBattle) action+=' · 直前の戦闘から復帰（仮定 C763 = 0）→ 続行';
       if (s.encounter!=null) action+=' · 戦闘 $'+hex(s.encounter)+
         (s.record==null ? ' · 状態と乱数で選択' : ' · 表 0D:'+hex(s.record)+' · 参照 0D:'+hex(s.variant))+
+        (s.escapeBlocked==null ? '' : s.escapeBlocked ? ' · 逃走不可（D844 bit 5）' : ' · 逃走判定あり（D844 bit 5 = 0）')+
         (s.returned ? ' · C763 = 0 と仮定して復帰' : '');
       if (s.command!=null && s.op===0x20) action+=' · 末尾の空白を除く → 命令 '+hex(s.command);
       if (s.arg!=null) action+=' · $'+hex(s.arg);

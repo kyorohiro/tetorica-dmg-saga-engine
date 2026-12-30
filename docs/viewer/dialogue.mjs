@@ -316,6 +316,8 @@ export function dialogue(rom, entry, values, answers=[]) {
       if (id!==0xff) {
         step.record=0x6c70+5*(id&127);
         step.variant=step.record+(id&128 ? 4 : 3);
+        const flags=rom[12*0x4000+step.variant];
+        if(flags!=null) step.escapeBlocked=Boolean(flags&0x20);
       }
       // 0F11 only returns directly to the caller for C763 == 0.
       if (answers[decision++]!==0) return {steps,end:'battle'};

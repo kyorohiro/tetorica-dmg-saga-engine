@@ -34,6 +34,9 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   };
   const modes=[[],[0,0,0],[0,0,0],[0,0,0]];
   const nextTurns=[],orders=[],firstSkips=[],secondSkips=[[],[],[]];
+  const skipHistory=[], zeroAt=[];
+  const allyHP=()=>Array.from({length:5},(_,slot)=>word(0xd041+256*slot));
+  let hp;
   let nextMenu,reference;
   let control,expected;
   let seed,consumed,before,menu,accept,party,afterGrowth,meat,input,reward;
@@ -59,24 +62,36 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
       // Keep the reservations from 4579 and return a non-escape selection.
       if(pc===0x1da){ r[0xff8c]=0; return 0xc9; }
       if(pc===0x417b){
+        if(!orders.length) hp=allyHP();
+        else assert.deepEqual(allyHP(),hp);
         assert.equal(r[0xd815],255);
         const slots=Array.from({length:9},(_,i)=>r[0xd804+2*i]);
         orders.push({draws,slots,offsets:slots.map((_,i)=>64+8*r[0xd803+2*i]),
           eligible:[],actions:[],skipped:[]});
       }
       if(pc===0x419c){
+        assert.deepEqual(allyHP(),hp);
         const order=orders.at(-1), i=r[0xd802], slot=order.slots[i];
         const offset=order.offsets[i], base=0xd000+256*slot;
         if(r[base+1] && !(r[base+offset]&0x90)) order.eligible.push([i,slot,offset]);
         else {
           assert.deepEqual([r[base+1],r[base+offset]&0x80,word(base+offset+1)],[0,128,0]);
+          assert.equal(offset,64);
+          assert.ok(zeroAt[slot]);
+          skipHistory.push([seed,...zeroAt[slot],orders.length,i+1,slot]);
           order.skipped.push(slot);
         }
       }
       // Script 05 has returned and DE points to this actor's record.
       if(pc===0x41bd){
         const [,,d,e]=call.save().registers;
-        orders.at(-1).actions.push([r[0xd802],d-0xd0,e]);
+        const i=r[0xd802], after=allyHP();
+        orders.at(-1).actions.push([i,d-0xd0,e]);
+        for(let slot=0;slot<after.length;slot++){
+          if(after[slot]) zeroAt[slot]=null;
+          else if(hp[slot]) zeroAt[slot]=[orders.length,i+1,d-0xd0,e,hp[slot]];
+        }
+        hp=after;
       }
       if(pc===0x4217){
         const order=orders.at(-1);
@@ -189,6 +204,7 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   }
   const state=call.save(),arrival=r.slice();
   for(seed=0;seed<256;seed++) for(accept of [false,true]){
+    zeroAt.length=0;
     nextMenu=null;
     nextTurns.length=orders.length=0;
     meat=null; input=[];
@@ -240,6 +256,24 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
       [0xc0a9,196],[0xc0a9,197],[0xc0aa,4],[0xc0ab,4],[0xc0ab,5],[0xc0ab,6]
     ]);
   }
+  // Seed, turn/position/slot/offset at HP loss, prior HP, skipped turn/position/slot.
+  assert.deepEqual(skipHistory,[
+    [13,1,5,6,0x50,324,1,7,0],
+    [40,1,5,6,0x50,324,1,7,0],
+    [57,1,6,5,0x40,100,2,1,2],
+    [57,1,9,6,0x40,73,2,7,0],
+    [58,1,7,5,0x40,100,2,1,2],
+    [60,1,5,6,0x50,324,1,7,0],
+    [102,1,6,5,0x40,51,1,7,0],
+    [109,1,6,5,0x40,51,1,7,0],
+    ...[110,111,112].map(n=>[n,2,5,6,0x50,94,2,8,0]),
+    [134,1,5,6,0x50,324,1,7,0],
+    [152,2,5,5,0x40,51,2,9,0],
+    [157,1,6,5,0x40,324,1,7,0],
+    [159,1,7,5,0x40,100,2,5,1],
+    [212,1,8,6,0x48,324,2,9,0],
+    [251,2,6,6,0x50,51,2,9,0]
+  ]);
   assert.deepEqual(firstSkips,Array(7).fill([0]));
   assert.deepEqual(secondSkips[1].sort(),[...Array(11).fill(''),'0','0','0','1','2']);
   assert.deepEqual(secondSkips[2].sort(),['0','0','0','2,0']);

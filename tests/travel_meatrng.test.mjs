@@ -11,7 +11,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false};
 
-test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,async()=>{
+test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8').replace('budget=100000;', 'budget=3000000;');
@@ -20,7 +20,7 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
   // Same movement loop and video stubs as returnMap in item_runtime.
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,
     0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,0x2104,0x2155,0x29e2]);
-  const end=Error('再遭遇');
+  const end=Error('次戦のメニュー後の行動列');
   const position=()=>[r[0xc42c]+5,r[0xc42d]+4];
   const checks=[],turns=[],events=[],fieldWrites=[],groups=[];
   const word=a=>r[a]+256*r[a+1];
@@ -32,6 +32,9 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
     0x92:[0xb1,528,528,0x95,15,0xb6,15],
     0x25:[0x34,324,324,0x8e,30,0xd3,15]
   };
+  const modes=[[],[0,0,0],[0,0,0],[0,0,0]];
+  const nextTurns=[],orders=[];
+  let nextMenu,reference;
   let control,expected;
   let seed,consumed,before,menu,accept,party,afterGrowth,meat,input,reward;
   const call=createCpu(pc=>{
@@ -47,9 +50,22 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
       events.push(pc);
       const second=groups.length===2;
       assert.deepEqual([r[0xcfe0],r[0xcfe2],r[0xcfe4]],second?[1,0,3]:[1,1,1]);
-      if(second) throw end;
+      if(second) assert.equal(consumed,afterGrowth);
     }
-    if(bank===13){
+    if(bank===13&&groups.length===2){
+      const draws=consumed-afterGrowth;
+      if(pc===0x4120) nextTurns.push([r[0xd800],draws]);
+      if(pc===0x412a) nextMenu=draws;
+      // Keep the reservations from 4579 and return a non-escape selection.
+      if(pc===0x1da){ r[0xff8c]=0; return 0xc9; }
+      if(pc===0x417b){
+        assert.equal(r[0xd815],255);
+        orders.push({draws,slots:Array.from({length:9},(_,i)=>r[0xd804+2*i])});
+        if(nextMenu!==null) throw end;
+      }
+    }
+    if(bank===13&&(pc===0x1d4||pc===0x1d7||pc===0x550)) return 0xc9;
+    if(bank===13&&groups.length===1){
       // Branch only at the first available menu, preserving any enemy turn.
       if(pc===0x412a){
         menu=consumed;
@@ -92,7 +108,6 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
       }
       if(pc===0x4157) r[0xff89]=2;
       if(pc===0x4160) r[0xff89]=0;
-      if(pc===0x1d4||pc===0x1d7||pc===0x550) return 0xc9;
     }
     if(bank===1){
       if([0x6f6f,0x01ef,0xac,0x174,8].includes(pc)) return 0xc9;
@@ -153,6 +168,8 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
   }
   const state=call.save(),arrival=r.slice();
   for(seed=0;seed<256;seed++) for(accept of [false,true]){
+    nextMenu=null;
+    nextTurns.length=orders.length=0;
     meat=null; input=[];
     call.restore(state);
     r.set(arrival);
@@ -162,7 +179,7 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
       step(16);
       step(128);
       step(128);
-      assert.fail('再遭遇なし');
+      assert.fail('次戦の行動列に未到達');
     }catch(e){if(e!==end) throw e;}
     assert.deepEqual(events,[0x2b85,0x4000,0x4274,0x437e,0x4292,
       ...(meat===null?[]:accept?[0x1dd,0x4361]:[0x1dd]),0x4349,0x434e,0xf10,0x2b85]);
@@ -172,7 +189,23 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
       counts[reward]++;
     }else control=outcome;
     assert.equal(input.length,0);
-    assert.equal(consumed,afterGrowth);
+    const mode=nextTurns[0][0], first=orders[0], last=orders.at(-1);
+    assert.deepEqual(nextTurns,mode===2?[[2,2],[0,nextMenu]]:[[mode,2]]);
+    assert.equal(orders.length,mode===2?2:1);
+    if(mode===2) assert.ok(first.draws<=nextMenu&&nextMenu<last.draws);
+    else assert.equal(nextMenu,2);
+    if(!accept){
+      assert.equal(mode,0);
+      assert.ok(first.draws>=10&&first.draws<=17);
+      if(meat!==null) assert.deepEqual(first.slots,[0,1,3,2,4,6,5,6,6]);
+      reference=first;
+    }else{
+      modes[reward][mode]++;
+      if(meat===null) assert.deepEqual(first,reference);
+      else assert.deepEqual(first.slots,meat===0x92?[1,3,2,4,6,0,5,6,6]:[1,3,2,4,6,5,0,6,6]);
+      assert.equal(first.draws,mode===1?2:reference.draws);
+      if(mode===2) assert.ok(last.draws>reference.draws);
+    }
     assert.deepEqual(turns,menu===2?[0]:[2,0]);
     assert.deepEqual(checks,[[57,8,195,8,11],[57,9,196,161,11],[57,10,197,3,11]]);
     assert.deepEqual(groups,[0x61,0xe1]);
@@ -181,5 +214,6 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次の遭遇',local,asyn
       [0xc0a9,196],[0xc0a9,197],[0xc0aa,4],[0xc0ab,4],[0xc0ab,5],[0xc0ab,6]
     ]);
   }
+  assert.deepEqual(modes,[[],[50,0,16],[25,19,4],[142,0,0]]);
   assert.deepEqual(counts,[0,66,48,142]);
 });

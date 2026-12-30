@@ -1,3 +1,4 @@
+import {tiles,video,raster} from './video.mjs';
 import {dialogue} from './kana.mjs';
 import {tileAt} from './field.mjs';
 
@@ -10,16 +11,11 @@ export function camera(map,player){
   };
 }
 
-export function draw(ctx,world,s,player={x:s.x*16,y:s.y*16}){
-  const ink='#000000', dark='#555555', light='#aaaaaa', paper='#ffffff';
-  function box(x,y,w,h,color){
-    ctx.fillStyle=color;
-    ctx.fillRect(x,y,w,h);
-  }
+function background(world,s){
+  const ink=3, dark=2, light=1, paper=0;
   const map=world.maps[s.map];
-  const origin=camera(map,player);
-  ctx.save();
-  ctx.translate(-origin.x,-origin.y);
+  const sheet=tiles(map.rows[0].length*2,map.rows.length*2);
+  const {box}=sheet;
   const buildings=[];
   map.rows.forEach((row,j)=>[...row].forEach((_,i)=>{
     const t=tileAt(world,s,i,j),x=i*16,y=j*16;
@@ -89,27 +85,78 @@ export function draw(ctx,world,s,player={x:s.x*16,y:s.y*16}){
     box(x+14,y+h-9,4,9,dark);
     box(x+15,y+h-5,1,1,paper);
   }
-  function person(p,hat,x,y){
-    box(x+2,y+13,12,3,dark);
-    box(x+3,y+3,10,12,ink);
-    box(x+4,y+9,8,4,hat);
-    box(x+4,y+11,8,1,hat===ink?paper:dark);
-    box(x+4,y+4,8,4,paper);
-    if(p.facing!=='up') for(const a of [5,9])
-      box(x+a+(p.facing==='left'?-1:p.facing==='right'?1:0),y+5,1,2,ink);
-    else box(x+4,y+5,8,3,dark);
-    box(x+4,y,8,4,ink);
-    box(x+5,y+1,6,3,hat);
-    box(x+2,y+3,12,2,ink);
-    box(x+3,y+3,10,1,hat);
-    box(x+7,y+13,2,2,light);
+  return sheet;
+}
+
+function person(facing,npc=false){
+  const sheet=tiles(2,2), {box}=sheet;
+  const ink=3, dark=2, paper=1, hat=npc?paper:ink;
+  box(2,13,12,3,dark);
+  box(3,3,10,12,ink);
+  box(4,9,8,4,hat);
+  box(4,11,8,1,hat===ink?paper:dark);
+  box(4,4,8,4,paper);
+  if(facing!=='up') for(const a of [5,9])
+    box(a+(facing==='left'?-1:facing==='right'?1:0),5,1,2,ink);
+  else box(4,5,8,3,dark);
+  box(4,0,8,4,ink);
+  box(5,1,6,3,hat);
+  box(2,3,12,2,ink);
+  box(3,3,10,1,hat);
+  box(7,13,2,2,0);
+  return sheet;
+}
+
+function scene(world,s){
+  const v=video();
+  v.mapTiles(v.bg,background(world,s));
+  const npc=v.upload(person('down',true));
+  const hero={};
+  for(const dir of ['up','down','left','right']) hero[dir]=v.upload(person(dir));
+  const mark=tiles(1,2);
+  mark.box(0,0,8,10,3);
+  mark.box(3,1,2,5,1);
+  mark.box(3,7,2,2,1);
+  const icon=v.upload(mark);
+  if(s.dialogue){
+    const windowTiles=tiles(20,6);
+    dialogue(windowTiles.box,s.dialogue);
+    v.mapTiles(v.win,windowTiles);
+    v.wy=100;
   }
-  const x=map.npc.x*16,y=map.npc.y*16;
-  person(map.npc,paper,x,y);
-  person(s,ink,player.x,player.y);
-  box(x+4,y-11,8,10,ink);
-  box(x+7,y-10,2,5,paper);
-  box(x+7,y-4,2,2,paper);
-  ctx.restore();
-  if(s.dialogue) dialogue(ctx,s.dialogue);
+  return {v,npc,hero,icon};
+}
+
+// Rebuild tile data only when map content changes. Walking updates SCX/SCY and OAM.
+export function renderer(world){
+  let previous, assets;
+  return (s,player={x:s.x*16,y:s.y*16})=>{
+    const map=world.maps[s.map];
+    const key=[map,s.items.includes('pass'),!!s.flags.light,s.dialogue];
+    if(!previous || key.some((value,i)=>value!==previous[i])){
+      assets=scene(world,s);
+      previous=key;
+    }
+    const {v,npc,hero,icon}=assets;
+    const origin=camera(map,player);
+    v.scx=origin.x;
+    v.scy=origin.y;
+    const x=map.npc.x*16-origin.x,y=map.npc.y*16-origin.y;
+    for(let i=0;i<4;i++){
+      const dx=i%2*8,dy=(i>>1)*8;
+      v.object(i,player.x-origin.x+dx,player.y-origin.y+dy,hero[s.facing][i]);
+      v.object(i+4,x+dx,y+dy,npc[i]);
+    }
+    v.object(8,x+4,y-11,icon[0]);
+    v.object(9,x+4,y-3,icon[1]);
+    return v;
+  };
+}
+
+export function display(ctx,world){
+  const build=renderer(world), image=ctx.createImageData(160,144);
+  return (s,player)=>{
+    raster(build(s,player),image.data);
+    ctx.putImageData(image,0,0);
+  };
 }

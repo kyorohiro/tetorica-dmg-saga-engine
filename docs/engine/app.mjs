@@ -1,25 +1,26 @@
 import {ferry as world} from './ferry.mjs';
 import {start,input,firstDifference} from './field.mjs';
-import {draw} from './draw.mjs';
+import {display} from './draw.mjs';
 
 let s=start(world);
 const $=selector=>document.querySelector(selector);
 const control=key=>$('[data-key="'+key+'"]');
 const ctx=$('canvas').getContext('2d');
+const draw=display(ctx,world);
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let frame;
 function paint(previous){
   cancelAnimationFrame(frame);
   const dx=s.x-previous.x, dy=s.y-previous.y;
   if(previous.map!==s.map || Math.abs(dx)+Math.abs(dy)!==1 || reducedMotion.matches){
-    draw(ctx,world,s);
+    draw(s);
     return;
   }
   // Animation never delays inputs or advances event state.
   const startTime=performance.now();
   function tick(now){
     const pixels=Math.max(0,Math.min(16,Math.round((now-startTime)*16/100)));
-    draw(ctx,world,s,{x:previous.x*16+dx*pixels,y:previous.y*16+dy*pixels});
+    draw(s,{x:previous.x*16+dx*pixels,y:previous.y*16+dy*pixels});
     if(pixels<16) frame=requestAnimationFrame(tick);
   }
   tick(startTime);

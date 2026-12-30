@@ -44,19 +44,15 @@ export function layout(text){
   return cells;
 }
 
-export function dialogue(ctx,text){
-  ctx.fillStyle='#000';
-  ctx.fillRect(0,100,160,44);
-  ctx.fillStyle='#fff';
-  ctx.fillRect(2,102,156,40);
-  ctx.fillStyle='#000';
-  ctx.fillRect(3,103,154,38);
-  ctx.fillStyle='#fff';
+export function dialogue(box,text){
+  box(0,0,160,48,3);
+  box(2,2,156,40,0);
+  box(3,3,154,38,3);
   for(const {x,y,bits} of layout(text)){
     for(let r=0;r<bits.length/2;r++){
       const line=parseInt(bits.slice(2*r,2*r+2),16);
-      for(let c=0;c<7;c++) if(line & (64>>c)) ctx.fillRect(x+c,y+r,1,1);
+      for(let c=0;c<7;c++) if(line & (64>>c)) box(x+c,y-100+r,1,1,0);
     }
   }
-  for(let i=0;i<4;i++) ctx.fillRect(146+i,132+i,7-2*i,1);
+  for(let i=0;i<4;i++) box(146+i,32+i,7-2*i,1,0);
 }

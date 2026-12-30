@@ -11,7 +11,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 でレース4枠の完走と67個の門までの連続移動を確認',local,async()=>{
+test('SM83 で59個の門からレース4枠を経て67個の門までの連続移動を確認',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -27,9 +27,15 @@ test('SM83 でレース4枠の完走と67個の門までの連続移動を確認
   let skipDialogue=false;
   const dialogue=new Set([0x1b66,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   const battles=[];
-  let terrain,fieldKeys,afterRace;
-  const calls=[];
+  let entering,terrain,fieldKeys,afterRace;
+  const calls=[],starts=[];
   const call=createCpu(a=>{
+    // 受付の二択で「はい」。出走時の自動移動は実行する。
+    if(entering && a===0x391d && map()===0x5a5e && ram[0xc443]===0xf0 && ram[0xc442]===3)
+      starts.push(position());
+    if(entering && skipDialogue && [0x14e3,0x4a6,0x1518,0x2d00].includes(a)) return 0xc9;
+    if(entering && a===0x1498) return 0;
+    if(entering && a>=0x18d5 && a<=0x18d7) return [0x3e,0,0xc9][a-0x18d5];
     if(a===0x3844 || a===0x3887) return 0;
     if(a===0x2cbe) return 0xc9;
     if(a===0x190f){
@@ -61,14 +67,16 @@ test('SM83 でレース4枠の完走と67個の門までの連続移動を確認
     if(a===0x1ad9 || (a===0x391d && ram[0xc443]<=1)) calls.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc442]);
     if(a===0x1ad9) transfers.push(256*ram[0xc443]+ram[0xc442]);
-    if(skip.has(a) || a===0x28a1 || (skipDialogue && dialogue.has(a) && (!afterRace || a!==0x1b66))) return 0xc9;
+    if(skip.has(a) || a===0x28a1 || (skipDialogue && dialogue.has(a) && (!(afterRace || entering) || a!==0x1b66))) return 0xc9;
     if(a<0x4000) return rom[a];
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     ram[a]=v;
-  },0xfffe,0,0);
+  },0xcf00,0,0);
+  // 00:0201 sets SP. Starting at FFFE lets nested calls overwrite scroll state FFC2.
+  assert.equal(rom.readUInt16LE(0x202),0xcf00);
   const initial=call.save();
   function step(key){
     ram[0xff89]=key;
@@ -82,6 +90,8 @@ test('SM83 でレース4枠の完走と67個の門までの連続移動を確認
   }
   const at=(id,x,y)=>assert.deepEqual([map(),...position()],[id,x,y]);
   for(let i=0;i<4;i++){
+    starts.length=0;
+    entering=true;
     afterRace=false;
     skipDialogue=false;
     ram.fill(0);ram[0xff44]=0x90;ram.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -91,21 +101,50 @@ test('SM83 でレース4枠の完走と67個の門までの連続移動を確認
     ram.set([0xcb,0,0xc9],0xc0e9);
     ram.set([0,0xc8],0xc779);
     ram[0xc2a0]=0xe4;
-    ram[0xc2fd]=0xa3;
+    ram[0xc2fd]=0xef;
+    ram[0xc2fa]=0xa0;
     const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
     ram.set(inventory([8,7,7,6,7,7,7,7,0,1,1,0,0,1]),0xc2d9);
     ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
-    ram.set([0x4e,0x59],0xc2a5);
-    ram[0xc2ff]=ram[0xc305]=i+1;
-    ram.set([0x2d,6],0xc442);
+    ram.set([0xfe,0x61],0xc2a5);
+    ram.set([0x1b,6],0xc442);
     call(0x391d);
+    at(0x559f,32,2);
     skipDialogue=true;
+    walk('DDRRRRRRURURU');
+    at(0x61fe,23,29);
+    walk('L'+'U'.repeat(10));
+    at(0x594e,32,2);
+    skipDialogue=false;
+    for(let frame=0;frame<1200 && map()===0x594e;frame++){
+      const y=position()[1];
+      ram[0xff89]=(y>=7 && y<=58)||y===63?0:128;
+      call(0x1a43);
+    }
+    ram[0xff89]=0;
+    call(0x1a43);
+    at(0x5943,20,10);
+    assert.equal(ram[0xc2fd],0xa3);
+    walk('DDDD'+'L'.repeat(14));
+    at(0x5969,16,22);
+    walk('U'.repeat(15)+'R'.repeat(7+2*i)+'UU');
+    at(0x59e8,5+8*i,11);
+    skipDialogue=true;
+    walk('A');
+    assert.deepEqual(events,[0x4a,4,4,0x32,0x99,0xc2+i]);
+    assert.deepEqual(transfers,[0x61c,0x621,0x61f,0x624,0x62b+3*i]);
+    assert.deepEqual(starts[0],[3,55]);
+    assert.deepEqual([ram[0xc2ff]&15,ram[0xc305]&15],[i+1,i+1]);
+    assert.equal(ram[0xc2a2]+256*ram[0xc2a3],[0,200,400,1000][i]);
+    assert.equal(ram[0xc2d9],59);
+    entering=false;
+    events.length=transfers.length=0;
     function run(path){
       for(const part of path.match(/[UDLR]\d+/g)) walk(part[0].repeat(Number(part.slice(1))));
     }
-    at(0x5a5e,3,55);
-    run('U3R31U1R1U7L1U1L4U1L1U5R28');
+    at(0x5a5e,8,55);
+    run('U3R26U1R1U7L1U1L4U1L1U5R28');
     at(0x5a89,6,58);
     assert.equal(ram[0xc2d9],59+Math.max(0,1-i));
     run('U1R38U51');

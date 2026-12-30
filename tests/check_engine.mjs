@@ -38,9 +38,23 @@ try {
   }
   assert.equal(await read('bridge'),'未開通');
   await checkShades();
+  const windowPixels=()=>page.locator('canvas').evaluate(c=>{
+    const image=c.getContext('2d').getImageData(0,100,160,44);
+    return Array.from(image.data.filter((_,i)=>i%4===0));
+  });
+  const ground=await windowPixels();
   await click('pause');
   await press('a');
-  for(let i=0;i<3;i++) await click('step');
+  await click('step');
+  await click('step');
+  const dialogue=await windowPixels();
+  assert.deepEqual([...new Set(dialogue)].sort(),[0,255]);
+  assert.match(await page.locator('canvas').getAttribute('aria-label'),/ひがしの とうだい/);
+  for(const y of [12,28]) {
+    assert.ok(dialogue.slice(y*160+8,y*160+144).includes(255));
+  }
+  await click('step');
+  assert.deepEqual(await windowPixels(),ground);
   assert.equal(await read('bridge'),'開通');
   await click('pause');
   await press('a');

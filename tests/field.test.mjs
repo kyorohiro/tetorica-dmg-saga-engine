@@ -28,7 +28,7 @@ test('walk across, light the beacon and return without a second pass',()=>{
   assert.equal(s.flags.light,true);
   run('action',...repeat('left',19),'up','action');
   assert.deepEqual(s.visits,{river:2,cape:1});
-  assert.match(s.dialogue,/確認/);
+  assert.match(s.dialogue,/かくにん/);
   assert.deepEqual(s.trace.slice(0,4).map(t=>t.pc),[9,8,5,0]);
   assert.equal(s.flags.report,true);
   assert.deepEqual(s.items,['pass']);

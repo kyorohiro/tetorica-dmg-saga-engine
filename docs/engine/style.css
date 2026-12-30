@@ -15,11 +15,11 @@ h2{font-size:18px}
 .screen code{color:#fff}
 .screen .bar{justify-content:space-between;padding:7px 14px}
 canvas{display:block;width:160px;margin:auto;image-rendering:pixelated}
-#speech{padding:10px 14px;min-height:4.6em}
+#speech{padding:6px 0;color:#a1e8cc;font-size:14px;min-height:3.9em}
 button{font:inherit;font-weight:bold;color:inherit;background:#23383c;border:1px solid #506969;padding:5px 12px;border-radius:6px;touch-action:manipulation;cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
 button:enabled:hover{border-color:#a1e8cc}
-.controls{margin-top:12px}
+.controls{margin-top:2px}
 .controls button{min-height:44px}
 .pad button{width:44px;padding:0;font-size:20px}
 [data-key=action],button[aria-pressed=true]{background:#a1e8cc;color:#122522}

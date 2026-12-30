@@ -1,3 +1,4 @@
+import {dialogue} from './kana.mjs';
 import {tileAt} from './field.mjs';
 
 // The player position is the top left of a 16 px sprite, in world pixels.
@@ -110,4 +111,5 @@ export function draw(ctx,world,s,player={x:s.x*16,y:s.y*16}){
   box(x+7,y-10,2,5,paper);
   box(x+7,y-4,2,2,paper);
   ctx.restore();
+  if(s.dialogue) dialogue(ctx,s.dialogue);
 }

@@ -55,8 +55,9 @@ function render(previous=s){
     s.flags.report?'渡し場に帰還。初回と再訪の比較で通行証の確認を振り返れます。':
     s.flags.light?'灯台に明かりがともった。渡し守にもう一度話してみよう。':
     s.map==='river'?'橋を渡り、右端の矢印から灯台へ。':'灯台の右にいる灯台守に話しかけよう。';
-  $('#speech').textContent=s.dialogue?map.npc.name+'「'+s.dialogue+'」':
+  $('#speech').textContent=s.dialogue?map.npc.name+(s.paused?' · Step で次へ':' · A で次へ'):
     s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
+  ctx.canvas.setAttribute('aria-label',s.dialogue?map.npc.name+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人');
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;

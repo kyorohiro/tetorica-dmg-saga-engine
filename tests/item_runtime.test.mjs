@@ -3009,7 +3009,37 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
     assert.deepEqual(battles,[0xdc]);
     assert.equal(ram[0xc2fb]>>4,1);
   }
-  // Continue the stage 9 branch, keeping all three battle returns and transfers.
+  // Start before battle 05. Only the second run speaks to the recruit.
+  for(const join of [false,true]){
+    ram.set(start);
+    call.restore(cpuState);
+    calls.length=battles.length=victories=0;
+    ram[0xc2fa]=11;
+    ram.set([0x7a,6],0xc442);
+    call(0x391d);call(0x1a43);
+    assert.deepEqual(pos(),[0x5de5,38,26]);
+    walk('DDLLLLLLLLLLLLLLLLLULLLLLLLLLU');
+    assert.deepEqual(pos(),[0x5e72,11,14]);
+    assert.deepEqual(calls,[0x41]);
+    assert.deepEqual(battles,[5]);
+    const party=()=>[ram[0xc2fa],ram[0xc2f6],ram[0xc284]];
+    assert.deepEqual(party(),[12,0,0]);
+    if(join) walk('UA');
+    assert.deepEqual(party(),join?[13,0x90,0xe9]:[12,0,0]);
+    walk('DDDDDRDDD');
+    walk('DLLLLLUULLLLL');
+    walk('LULLLLLLLDDDDLLDLDLLLLLLLLLLLLLLLLLUUUURRRRUUUURRUUU');
+    assert.deepEqual(pos(),[0x5b4b,32,43]);
+    walk('UUA');
+    assert.deepEqual(calls,[0x41,...(join?[0x78]:[]),0x670,0x67f,0x641,0x3c]);
+    assert.deepEqual(battles,join?[5,0xdc]:[5]);
+    assert.equal(ram[0xc2fb]>>4,join?1:0);
+    if(!join){
+      walk('UU');
+      assert.deepEqual(pos(),[0x5b4b,32,42]);
+    }
+  }
+  // Keep the recruited member and the gate battle result.
   for(const p of ["UU",'UULLLLLLLLLLLLLUUULU','UUUUUUUUUURRRRRRRRRRRDD',
     'RRRRRRRRRRUUURRRRRDDDDDDDDDDDDDDDDDLLLLLULLU','LLLLLUULLLUULLLU',
     'UUULLLUUUUUUUUUUUUURRRRRRRRRRRRUURRRRUU','UULLDDLLDLLLDDDDDDLLLLLLLUUUUUUUURUU',
@@ -3024,8 +3054,9 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
   assert.deepEqual(pos(),[0x5c45,27,20]);
   assert.equal(ram[0xc2d9],63);
   walk('UUUUA');
-  assert.deepEqual(battles,[0xdc,4,0x84]);
-  assert.equal(victories,3);
+  assert.deepEqual(battles,[5,0xdc,4,0x84]);
+  assert.equal(victories,4);
+  assert.deepEqual([ram[0xc2fa],ram[0xc2f6],ram[0xc284]],[15,0,0xe9]);
   assert.deepEqual(pos(),[0x5b1b,16,12]);
   assert.equal(ram[0xc2fb]>>4,4);
   assert.equal(ram[0xc2d9],67);
@@ -3035,6 +3066,6 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
   walk('UUUDDRRRRRRURURU');
   assert.deepEqual(pos(),[0x61fe,15,31]);
   assert.equal(ram[0xc2d9],67);
-  assert.deepEqual(calls,[0x641,0x3c,0x645,0x647,0x649,0x64f,0xaa,
+  assert.deepEqual(calls,[0x41,0x78,0x670,0x67f,0x641,0x3c,0x645,0x647,0x649,0x64f,0xaa,
     0x657,0x65b,0x65f,0x663,0x665,0x1d2,0x1d3,0x1d4,0x63b,0x32,4,4,0x4c,0x63f]);
 });

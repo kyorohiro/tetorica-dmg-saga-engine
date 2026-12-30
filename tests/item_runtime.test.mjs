@@ -2624,16 +2624,33 @@ test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
 test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,async()=>{
   const calls=[];
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x3c93,0x1570]);
-  const battle=new Error('00:8E entry');
-  let gate=false;
-  const {ram,call}=await routeMachine((pc,r)=>{
-    if(pc===0x391d && r[0xc443]===0 && r[0xc442]===0x8e){
-      calls.push(0x8e);
-      throw battle;
+  let talking=false,terrain;
+  const battles=[];
+  const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    if(talking && dialogue.has(pc)) return 0xc9;
+    if(pc===0x190f){
+      battles.push(r[0xc7f3]);
+      return 0xc9;
     }
-    if(gate && dialogue.has(pc)) return 0xc9;
+    // Use the same post-action victory fixture as 00:84.
+    if(bank===13){
+      if(pc===0x4000){
+        terrain=r.slice(0xd000,0xe000);
+        r.fill(0,0xd000,0xd800);
+        r[0xd001]=1;
+        r[0xd50a]=255;
+      }
+      if(pc>=0x4000 && pc<=0x4002) return [0xc3,0x17,0x42][pc-0x4000];
+      if(pc===0x4157) r[0xff89]=2;
+      if([0x20,0x550,0x437e,0x1915].includes(pc)) return 0xc9;
+    }
+    if(pc===0xf10){
+      assert.equal(r[0xc763],0);
+      r.set(terrain,0xd000);
+      terrain=null;
+    }
     if([0x1a6f,0x3249,0x212c,0x2178].includes(pc)) return 0xc9;
-    if(pc===0x1ad9 || (pc===0x391d && r[0xc443]===0)) calls.push(r[0xc443]*256+r[0xc442]);
+    if(pc===0x1ad9 || (pc===0x391d && r[0xc443]<=1)) calls.push(r[0xc443]*256+r[0xc442]);
   },true);
   const base=call.save();
   for(const [id,stage,via] of [[0xb1,0,false],[0xc5,0,false],[0xb7,3,false],[0xb7,3,true],[0xb1,0,true]]){
@@ -2642,12 +2659,13 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     ram[0xff88]=ram[0x2100]=7;
     ram.set([0xcb,0,0xc9],0xc0e9);
     ram.set([0,0xc8],0xc779);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
     ram[0xc2fc]=stage<<4;
     ram[0xc302]=0xd0;
     ram[0xc2d9]=67;
     ram[0xc2fd]=0xf3;
     ram[0xc0a9]=38;
-    if(stage===3) ram[0xc2f6]=0xa0;
+    if(stage===3){ram[0xc2a0]=0xe4;ram[0xc2f6]=0xa0;call(0x0f48);}
     ram.set([id,6],0xc442);
     call(0x391d);
     calls.length=0;
@@ -2680,25 +2698,62 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     if(stage!==3) continue;
     walk('RRRRRRRRRUU');
     assert.deepEqual(location(),[0x6010,32,29]);
-    gate=true;
+    talking=true;
     ram[0xff89]=1;
     call(0x1a43);
     ram[0xff89]=0;
-    gate=false;
+    talking=false;
     call(0x1a43);
     assert.deepEqual(location(),[0x6097,32,61]);
     walk('UUUU');
     for(let n=0;n<1100 && (location()[2]!==5 || ram[0xc43d]);n++)call(0x1a43);
-    assert.deepEqual(location(),[0x6097,32,5]);    walk('UUUU');
+    assert.deepEqual(location(),[0x6097,32,5]);
+    walk('UUUU');
     assert.deepEqual(location(),[0x61fe,33,38]);
     walk('LUUUUU');
     assert.deepEqual(location(),[0x6233,32,51]);
     walk('UUUUUULUULUUUUULUULLUUUUUUUUUULUUUUUUURRUUURRUUURR');
     assert.deepEqual(location(),[0x6233,32,13]);
+    assert.equal(ram[0xc302],via?0xe0:0xd0);
     walk('U');
     ram[0xff89]=1;
-    assert.throws(()=>call(0x1a43),e=>e===battle);
+    talking=true;
+    call(0x1a43);
+    ram[0xff89]=0;
     assert.deepEqual(calls.slice(-8),[0x4d,0x6aa,0x32,4,4,0x9e,0x5c,0x8e]);
-    assert.equal(ram[0xc302],via?0xe0:0xd0);
+    assert.equal(ram[0xc302],via?0xf0:0xe0);
+    assert.equal(ram[0xc2fc],0x32);
+    assert.deepEqual(location(),[0x6233,32,13]);
+    walk('R');
+    ram[0xff89]=1;
+    call(0x1a43);
+    ram[0xff89]=0;
+    assert.equal(ram[0xc2fc],0x33);
+    walk('U');
+    ram[0xff89]=1;
+    call(0x1a43);
+    ram[0xff89]=0;
+    assert.deepEqual(calls.slice(-2),[0x8f,0x1e6]);
+    assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,0x34,0]);
+    assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
+    assert.equal(ram[0xc302],via?0xf0:0xe0);
+    // Copy the save region, supply the test item, and stop before charging it.
+    for(const item of [0x77,0xf3]){
+      const menu=await menuMachine(1,[0x5caa]);
+      menu.ram.set(ram.subarray(0xc200,0xc380),0xc200);
+      menu.ram.set([0,0xc8],0xc779);
+      menu.ram.set([0xcb,0,0xc9],0xc0e9);
+      menu.ram.set([0x3e,0,0xc3],0xc0e4);
+      menu.ram[0xc207]=100;
+      menu.ram[0xc20f]=menu.ram[0xcff0]=item;
+      menu.ram[0xc210]=3;
+      menu.keys.push(...Array(15).fill(0x10),1);
+      menu.call(0x5bc6);
+      assert.equal(menu.reached.pop(),0x5caa);
+      assert.equal(menu.ram[0xc7ca],via?16:15);
+      assert.equal(menu.ram[0xff8c],via?15:14);
+    }
+    talking=false;
   }
+  assert.deepEqual(battles,[128,128]);
 });

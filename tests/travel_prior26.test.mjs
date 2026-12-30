@@ -86,6 +86,20 @@ test('00:27から05:9Eまで歩き、00:52の往復と50FEの通行条件を比�
       assert.equal(ram[0xc2f8],0x10);
       check();
     }
+    if(mode==='noTalk'){
+      const r=ram.slice(),c=call.save(),length=transfers.length;
+      for(let state=0;state<16;state++)for(const n of [3,4]){
+        ram.set(r);call.restore(c);events.length=0;transfers.length=length;
+        ram[0xc2f8]=state<<4;
+        counts[3]=n;ram.set(inventory(counts),0xc2d9);
+        walk(route.leave+route.north+route.cross);
+        at(0x4fdf,37,state===0?37:39);
+        assert.deepEqual(events,state===0?[]:[0x52]);
+        check();
+      }
+      ram.set(r);call.restore(c);events.length=0;transfers.length=length;
+      counts[3]=3;
+    }
     walk(route.leave);
     at(0x4fdf,26,25);
     assert.deepEqual(transfers,[0x57c,0x585,0x6ff]);
@@ -115,6 +129,14 @@ test('00:27から05:9Eまで歩き、00:52の往復と50FEの通行条件を比�
     walk(mode==='straight'?'LLL':route.detour);
     at(0x50fe,12,12);
     assert.equal(ram[0xc434],mode==='straight'?1:2);
+    const r=ram.slice(),c=call.save();
+    for(let mask=0;mask<4;mask++){
+      ram.set(r);call.restore(c);ram[0xc434]=mask;
+      walk(route.south);
+      at(0x50fe,12,mask&1?12:13);
+      assert.equal(ram[0xc434],mask&1?mask:2);
+    }
+    ram.set(r);call.restore(c);
     walk(route.south);
     if(mode==='straight'){
       at(0x50fe,12,12);

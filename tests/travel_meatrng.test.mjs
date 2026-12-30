@@ -40,7 +40,7 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   let probe,draw,flag;
   const probeResults=[];
   let hp,trace,comparison,override;
-  let nextMenu,reference;
+  let nextMenu,reference,firstMenu;
   let control,expected;
   let seed,consumed,before,menu,accept,party,afterGrowth,meat,input,reward;
   const call=createCpu(pc=>{
@@ -187,6 +187,7 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
     if(bank===13&&groups.length===1){
       // Branch only at the first available menu, preserving any enemy turn.
       if(pc===0x412a){
+        firstMenu??=r.slice();
         menu=consumed;
         for(const a of [0xd501,0xd601,0xd701]) r[a]=0;
       }
@@ -375,4 +376,70 @@ test('07:5F24 肉の受取・辞退後の乱数位置と次戦の行動順',loca
   assert.deepEqual(secondSkips[2].sort(),['0','0','0','2,0']);
   assert.deepEqual(modes,[[],[50,0,16],[25,19,4],[142,0,0]]);
   assert.deepEqual(counts,[0,66,48,142]);
+  checkShields(createCpu,rom,firstMenu);
 });
+
+// 編成61のメニュー直前を毎回復元。操作の代わりに味方枠1と対象の予約を指定する。
+function checkShields(createCpu,rom,frame){
+  const r=frame.slice();
+  const word=a=>r[a]+256*r[a+1];
+  const path=new Set();
+  let compared;
+  const call=createCpu(pc=>{
+    if(pc===0x1e0 || pc===0x1e3 || pc===0x20) return 0xc9;
+    if(pc<0x4000) return rom[pc];
+    if(pc>=0x8000) return r[pc];
+    if(r[0x2100]===12 && pc>=0x56b7 && pc<=0x5727){
+      path.add(pc);
+      if(pc===0x5710) compared=word(0xcf74);
+    }
+    return rom[(r[0x2100]-1)*0x4000+pc];
+  },(a,v)=>{
+    assert.ok(a>=0xc000 || a===0x2100);
+    r[a]=v;
+  },bootSP,0,0);
+  const state=call.save();
+  state.registers.set([0x52,0x32],2);
+  function run(slot,action,seed,extra=0){
+    call.restore(state);
+    r.set(frame);
+    path.clear();
+    compared=null;
+    const base=0xd000+slot*256;
+    const hp=word(base+0x41);
+    assert.ok(hp>0);
+    r[0x2100]=r[0xff88]=12;
+    r.set([0x4a,0,20],0xd112);
+    r.set([0x4a,0,slot,0],0xd143);
+    r.set([0,0,1,255],0xd802);
+    r[0xc0a6]=seed;
+    r.set([action,0],base+0x43);
+    r[base+0x2d]|=extra;
+    call(0x4000);
+    const bits=rom[0x32f81+8*action], shield=!!(bits&8);
+    assert.deepEqual([r[0xcf15],r[0xcfaa],r[0xcfa5],r[0xcfb0]],[slot,90,slot===5?47:49,bits]);
+    assert.equal(path.has(0x56cf),shield);
+    const roll=rom[0x3c000+((seed+1)&255)]%101;
+    const blocked=shield && roll<=rom[0x32f85+8*action];
+    if(shield) assert.equal(r[0xcfb2],rom[0x32f85+8*action]);
+    assert.equal(path.has(0x56d8),blocked);
+    assert.equal(path.has(0x56e7),!blocked);
+    assert.equal((r[0xc0a6]-seed)&255,shield&&!blocked?2:1);
+    const left=100>>Number(shield)>>((r[base+0x2d]>>1)&1);
+    assert.equal(compared,blocked?null:left);
+    const kill=!blocked && left>r[0xcfa5];
+    assert.equal(path.has(0x5727),kill);
+    assert.equal(word(base+0x41),kill?0:hp);
+    return Number(blocked);
+  }
+  for(const slot of [5,6,7]){
+    for(const [action,count] of [[0,0],[14,0],[0x17,153],[0x18,176],[0x19,196],[0x1a,216],[0x1c,236],[0x7b,256],[0x9a,153]]){
+      let blocks=0;
+      for(let seed=0;seed<256;seed++) blocks+=run(slot,action,seed);
+      assert.equal(blocks,count);
+    }
+    // With the first roll at 79, bronze does not block. Test both independent reductions.
+    run(slot,0,0,2);
+    run(slot,0x17,0,2);
+  }
+}

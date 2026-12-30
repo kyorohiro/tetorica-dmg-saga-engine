@@ -299,5 +299,41 @@ test('524Aの01:76と状態05を比較し、01:ECから06:DFを経て35個まで
     }
     assert.equal(ram[0xc2d9],35);
     assert.equal(ram[0xc2f8],0x51);
+    if(start==='eighteen'){
+      const e=events.length,t=transfers.length;
+      walk('DDDRRRRRRRRRRRUUUUUUDDDDLDDLLLLLLLUUUUUUUULUUDDRDDDDDDDDRRDDDD');
+      at(0x52dc,23,20);
+      walk('UUUURUUUUUUUUUUURRRRRUUUU');
+      at(0x4fdf,46,24);
+      walk('DDLLULUUUUULLLLLLLLLLULLULULULLUULUULULULLLL');
+      at(0x5000,32,61);
+      assert.equal(ram[0xc2fd],0xf3);
+      const base=ram.slice(),cpuBase=call.save(),n=events.length;
+      function climb(inputs,calls){
+        const turns=new Map([[54,[7,0xf5]],[105,[59,0xf3]],[106,[57,0xf4]],[157,[5,0xff]]]);
+        for(let i=0;i<inputs;i++){
+          assert.notEqual((ram[0xc42d]+4)&255,2);
+          walk('U');
+          if(inputs===160 && turns.has(i+1)){
+            assert.deepEqual([(ram[0xc42d]+4)&255,ram[0xc2fd]],turns.get(i+1));
+          }
+        }
+        at(0x5000,32,2);
+        assert.equal(ram[0xc2fd],0xff);
+        assert.deepEqual(events.slice(n),Array(calls).fill(4));
+        assert.equal(transfers.length,t+2);
+      }
+      for(let mask=0;mask<16;mask++){
+        ram[0xc2fd]=0xf0|mask;
+        climb(...({4:[160,5],5:[58,3],15:[59,4]}[mask]??[57,2]));
+        ram.set(base);call.restore(cpuBase);events.length=n;
+      }
+      climb(57,2);
+      walk('DDRRRRRRURURU');
+      at(0x61fe,48,30);
+      assert.deepEqual(events.slice(e),[0x59,0x32,4,4,0x47]);
+      assert.deepEqual(transfers.slice(t),[0x5b6,0x5c1,0x5c5]);
+      check(0,0xe5);
+    }
   }
 });

@@ -1,3 +1,4 @@
+import {route42} from './route_42.mjs';
 import {route40} from './route_40.mjs';
 import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
@@ -12,7 +13,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 で状態06の4戦をつなぎ秘宝36個から40個で00:48の門を通過',local,async()=>{
+test('SM83 で状態06の4戦と52DCの3箱の全組合せで門47〜49を検査',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -69,7 +70,7 @@ test('SM83 で状態06の4戦をつなぎ秘宝36個から40個で00:48の門を
   const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),
     ...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
   const initial=call.save();
-  for(const state of [0,1,2,3,4]){
+  function reset(state,initialCounts){
     ram.fill(0);
     ram[0xff44]=0x90;
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -82,10 +83,13 @@ test('SM83 で状態06の4戦をつなぎ秘宝36個から40個で00:48の門を
     ram[0xc2fd]=0xff;
     ram.fill(255,0xc2b9,0xc2d9);
     ram[0xc2f9]=state<<4;
-    const initialCounts=[4,4,5,4,4,4,5,4,0,0,1,0,0,1];
+
     ram.set(inventory(initialCounts),0xc2d9);
     ram[0xc0a9]=38;
     ram.set([0xfe,0x61],0xc2a5);
+  }
+  for(const state of [0,1,2,3,4]){
+    reset(state,[4,4,5,4,4,4,5,4,0,0,1,0,0,1]);
     const counts=route40({ram,call,events,inventory});
     const omit=Number(state===4);
     assert.deepEqual(events,[0x194,0x193,0x192,0x191,0x190,0x32,4,4,4,4,0x48].slice(omit));
@@ -98,5 +102,74 @@ test('SM83 で状態06の4戦をつなぎ秘宝36個から40個で00:48の門を
     assert.equal(ram[0xc2fd],0xff);
     assert.ok(ram.slice(0xc2b9,0xc2d9).every(v=>v===255));
     assert.equal(ram[0xc2f9],0x80);
+  }
+
+  const at=(m,x,y)=>assert.deepEqual([ram[0xc2a5]+ram[0xc2a6]*256,
+    (ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255],[m,x,y]);
+  function walk(path){
+    for(const k of path){
+      ram[0xff89]={U:64,D:128,L:32,R:16,A:1}[k];
+      call(0x1a43);
+      ram[0xff89]=0;
+      for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
+      call(0x1a43);
+    }
+  }
+  const paths=['UUUULLUUUUUUUULUUU','DDRDDDDDDDDRRRRRRRUURUUUUU','DDDDDDLLLLLLLLLLLUUUU'];
+  for(let mask=0;mask<8;mask++){
+    const initialCounts=[4,4,4,4,4,3,4,4,0,0,1,0,0,1];
+    reset(0,initialCounts);
+    ram.set([0xdf,6],0xc442);
+    call(0x391d);
+    at(0x52c9,2,25);
+    walk('UUUURRRRRRRRRUUUUUUUUUUUUUUUUUUU');
+    at(0x52dc,23,20);
+    for(const [i,id] of [2,5,6].entries()){
+      walk(paths[i]);
+      if(mask&(1<<i)){
+        walk('A');
+        initialCounts[id]++;
+      }
+      assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(initialCounts));
+    }
+    walk('DDDRRRRRRRRRRRUUUUUUDDDDLDDLLLLLLLUUUUUUUULUUDDRDDDDDDDDRRDDDD');
+    at(0x52dc,23,20);
+    walk('D');
+    at(0x52c9,11,3);
+    walk('U');
+    at(0x52dc,23,20);
+    assert.deepEqual(transfers,[0x5c0,0x6ff,0x5c0]);
+    assert.equal((ram[0xc308]>>6)|((ram[0xc309]&1)<<2),mask);
+    // 未開封の箱だけが先頭から詰めて再配置される。
+    const remaining=[2,5,6].flatMap((id,i)=>mask&(1<<i)?[]:[[22+i,id]]);
+    const active=[];
+    for(let a=0xc600;a<0xc640;a+=16){
+      if(!(ram[a]&128)) active.push([ram[a+12],ram[a+9]]);
+    }
+    assert.deepEqual(active,remaining);
+
+    // 地図間の移動は省略。取得済みビットと所持欄を保持して門を検査する。
+    ram.set([0xc1,5],0xc442);
+    call(0x391d);
+    walk('U'.repeat(60));
+    at(0x5000,32,2);
+    walk('DDRRRRRRURURU');
+    assert.equal(events.at(-1),0x47);
+    const n=initialCounts.reduce((a,b)=>a+b);
+    if(n<35){at(0x5000,40,2);continue;}
+    at(0x61fe,48,30);
+    events.length=battles.length=transfers.length=0;
+    ram.set([0x4c,5],0xc442);
+    call(0x391d);
+    walk('UUUADDD');
+    walk('LLLLLLLLLUUUUUURRURRRDDD'+'DDDDDDD'+'DDLLLULLUUUUURUUUA'+'DDDDDRDD');
+    at(0x54a2,10,10);
+    assert.deepEqual(events,[0x29,0x186]);
+    assert.deepEqual(transfers,[0x5ce,0x54c,0x5d0,0x5d4,0x5d6,0x54e]);
+    const counts=route40({ram,call,events,inventory,initialCounts,afterArrival:true});
+    assert.equal(ram[0xc2d9],n+4);
+    events.length=battles.length=transfers.length=0;
+    route42({ram,call,events,inventory,initialCounts:counts,battles,transfers,after40:true});
+    assert.equal(ram[0xc2d9],n+6);
   }
 });

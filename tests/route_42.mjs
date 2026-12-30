@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 
 // 05:E8から開始。39個は門で停止、40個は06:19へ到達する。
-export function route42({ram,call,events,battles,transfers,inventory,after40=false}){
+export function route42({ram,call,events,battles,transfers,inventory,initialCounts,after40=false}){
   const start=ram[0xc2d9];
   assert.ok(start===39 || start===40);
-  const counts=[start===40?5:4,5,5,5,5,4,5,4,0,0,1,0,0,1];
+  const counts=initialCounts?.slice() ?? [start===40?5:4,5,5,5,5,4,5,4,0,0,1,0,0,1];
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const y=()=>(ram[0xc42d]+4)&255;
   const at=(id,x,row)=>assert.deepEqual([map(),ram[0xc42c]+5,y()],[id,x,row]);

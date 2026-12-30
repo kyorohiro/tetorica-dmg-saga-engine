@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-export function route40({ram,call,events,inventory}){
+export function route40({ram,call,events,inventory,initialCounts,afterArrival=false}){
   const state=ram[0xc2f9]>>4;
-  const counts=[4,4,5,4,4,4,5,4,0,0,1,0,0,1];
+  const counts=initialCounts?.slice() ?? [4,4,5,4,4,4,5,4,0,0,1,0,0,1];
   assert.deepEqual(ram.slice(0xc2d9,0xc2f6),inventory(counts));
   const map=()=>ram[0xc2a5]+256*ram[0xc2a6];
   const y=()=>(ram[0xc42d]+4)&255;
@@ -18,8 +18,10 @@ export function route40({ram,call,events,inventory}){
       }
     }
   }
-  ram.set([0x4e,5],0xc442);
-  call(0x391d);
+  if(!afterArrival){
+    ram.set([0x4e,5],0xc442);
+    call(0x391d);
+  }
 
   function talk(id,after,relic){
     ram[0xff89]=1;

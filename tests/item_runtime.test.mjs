@@ -1739,9 +1739,11 @@ test('Local SM83: 06:AF arrival and 00:04 rebuild direction in 07:6097',local,as
   }
 });
 
-test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB',local,async()=>{
+test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB to the 06:AC gate',local,async()=>{
   const scene=new Error('first scripted move'), trace=[];
+  const arrival=new Error('start of 07:61FE terrain expansion');
   const {ram,call}=await routeMachine((pc,r,bank)=>{
+    if(pc===0x2232 && r[0xc2a5]===0xfe && r[0xc2a6]===0x61) throw arrival;
     if(pc===0x710 && bank===11){
       const address=r[0xffa2]+256*r[0xffa3];
       trace.push(address);
@@ -1749,7 +1751,7 @@ test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB',local,asyn
     }
   });
   const initial=call.save();
-  for(let n=0;n<16;n++){
+  for(let n=0;n<16;n++) for(let gate=0;gate<(n<3?1:16);gate++){
     call.restore(initial);
     ram.fill(0,0xc000,0xe000);
     ram.set([0xcb,0,0xc9],0xc0e9);
@@ -1757,6 +1759,7 @@ test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB',local,asyn
     ram[0xc2f6]=0xb0;
     ram[0xc2fc]=n*16+4;
     ram[0xc2fd]=0xe3;
+    ram[0xc2fe]=gate<<4;
     ram[0xc2a0]=0xe4;
     call(0x0f48);
     assert.equal(ram[0xc284],0xeb);
@@ -1793,6 +1796,36 @@ test('Local SM83: 00:85 bypass keeps Goddess through 06:A9 and 06:BB',local,asyn
     for(let x=32;x<=40;x++) visit(x,14);
     visit(40,13,0xbb,6);
     assert.deepEqual([...ram.slice(0xc2a5,0xc2a7)],[0x7e,0x60]);
+    assert.equal(ram[0xc2f6],0xb0);
+    assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
+
+    // Only inject normal steps. Let the driver move through both ends and the belt.
+    function checkPosition(y){
+      assert.deepEqual([...ram.slice(0xc42c,0xc430)],[27,(y-4)&255,80,64]);
+    }
+    checkPosition(61);
+    visit(32,60);
+    visit(32,59);
+    for(let y=58;y>=6;y--){
+      if(y===58) visit(32,y,4,0);
+      else {
+        checkPosition(y);
+        call(0x27d2);
+        assert.deepEqual([...ram.slice(0xc442,0xc444)],y===6?[4,0]:[1,0xf0]);
+        call(0x391d);
+      }
+      for(let j=0;j<16 && ram[0xc43d];j++) call(0x391d);
+      assert.equal(ram[0xc43d],0);
+      checkPosition(y-1);
+      assert.equal(ram[0xc2fd],y===6?0xef:0xe4);
+    }
+    for(let y=4;y>=2;y--) visit(32,y);
+    assert.equal(Boolean(ram[0xd060]&128),gate===0);
+    if(gate){
+      // Destination expansion exceeds the CPU's per-call instruction budget.
+      assert.throws(()=>visit(32,1,0xac,6),e=>e===arrival);
+      assert.deepEqual([...ram.slice(0xc42c,0xc430)],[24,37,80,64]);
+    }
     assert.equal(ram[0xc2f6],0xb0);
     assert.deepEqual(ram.slice(0xc280,0xc2a0),member);
   }
@@ -1840,5 +1873,20 @@ test('Local SM83: 00:85 post-battle handlers select Father before 06:B7',local,a
     assert.equal(ram[0xc2f6]>>4,10);
     assert.equal(ram[0xc284],0xea);
     assert.equal(ram[0xc2fc]>>4,n+3);
+  }
+});
+
+test('Local preview: 07:607E north gate conversation branches at C2D9=67',local,async()=>{
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  const {rom}=await routeMachine(()=>{});
+  const entry=scriptEntry(rom,0,0x4c);
+  for(const count of [0,66,67,255]){
+    const {steps,end}=dialogue(rom,entry,new Uint8Array(32),[count]);
+    assert.equal(end,'finished');
+    assert.equal(steps[0].threshold,67);
+    assert.deepEqual(steps.filter(s=>s.op===0x19).map(s=>[s.type,s.event]),
+      count<67?[[1,0x37]]:[[0,0x2f],[0xf0,1]]);
+    assert.deepEqual(steps.filter(s=>s.id===16).map(s=>s.after),count<67?[]:[1,0]);
   }
 });

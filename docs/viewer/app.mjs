@@ -6,10 +6,10 @@ import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit, musicChoices, terrainBranch} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
-import {openRom, evaluate, exits, attributeExits, inspectCell, transfers, hex} from './maps.mjs';
+import {applyStep,flagCount,openRom, evaluate, exits, attributeExits, inspectCell, transfers, hex} from './maps.mjs';
 
 const $ = selector => document.querySelector(selector);
-const values = new Uint8Array(32), bits = new Uint8Array(256);
+const values = new Uint8Array(32), bits = new Uint8Array(flagCount);
 import {dismountOptions, movementOptions, occupancy, interaction, scriptEntry} from './movement.mjs';
 import {commands, drawTiles, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain, inspected;
@@ -31,7 +31,7 @@ function layers() {
 $('#npc').onchange = layers;
 $('#sprites').onchange = () => { layers(); render(); };
 $('#zoom').onchange = () => $('.surface').classList.toggle('large', $('#zoom').checked);
-const conditionText = c => 'bit' in c ? 'Bit '+hex(c.bit)+' = 0'
+const conditionText = c => 'bit' in c ? '配置Bit '+hex(c.bit)+' = 0'
   : c.min === 0 && c.max === 15 ? '常時' : '状態 '+hex(c.id)+' ∈ '+c.min+'–'+c.max;
 
 $('#open').onclick = () => $('#rom').click();
@@ -99,7 +99,7 @@ function selectMap(m) {
   for (const c of [...m.rows.map(r=>r.condition), ...terrain.ops.filter(o=>o.op===10), ...checks]) {
     const bit = 'bit' in c;
     const key = bit ? c.bit : c.id;
-    const name = (bit ? 'Bit ' : '状態 ')+hex(key);
+    const name = (bit ? '配置Bit ' : '状態 ')+hex(key);
     if (seen.has(name) || conditionText(c) === '常時') continue;
     seen.add(name);
     const label = document.createElement('label');
@@ -542,7 +542,7 @@ function previewScript(out,result,player,talk) {
       if (s.resume) action+=' · 復帰 → '+hex(s.resume.bank)+':'+hex(s.resume.pc);
       else if (s.op===0 || s.op===0x0e) action+=' · 終了';
       if (s.advance!=null) action+=' · 表示位置を右へ '+s.advance;
-      if (s.bit!=null) action+=' · Bit '+hex(s.bit)+' を'+(s.bitValue ? 'セット' : 'クリア')+'（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
+      if (s.bit!=null) action+=' · 会話Bit '+hex(s.bit)+' を'+(s.bitValue ? 'セット' : 'クリア')+'（$'+hex(s.bitAddress)+' の bit '+(s.bit&7)+'）';
       if (s.table!=null) action+=' · 0F:'+hex(s.table)+' → 0F:'+hex(s.target);
       if (s.amount!=null) action+=' · 01:5027 · 加算量 '+s.amount+'（上限あり・パーティー変更は未反映）';
       if (s.updates!=null) action+=' · 表示更新 '+s.updates+' 回';
@@ -667,8 +667,7 @@ function previewScript(out,result,player,talk) {
       apply.textContent='終了時の状態・Bit を仮入力に反映';
       apply.onclick=()=>{
         for (const step of steps) {
-          if (step.after!=null) values[step.id]=step.after;
-          if (step.bit!=null) bits[step.bit]=step.bitValue;
+          applyStep(step,values,bits);
         }
         selectMap(current);
       };

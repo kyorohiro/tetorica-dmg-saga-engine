@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {dialogue,dialogueBlocks} from '../docs/viewer/dialogue.mjs';
 import {commands,drawTiles} from "../docs/viewer/terrain.mjs";
-import {inventory,transfers,evaluate,exits} from '../docs/viewer/maps.mjs';
+import {applyStep,flagCount,inventory,transfers,evaluate,exits} from '../docs/viewer/maps.mjs';
 import {scriptEntry} from '../docs/viewer/movement.mjs';
 
 const start={bank:1,pc:0x4100};
@@ -341,20 +341,20 @@ test('Field streams stop at boundaries, unknown events and limits, 4D does not r
 test('Transfer previews snapshot progress and bit flags without changing the viewer',()=>{
   const rom=new Uint8Array(8*0x4000), bank=rom.subarray(7*0x4000);
   bank.set([0,0x48,0xc1,0x82]);
-  bank.set([0,0,0,128,0,255, 1,0x22,1,2,0,0, 128,3,3,4,0,0, 255],0x800);
+  bank.set([0,0,0,128,0,255, 1,0x22,1,2,0,0, 128,187,3,4,0,0, 255],0x800);
   const transfer={events:[{type:5,destination:0x4000}]};
-  const values=new Uint8Array(32), bits=new Uint8Array(256);
+  const values=new Uint8Array(32), bits=new Uint8Array(flagCount);
   const [a,b,c,d]=transfers(rom,[transfer,{id:1,after:2},{bit:3,bitValue:1},transfer,
     {id:1,after:0},{events:[{saved:true},{type:14,arg:10,destination:0x6fa8}]}],values,bits);
   assert.deepEqual([a.address,a.x,a.y,a.direction],[0x4800,1,2,3]);
   assert.deepEqual([a,b].map(m=>m.occupants.map(r=>r.number)),[[2],[1]]);
-  assert.deepEqual([a.bits[3],b.bits[3]],[0,1]);
+  assert.deepEqual([a.bits[187],b.bits[187],b.bits[3]],[0,1,0]);
   assert.deepEqual([a.values[1],b.values[1],values[1],bits[3]],[0,2,0,0]);
   assert.deepEqual([c.address,c.x,c.y,c.direction,d.address],[0x4800,1,3,2,undefined]);
 });
 
 test('Local conversation transfers include maps outside the normal inventory',{skip:!existsSync(file)},()=>{
-  const rom=readFileSync(file), values=new Uint8Array(32), bits=new Uint8Array(256);
+  const rom=readFileSync(file), values=new Uint8Array(32), bits=new Uint8Array(flagCount);
   const maps=inventory(rom.subarray(7*16384,8*16384));
   const extra=new Set(), counts={};
   for (const row of maps.flatMap(m=>m.rows)) {
@@ -386,7 +386,7 @@ test('37 requires an adjacent confirmed battle return',()=>{
 });
 
 test('Local state 06 progression and the D7 return path',{skip:!existsSync(file)},()=>{
-  const rom=readFileSync(file), bits=new Uint8Array(256);
+  const rom=readFileSync(file), bits=new Uint8Array(flagCount);
   const maps=inventory(rom.subarray(7*16384,8*16384));
   const map=a=>maps.find(m=>m.address===a);
   const values=new Uint8Array(32);
@@ -415,8 +415,7 @@ test('Local state 06 progression and the D7 return path',{skip:!existsSync(file)
     const steps=talk(a,event,event===0x93 ? [] : [0]);
     assert.equal(steps.some(s=>s.checkBattle),event!==0x93);
     for (const s of steps) {
-      if (s.after!=null) values[s.id]=s.after;
-      if (s.bit!=null) bits[s.bit]=s.bitValue;
+      applyStep(s,values,bits);
     }
     assert.equal(values[6],next);
     if (arg) assert.equal(links(a).find(l=>l.entry.arg===arg).entry.target,target);
@@ -440,7 +439,7 @@ test('33 reads a little-endian price and stops at a truncated operand',()=>{
 test('Local dragon choices set distinct riding slots before the same race transfer',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file);
   const lobby=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===0x59e8);
-  const state=new Uint8Array(32), bits=new Uint8Array(256);
+  const state=new Uint8Array(32), bits=new Uint8Array(flagCount);
   for (let i=0;i<4;i++) {
     const row=lobby.rows[2+3*i], entry=scriptEntry(rom,row.type,row.event);
     assert.deepEqual([row.x,row.y],[5+i*8,10]);
@@ -488,16 +487,16 @@ test('47 reads the selected byte from bank 15 and consumes no operand',()=>{
 test('40 clears a previously set bit only for subsequent transfers, 4C takes no argument',()=>{
   const rom=new Uint8Array(8*0x4000);
   rom.set([0,0x48,0,0],7*0x4000);
-  rom.set([0,0,0,128,0,255,128,3,3,4,0,0,255],7*0x4000+0x800);
+  rom.set([0,0,0,128,0,255,128,187,3,4,0,0,255],7*0x4000+0x800);
   const move=[0x19,5,0];
   rom.set([0x18,3,...move,0x40,3,...move,0x4c,0],start.pc);
   const {steps,end}=dialogue(rom,start,[]);
   assert.equal(end,'finished');
   assert.deepEqual(steps.at(-2).writes,[[0xc354,255]]);
-  const bits=new Uint8Array(256);
+  const bits=new Uint8Array(flagCount);
   const moves=transfers(rom,steps,new Uint8Array(32),bits);
-  assert.deepEqual(moves.map(m=>[m.bits[3],m.occupants.length]),[[1,0],[0,1]]);
-  assert.equal(bits[3],0);
+  assert.deepEqual(moves.map(m=>[m.bits[187],m.occupants.length]),[[1,0],[0,1]]);
+  assert.equal(bits[187],0);
 });
 
 test('Local 34 waits for party creation and both searches lead to 06:CF',{skip:!existsSync(file)},()=>{
@@ -599,4 +598,21 @@ test('Local 05:D7 scripted entrances and state 06 assignments',{skip:!existsSync
   ]));
   assert.deepEqual(routes,new Set(['541f/1/86/a/58df>54f7=3',
     ...Array.from({length:13},(_,i)=>'5321/0/57/b/561c>5444='+(3+i))]));
+});
+
+test('Dialogue flags share only C31D–C325 with placement flags',()=>{
+  const state=new Uint8Array(32);
+  for(let bit=0;bit<256;bit++){
+    const flags=new Uint8Array(flagCount);
+    const rom=new Uint8Array(0x8000);
+    rom.set([0x18,bit,0x40,bit,0],start.pc);
+    const {steps:[set,clear]}=dialogue(rom,start,state);
+    applyStep(set,state,flags);
+    assert.equal(flags.indexOf(1),184+bit);
+    assert.equal(flags[bit],0);
+    const rows=[{condition:{bit:255}},{condition:{bit:184}}];
+    assert.deepEqual(evaluate(rows,state,flags).map(r=>!!r.slot),[bit!==71,bit!==0]);
+    applyStep(clear,state,flags);
+    assert.ok(!flags.some(Boolean));
+  }
 });

@@ -83,13 +83,20 @@ function savePosition(player, targetY) {
   return [address&255,address>>8,x|((direction^1)<<6),(y+1)|(targetY&128)];
 }
 
+// Index from the placement flag base. Dialogue flags start 23 bytes later.
+export const dialogueBitOffset=(0xc31d-0xc306)*8;
+export const flagCount=dialogueBitOffset+256;
+export function applyStep(step,state,flags){
+  if (step.after!=null) state[step.id]=step.after;
+  if (step.bit!=null) flags[dialogueBitOffset+step.bit]=step.bitValue;
+}
+
 // Replay only changes preceding each transfer. Later dialogue may change the same flags.
 export function transfers(rom, steps, values, bits, {player,saved}={}) {
   const state=values.slice(), flags=bits.slice(), result=[];
   const bank=rom.subarray(7*0x4000,8*0x4000);
   for (const step of steps) {
-    if (step.after!=null) state[step.id]=step.after;
-    if (step.bit!=null) flags[step.bit]=step.bitValue;
+    applyStep(step,state,flags);
     for (const event of step.events??[]) {
       if (event.type>=0xf1 && event.type<=0xf6) player=undefined;
       let record;

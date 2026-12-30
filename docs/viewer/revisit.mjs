@@ -1,4 +1,4 @@
-import {evaluate,hex} from './maps.mjs';
+import {applyStep,dialogueBitOffset,evaluate,hex} from './maps.mjs';
 import {interaction,movementOptions} from './movement.mjs';
 import {drawTiles} from './terrain.mjs';
 import {dialogue,dialogueBlocks} from './dialogue.mjs';
@@ -8,8 +8,7 @@ import {dialogue,dialogueBlocks} from './dialogue.mjs';
 export function revisit(rom,map,terrain,values,bits,actor,side,steps) {
   const state=values.slice(), flags=bits.slice();
   for(const s of steps){
-    if(s.after!=null) state[s.id]=s.after;
-    if(s.bit!=null) flags[s.bit]=s.bitValue;
+    applyStep(s,state,flags);
   }
   const rows=evaluate(map.rows,state,flags);
   const next=rows.find(r=>r.slot && r.x===actor.x && r.y===actor.y);
@@ -41,7 +40,7 @@ export function revisitView(actor,steps,values,bits,comparison){
   title.textContent='同じ位置で再訪を比較 · '+label;
   panel.append(title);
   const changes=[];
-  for(const [name,before,after] of [['状態',values,state],['Bit',bits,flags]]){
+  for(const [name,before,after] of [['状態',values,state],['会話Bit',bits.subarray(dialogueBitOffset),flags.subarray(dialogueBitOffset)]]){
     after.forEach((v,i)=>{ if(before[i]!==v) changes.push(name+' '+hex(i)+' '+before[i]+' → '+v); });
   }
   panel.append(changes.join('、') || '状態・Bit の差なし');

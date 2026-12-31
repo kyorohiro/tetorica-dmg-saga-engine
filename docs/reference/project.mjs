@@ -1,3 +1,4 @@
+import {addBattles} from '../viewer/battles.mjs';
 import {hex, openRom} from '../viewer/maps.mjs';
 import {commands} from '../viewer/terrain.mjs';
 
@@ -33,6 +34,7 @@ export async function importProject(file) {
     ];
     if (events.length) files.set('events/'+hex(address)+'.json',events);
   }
+  addBattles(files,rom,maps);
   files.set('sound/music-menu.json',musicChoices(rom));
   function assemble() {
     const bytes = new Uint8Array(16*size);

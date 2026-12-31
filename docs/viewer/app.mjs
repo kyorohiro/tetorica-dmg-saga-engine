@@ -576,12 +576,13 @@ function defeatView(steps,player) {
   return panel;
 }
 
-function previewScript(out,result,player,talk) {
+function previewScript(out,result,player,talk,replay) {
   const heading=out.textContent;
-  show([]);
+  const state=replay ? new Uint8Array(32) : values;
+  show(replay??[]);
   function show(answers) {
     out.textContent=heading;
-    const {steps,end}=dialogue(rom,result,values,answers);
+    const {steps,end}=dialogue(rom,result,state,answers);
     const blocks=dialogueBlocks(steps);
     for (const text of blocks) {
       const block=document.createElement('p');
@@ -728,6 +729,8 @@ function previewScript(out,result,player,talk) {
       back.onclick=()=>show(answers.slice(0,-1));
       out.append(back);
     }
+    if (end==='battle' && out.matches('#resource article')) panel.linkBattle(out,last.encounter);
+    if (replay) {out.append(trace);return;}
     const moves=transfers(rom,steps,values,bits,{player,saved:assumedReturn});
     if (end==='battle') out.append(defeatView(steps,player));
     const canApply=end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null);

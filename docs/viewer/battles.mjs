@@ -1,0 +1,75 @@
+import {hex} from './maps.mjs';
+import {dialogue} from './dialogue.mjs';
+
+// Inspect the first battle reachable from each direct entry with zero state.
+// Stop at other unresolved inputs. Keep the answers so the path can be replayed.
+function calls(rom, events) {
+  const result=[];
+  events.forEach(({entry},eventIndex)=>{
+    if(entry.kind!=='script') return;
+    function walk(answers) {
+      const {steps,end}=dialogue(rom,entry,new Uint8Array(32),answers);
+      if(end==='choice' && answers.length<4) {
+        walk([...answers,0]);
+        walk([...answers,1]);
+      } else if(end==='battle') {
+        const {bank,pc,encounter}=steps.at(-1);
+        result.push({eventIndex,bank,pc,answers,argument:encounter});
+      }
+    }
+    walk([]);
+  });
+  return result;
+}
+
+export function addBattles(files,rom,maps) {
+  // 00:2AE6, after the encounter check. Count every starting RNG index.
+  const weights=Array(8).fill(0);
+  for(const roll of rom.subarray(0x3c000,0x3c100)) {
+    let column=0;
+    while(column<7 && roll<rom[0x36560+column]) column++;
+    weights[column]++;
+  }
+  const formations=Array.from({length:256},(_,id)=>{
+    const pc=0x6c70+5*(id&127);
+    const variant=pc+3+(id>>7);
+    const flags=rom[0x30000+variant];
+    const groups=[0,1,2].map(i=>{
+      const range=rom[0x36ef0+3*(flags&31)+i];
+      return {enemy:rom[0x30000+pc+i],min:range>>4,max:range&15};
+    });
+    const formation={id,pc,variant,flags,escapeBlocked:Boolean(flags&32),groups,maps:[]};
+    files.set('formations/'+hex(id)+'.json',formation);
+    return formation;
+  });
+  const enemies=new Map();
+  for(const {id,groups} of formations) {
+    for(const {enemy,max} of groups) {
+      if(!max) continue;
+      if(!enemies.has(enemy)) {
+        const pc=0x6f80+10*enemy;
+        const bytes=Array.from(rom.subarray(0x30000+pc,0x30000+pc+10));
+        enemies.set(enemy,{id:enemy,pc,bytes,speed:bytes[5],defense:bytes[7],formations:[]});
+      }
+      const refs=enemies.get(enemy).formations;
+      if(!refs.includes(id)) refs.push(id);
+    }
+  }
+  for(const id of [...enemies.keys()].sort((a,b)=>a-b))
+    files.set('enemies/'+hex(id)+'.json',enemies.get(id));
+
+  for(const {address} of maps) {
+    const key=hex(address)+'.json';
+    const at=0x18000+address;
+    const table=Boolean(rom[at+3]&64);
+    const row=table?rom[at+4]:null;
+    const slots=table?weights.map((weight,column)=>({
+      formation:rom[0x36570+8*row+column],weight
+    })):[];
+    const events=calls(rom,files.get('events/'+key)??[]);
+    files.set('battles/'+key,{row,walk:table?rom[at+5]:null,slots,events});
+    const refs=new Set(slots.map(s=>s.formation));
+    for(const {argument} of events) if(argument!==255) refs.add(argument);
+    for(const id of refs) formations[id].maps.push(address);
+  }
+}

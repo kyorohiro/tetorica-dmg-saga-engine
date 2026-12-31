@@ -37,7 +37,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       if(!groups.has(folder)) groups.set(folder,[]);
       groups.get(folder).push(name);
     }
-    for(const folder of ['maps','npc','events','sound','banks']) {
+    for(const folder of ['maps','npc','events','battles','formations','enemies','sound','banks']) {
       const names=groups.get(folder);
       if(!names) continue;
       const group=document.createElement('details');
@@ -49,7 +49,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       } else {
         for(const name of names) {
           const b=button(name,()=>{
-            if(folder==='npc'||folder==='events') {
+            if(folder==='npc'||folder==='events'||folder==='battles') {
               $('#filter').value='';
               selectMap(mapWithId(name.split('.')[0]));
             }
@@ -63,7 +63,56 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
   }
 
-  function show(folder,path,focusIndex) {
+  function formationLink(n) {
+    return button('編成 '+hex(n),()=>show('formations','formations/'+hex(n)+'.json'));
+  }
+  function linkBattle(node,n) {
+    node.append(n===255 ? button('マップの抽選表 →',()=>show('battles')) : formationLink(n));
+  }
+  function row(...children) {
+    const line=element('div','');
+    line.className='fileRow';
+    line.append(...children);
+    out.append(line);
+  }
+  function battleView(data) {
+    out.append(element('h2','イベントからの戦闘 · '+data.events.length+' 経路'),
+      element('p','状態をすべて 0 とし、はい／いいえを最大 4 回まで辿った最初の戦闘。未探索の分岐があります。'));
+    for(const call of data.events) {
+      const {source,index}=events()[call.eventIndex];
+      const answers=call.answers.map(a=>a?'いいえ':'はい').join(' → ');
+      row(button(source+' '+index+' → Event',()=>show('events',null,call.eventIndex,call.answers)),
+        answers,hex(call.bank)+':'+hex(call.pc)+'　09 '+hex(call.argument),
+        call.argument===255?'抽選（FF）':formationLink(call.argument));
+    }
+    out.append(element('h2','遭遇時の編成抽選'));
+    if(!data.slots.length) return out.append(element('p','マップヘッダーに抽選行の指定なし。'));
+    out.append(element('p','行 '+hex(data.row)+' · 歩行判定値 '+data.walk+' · 遭遇後に乱数の全 256 位置を試した列別の件数。'));
+    data.slots.forEach(({formation,weight},i)=>row('列 '+i,formationLink(formation),weight+' / 256'));
+  }
+  function formationView(data) {
+    out.append(button('← 07:'+id()+' の戦闘',()=>show('battles')),
+      element('h2','編成 '+hex(data.id)+' · '+(data.escapeBlocked?'逃走不可':'逃走判定あり')),
+      element('p','0D:'+hex(data.pc)+' · 設定 0D:'+hex(data.variant)+' · 0 体の組は戦闘開始時に詰められます。'));
+    data.groups.forEach(({enemy,min,max},i)=>row('第 '+(i+1)+' 組',
+      max?button('敵 '+hex(enemy),()=>show('enemies','enemies/'+hex(enemy)+'.json')):'出現なし',
+      (min===max?min:min+'〜'+max)+' 体'));
+    out.append(element('h2','抽選表・調査済みイベントからの参照 · '+data.maps.length));
+    for(const address of data.maps) out.append(button('07:'+hex(address),()=>{
+      $('#filter').value='';
+      selectMap(mapWithId(hex(address)));
+      show('battles');
+    }));
+  }
+  function enemyView(data) {
+    out.append(element('h2','敵 '+hex(data.id)+' · 0D:'+hex(data.pc)),
+      element('p','すばやさ '+data.speed+'　ぼうぎょ '+data.defense),
+      element('pre',data.bytes.map(hex).join(' ')),
+      element('h2','出現できる編成 · '+data.formations.length));
+    for(const n of data.formations) out.append(formationLink(n));
+  }
+
+  function show(folder,path,focusIndex,replay) {
     const game=folder==='game', map=folder==='maps';
     $('#screen').hidden=!game;
     $('section').hidden=!map;
@@ -71,8 +120,9 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.replaceChildren();
     if(!game) closeGame();
     if(!project) return;
-    for(const b of tabs.children) b.setAttribute('aria-pressed',b.dataset.view===folder);
+    for(const b of tabs.children) b.setAttribute('aria-pressed',b.dataset.view===(folder==="formations"?"battles":folder));
     for(const group of $('#folders').children) group.open=group.dataset.folder===folder;
+    if(folder==='enemies' && !path) path=[...project.files.keys()].find(p=>p.startsWith('enemies/'));
     path??=folder==='sound'?'sound/music-menu.json':pathFor(folder);
     const data=project.files.get(path);
     $('#path').textContent=game?'Game · 日本版 Rev 0':data?path:'07:'+id()+' · 参照なし';
@@ -86,7 +136,8 @@ export function projectPanel({selectMap,current,previewScript}) {
     if(map) {
       $('#path').append(
         button('NPC · '+current().rows.length,()=>show('npc')),
-        button('Event · '+events().length,()=>show('events')));
+        button('Event · '+events().length,()=>show('events')),
+        button('Battle',()=>show('battles')));
       const selected=$('nav .active');
       if(selected) $('nav').scrollTop=selected.offsetTop-$('nav').clientHeight/2;
       return;
@@ -105,9 +156,14 @@ export function projectPanel({selectMap,current,previewScript}) {
       out.append(element('pre',lines.join('\n')));
       return;
     }
-    out.append(button('← 07:'+id()+' の地図',()=>show('maps')));
-    if(!data?.length) return out.append(element('p','このマップに該当する行はありません。'));
-    if(folder==='npc') {
+    if(folder!=='formations' && folder!=='enemies')
+      out.append(button('← 07:'+id()+' の地図',()=>show('maps')));
+    if(folder==='formations') formationView(data);
+    else if(folder==='enemies') enemyView(data);
+    else if(folder==='battles') battleView(data);
+    else if(!data?.length) return out.append(element('p','このマップに該当する行はありません。'));
+    else if(folder==='npc') {
+
       out.append(element('p','座標は 0〜63。編集はメモリ内のみ。Game の「Files から再起動」で反映します。'));
       for(const row of data) {
         const line=element('div','NPC '+row.number+'　');
@@ -144,8 +200,9 @@ export function projectPanel({selectMap,current,previewScript}) {
           const b=button(title,()=>{
             list.querySelector('.active')?.classList.remove('active');
             b.classList.add('active');
-            preview.textContent=title;
-            previewScript(preview,entry);
+            preview.textContent=title+(replay?' · Battle の状態 0 で再現。再選択で Map の状態を使用。':'');
+            previewScript(preview,entry,undefined,undefined,replay);
+            replay=undefined;
           });
           list.append(b);
         } else if(e.target && mapWithId(hex(e.target))) {
@@ -174,5 +231,5 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.append(raw);
   }
   for(const b of tabs.children) b.onclick=()=>b.dataset.view==='maps' ? selectMap(current()) : show(b.dataset.view);
-  return {show,load,onMap:()=>show('maps'),confirmReplace:()=>!project||(!dirty&&!$('#gameStatus').textContent)||confirm('編集とゲームの状態を破棄して開きますか？')};
+  return {show,load,linkBattle,onMap:()=>show('maps'),confirmReplace:()=>!project||(!dirty&&!$('#gameStatus').textContent)||confirm('編集とゲームの状態を破棄して開きますか？')};
 }

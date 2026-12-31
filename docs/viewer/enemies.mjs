@@ -106,18 +106,21 @@ export function apolloFC(rom,hp,seed) {
 
 // Enemy FF, bank 0C:52CE. Input is HP lost before a single post-action check.
 export function defenseStep(state,damage) {
-  if(!Number.isInteger(damage)||damage<0||damage>=state.hp||state.phase===2)
-    throw new RangeError('Expected nonlethal damage before phase 2');
-  if(state.phase===1) {
-    const hp=state.hp-damage;
-    return {...state,hp,phase:hp<=5000?2:1};
+  if(!Number.isInteger(damage)||damage<0||damage>65535||state.defeated)
+    throw new RangeError('Expected 0–65535 damage to a living enemy');
+  // The HP field can be restored even after D501 has dropped to zero.
+  if(damage>=state.hp) state={...state,defeated:true};
+  if(state.phase>=1) {
+    const hp=Math.max(0,state.hp-damage);
+    return {...state,hp,phase:hp<=5000?2:state.phase};
   }
   const totals=state.totals.slice();
   const slot=totals.findIndex(n=>n<=1000);
-  totals[slot]+=damage;
+  totals[slot]+=Math.min(damage,state.hp);
   return {...state,totals,phase:totals.every(n=>n>1000)?1:0};
 }
 
-export function defenseAnimation({phase,totals}) {
+export function defenseAnimation({phase,totals,defeated}) {
+  if(defeated)return null;
   return phase===2?0x19:phase===1?0:0x15+totals.filter(n=>n>1000).length;
 }

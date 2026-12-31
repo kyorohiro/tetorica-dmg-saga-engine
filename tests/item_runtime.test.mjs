@@ -4540,3 +4540,72 @@ test('Local SM83: SFX Defense System damage counters, script 02 and FD animation
   }
   assert.equal(state.phase,2);
 });
+
+test('Local SM83: Defense System defeat precedes tally and survives HP restoration',local,async()=>{
+  const {defenseStep,defenseAnimation}=await import('../docs/viewer/enemies.mjs');
+  const done=Symbol('battle branch');
+  let trace,branch;
+  const {ram,rom,call}=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc))return 0xc9;
+    if(!trace)return;
+    const now=[r[0xd501],r[0xcfcf],r[0xcfc0]].join();
+    if(trace.at(-1)!==now)trace.push(now);
+    if(bank===13 && [0x4217,0x4274,0x4251].includes(pc)){
+      branch=pc;
+      throw done;
+    }
+  });
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xc2a0]=0xe4;
+  ram[0xc205]=3;
+  ram.fill(255,0xc20f,0xc21f);
+  ram.set([0x4f,1],0xc20f);
+  for(let i=0;i<5;i++)ram.set([100,0,100,0],0xc207+32*i);
+  ram[0xd500]=ram[0xd501]=1;
+  ram[0xd50a]=255;
+  call(0x4038);
+  assert.deepEqual([ram[0xd50f],ram[0xd511]],[99,99]);
+  // Synthetic speed/defense and last punch. Seed 0 deals 981 HP.
+  ram[0xd50f]=3;
+  ram[0xd511]=6;
+  ram.set([0,231,3,20,50,20,10],0xd00b);
+  ram.set([0,231,3,0x4f,0,5,0],0xd040);
+  ram.set([0,0,255],0xd803);
+  const initial=ram.slice(),regs=call.save();
+  const word=a=>ram[a]+256*ram[a+1];
+  for(const [phase,count] of [[0,0],[0,3],[1,4],[2,4]]){
+    for(const hp of [10000,982,981,980]){
+      ram.set(initial);
+      call.restore(regs);
+      ram.set([hp,hp>>8],0xd541);
+      ram[0xcfc0]=phase;
+      ram[0xcfcf]=count;
+      ram.fill(1,0xcfcb,0xcfcb+count);
+      const totals=[0,0,0,0];
+      for(let i=0;i<count;i++){
+        totals[i]=1001;
+        ram.set([233,3],0xcfc3+2*i);
+      }
+      trace=[];
+      assert.throws(()=>call(0x417b),e=>e===done);
+      const ko=hp<=981;
+      assert.equal(branch,ko?0x4274:0x4217);
+      assert.equal(ram[0xd540],ko?128:0);
+      assert.equal(ram[0xd501],ko?0:1);
+      if(ko)assert.equal(trace[1],[0,count,phase].join());
+      // Phase 0 measures from maximum HP even for an injected low starting HP.
+      const before=phase===0?10000:hp;
+      const next=defenseStep({phase,hp:before,totals},before-hp+981);
+      assert.equal(Boolean(next.defeated),ko);
+      assert.equal(next.hp,word(0xd541));
+      assert.equal(next.phase,ram[0xcfc0]);
+      assert.deepEqual(next.totals,[0,2,4,6].map(i=>word(0xcfc3+i)));
+      assert.equal(ram[0xcfcf],next.totals.filter(n=>n>1000).length);
+      if(ko){
+        assert.equal(defenseAnimation(next),null);
+        assert.throws(()=>defenseStep(next,1),RangeError);
+      }
+    }
+  }
+});

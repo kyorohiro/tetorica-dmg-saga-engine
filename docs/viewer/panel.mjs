@@ -331,6 +331,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     const loss=document.createElement('input');
     loss.type='number';
     loss.min=1;
+    loss.max=65535;
     loss.value=1001;
     loss.setAttribute('aria-label','今回のダメージ');
     const result=element('output','');
@@ -340,14 +341,15 @@ export function projectPanel({selectMap,current,previewScript}) {
       refresh();
     });
     function refresh() {
-      loss.max=state.hp-1;
-      loss.disabled=apply.disabled=state.phase===2;
+      loss.disabled=apply.disabled=Boolean(state.defeated);
       const counters=state.totals.map(n=>n+(n>1000?' ✓':'')).join(' ｜ ');
-      result.textContent='段階 '+state.phase+' · HP '+state.hp+' · 最初の演出 $'+hex(defenseAnimation(state))
+      const status=state.defeated?'撃破 · 生存数 0 · HP欄 '+state.hp
+        :'HP '+state.hp+' · 最初の演出 $'+hex(defenseAnimation(state));
+      result.textContent='段階 '+state.phase+' · '+status
         +'　累積 '+counters;
     }
     out.append(element('h2','メガスマッシュ · 段階 CFC0'),
-      element('p','段階0では各枠の累積が1000を超えると次へ。毎回 HP が戻り、超過分は持ち越しません。4枠の後は残り HP 5000 以下で段階2。撃破は対象外です。'));
+      element('p','段階0では各枠の累積が1000を超えると次へ。毎回 HP が戻り、超過分は持ち越しません。4枠の後は残り HP 5000 以下で段階2。残り HP 以上のダメージでは、HP 欄が戻っても撃破扱いです。'));
     row('今回のダメージ',loss,apply,button('段階をリセット',()=>{state=initial;refresh();}));
     out.append(result);
     refresh();

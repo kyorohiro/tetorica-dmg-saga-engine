@@ -165,6 +165,13 @@ try {
   await resource.getByLabel('今回のダメージ').fill('5000');
   await damage.click();
   assert.match(await resource.textContent(),/段階 2 · HP 5000 · 最初の演出 \$19/);
+  await damage.click();
+  assert.match(await resource.textContent(),/段階 2 · 撃破 · 生存数 0 · HP欄 0/);
+  assert.ok(await damage.isDisabled());
+  await resource.getByText('段階をリセット').click();
+  await resource.getByLabel('今回のダメージ').fill('10000');
+  await damage.click();
+  assert.match(await resource.textContent(),/段階 0 · 撃破 · 生存数 0 · HP欄 10000/);
   assert.ok(await damage.isDisabled());
   await resource.getByText('段階をリセット').click();
   assert.match(await resource.textContent(),/段階 0 · HP 10000 · 最初の演出 \$15/);

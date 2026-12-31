@@ -113,7 +113,15 @@ export function projectPanel({selectMap,current,previewScript}) {
       b.disabled=path===target;
       links.append(b);
     }
-    out.append(links);
+    const selector=element('details','');
+    selector.append(element('summary','タイトルのサウンドテスト · B＋SELECT＋START'),
+      element('p','タイトルメニューで3ボタンを同時に押して離します。上下で SFX / BGM を切り替え、左で番号を増やし、右で減らします。A で両方の番号を送信します。'),
+      element('p','初期選択はセーブ識別値があると BGM、ないと SFX。日本版 Rev 0 の入力処理を CPU テストで確認。'));
+    for(const [label,pc] of [['入口 · 01:68A9',0x68a9],['番号選択 · 01:6999',0x6999],
+      ['SFX · C70D → FFB2 · 01:6A17',0x6a17],['BGM · C70E → FFB0 · 01:6A1A',0x6a1a]]){
+      selector.append(button(label,()=>show('banks','banks/01.bin',pc-0x4000,{path})));
+    }
+    out.append(links,selector);
     if(data===menu){
       out.append(element('h2','選曲メニュー · '+menu.length+' 行'),
         element('p','命令 47 の選択行から、BGM の各チャンネルの開始番地を確認できます。'));
@@ -126,10 +134,6 @@ export function projectPanel({selectMap,current,previewScript}) {
         '効果音番号 → CH 別の開始番地。CH1 表は 0E:7AC5、CH4 表は 0E:7B37。番号が違っても同じ番地を参照する場合があります。'));
     out.append(element('p','イベント参照は会話命令 19 内の種類 07 と画面演出 F0:0C・F0:12 を検索した結果です。仮入力での参照で、実際の発音や使用回数を示すものではありません。'));
     if(!music)out.append(element('p','直接要求は FFB2 に番号を書く命令の番地です。未検証はバイト列のみ一致した候補です。'));
-    const selector=element('p','番号選択処理（通常プレイからの入口は未確認） ');
-    selector.append(button(music?'BGM · C70E → FFB0 · 01:6A1A':'SFX · C70D → FFB2 · 01:6A17',
-      ()=>show('banks','banks/01.bin',music?0x2a1a:0x2a17,{path})));
-    out.append(selector);
     for(const item of data){
       const channels=music?[1,2,3]:[1,4];
       const id=element(item.id===focusId?'mark':'strong','$'+hex(item.id));

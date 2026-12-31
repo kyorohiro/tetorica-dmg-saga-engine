@@ -241,11 +241,18 @@ try {
   assert.match(await resource.locator('mark').last().textContent(),/0A:787E/);
   await page.click('[data-view=sound]');
   assert.equal(await page.locator('#resource>div').count(),17);
+  const soundTest=resource.locator('details > summary').filter({hasText:'タイトルのサウンドテスト'});
+  await soundTest.click();
+  await click('入口 · 01:68A9');
+  assert.equal(await resource.locator('pre mark').textContent(),'F0');
+  await click('← Sound');
+  assert.equal(await page.textContent('#path'),'sound/music-menu.json');
   await click('BGM $13');
   assert.equal(await resource.locator('.fileRow').count(),19);
   assert.equal(await resource.locator('mark').textContent(),'$13');
   await click('SFX');
   assert.equal(await resource.locator('.fileRow').count(),57);
+  await soundTest.click();
   await click('SFX · C70D → FFB2 · 01:6A17');
   assert.equal(await resource.locator('pre mark').textContent(),'E0');
   await click('← Sound');

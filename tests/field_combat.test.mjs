@@ -28,6 +28,7 @@ test('combat JSON survives export, rejects invalid actions, names, IDs and dangl
     w=>w.combat.weapons[0].item='light',
     w=>w.combat.weapons[1].item='spear',
     w=>w.combat.weapons[1].attack=256,
+    w=>w.combat.weapons[1].skill='unknown',
     w=>w.combat.weapon=w.combat.weapons[0],
     w=>w.combat.growth.hp=0,
     w=>w.scripts.keeper[1]=['BATTLE',3],
@@ -160,7 +161,7 @@ test('weapon edits survive JSON reload, change damage and leave chest events int
   setWeapon(draft,'axe',null);
   setWeapon(draft,'spear',6);
   const w=parseProject(JSON.stringify(draft));
-  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:6},{item:'sword',attack:5}]);
+  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:6,skill:'parry'},{item:'sword',attack:5}]);
   assert.deepEqual(w.scripts,adventure.scripts);
   const s=start(w),c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
   const a='action';
@@ -177,7 +178,7 @@ test('weapon editor supports legacy and unconfigured projects without altering d
   w.combat.weapon=w.combat.weapons[0];
   delete w.combat.weapons;
   setWeapon(w,'axe',1);
-  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:2},{item:'axe',attack:1}]);
+  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:2,skill:'parry'},{item:'axe',attack:1}]);
   assert.ok(!('weapon' in w.combat));
   delete w.combat;
   assert.throws(()=>setWeapon(w,'missing',1),/未登録/);
@@ -195,7 +196,7 @@ test('armor and weapons are mutually exclusive and protect item references',()=>
   assert.throws(parse,/armor/);
   draft.combat.armor.pop();
   setEquipment(draft,'spear','defense',4);
-  assert.deepEqual(parse().combat.weapons,[{item:'axe',attack:4},{item:'sword',attack:5}]);
+  assert.deepEqual(parse().combat.weapons,[{item:'axe',attack:4,skill:'double'},{item:'sword',attack:5}]);
   assert.throws(()=>removeState(draft,'items','spear'),/装備/);
   setEquipment(draft,'spear','defense',0);
   assert.throws(parse,/armor/);
@@ -255,5 +256,44 @@ test('invalid XP and ambiguous growth rules are rejected',()=>{
     const w=structuredClone(adventure);
     w.combat.enemies[0].xp=xp;
     assert.throws(()=>parseProject(JSON.stringify(w)),/経験値/);
+  }
+});
+
+test('weapon skills can be cancelled, spent once and recovered on retry in JS and WASM',async()=>{
+  for(const skill of ['parry','double',null]){
+    const w=structuredClone(adventure);
+    if(skill) w.combat.weapons[0].skill=skill;
+    else delete w.combat.weapons[0].skill;
+    w.combat.enemies[0].hp=30;
+    const s=start(w),c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+    function play(keys){
+      for(const k of keys){
+        const key=({a:'action',b:'skill',p:'pause',r:'right',l:'left',u:'up',d:'down'})[k];
+        input(w,s,key);
+        c.send(key);
+        assert.ok(c.check(s),key);
+      }
+    }
+    play('aaarruaa'+'r'.repeat(17)+'ua');
+    play('pbp');
+    assert.equal(s.battle.selected,false);
+    play('b');
+    assert.equal(s.battle.selected,!!skill);
+    play('r');
+    assert.ok(s.battle.guard&&!s.battle.selected&&!s.battle.spent);
+    play('lbab');
+    assert.equal(s.battle.hp,skill==='parry'?9:7);
+    assert.equal(s.battle.enemy,skill==='double'?20:25);
+    assert.equal(s.battle.spent,!!skill);
+    assert.equal(s.battle.selected,false);
+    play(skill==='parry'?'aa':'a');
+    assert.equal(s.battle.hp,0);
+    play('ab');
+    assert.equal(s.battle.turn,1);
+    assert.equal(s.battle.selected,!!skill);
+    assert.equal(s.battle.spent,false);
+    play('labd');
+    assert.equal(s.battle.heal,false);
+    assert.equal(s.battle.selected,false);
   }
 });

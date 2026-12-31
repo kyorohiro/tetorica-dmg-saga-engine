@@ -7,6 +7,10 @@ export const rules=w=>w.combat??classic;
 export const spriteFor=(enemy,index)=>enemy.sprite??(index===1?'rock':'crab');
 export const move=b=>b.foe.moves[(b.turn-1)%b.foe.moves.length];
 export const weapons=w=>w.combat?.weapons??(w.combat?.weapon?[w.combat.weapon]:[]);
+export const skills={
+  parry:{code:1,name:'受け流し',kana:'うけながし',effect:'攻撃し、自分への一撃を防ぐ'},
+  double:{code:2,name:'二段斬り',kana:'にだんぎり',effect:'攻撃力の2倍のダメージ'}
+};
 export const equipped=(w,s)=>weapons(w).find(v=>v.item===s.equipped);
 export function party(w,s){
   const {hp,attack,ally,growth}=rules(w);
@@ -19,7 +23,7 @@ export function party(w,s){
 export function battle(w,s,index=0){
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=team.assist?rules(w).ally.hp??0:0;
-  return {index,foe,team,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
+  return {index,foe,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
     allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
@@ -36,13 +40,20 @@ export function fight(w,s,key){
   const ally=b.selectAlly,guard=ally?'allyGuard':'guard';
   delete b.notice;
   if(key!=='action'){
+    if(key==='skill'&&!ally&&b.skill&&!b.spent){
+      b.selected=!b.selected;
+      b.guard=false;
+      if(b.heal===false) b.heal=null;
+      return;
+    }
     if(key==='up'&&b.hp&&b.allyHp) b.selectAlly=!ally;
     if(key==='down'&&w.combat?.medicine){
       if(!s.medicine) b.notice='薬草がありません';
       else if(ally?b.allyHp===b.allyMax:b.hp===b.team.hp) b.notice='HP は満タンです';
       else if(b.heal!==null&&b.heal!==ally) b.notice='薬草は1ターンに1人まで';
-      else {b.heal=ally;b[guard]=false;}
+      else {if(!ally) b.selected=false; b.heal=ally;b[guard]=false;}
     }else if(key==='left'||key==='right'||(!w.combat?.medicine&&(key==='up'||key==='down')&&!b.allyMax)){
+      if(!ally) b.selected=false;
       if(b.heal===ally) b.heal=null;
       b[guard]=key==='right'||key==='down';
     }
@@ -54,6 +65,12 @@ export function fight(w,s,key){
     if(b.heal) b.allyHp=Math.min(b.allyMax,b.allyHp+heal);
     else b.hp=Math.min(b.team.hp,b.hp+heal);
     s.medicine--;
+  }
+  const skill=b.selected?b.skill:null;
+  if(skill){
+    b.spent=true;
+    b.selected=false;
+    if(skill==='double') b.enemy-=b.team.attack;
   }
   if(b.hp&&b.heal!==false&&(!b.guard||(!hitAlly&&action.counter))) b.enemy-=b.team.attack;
   // Older projects use a passive assist without individual HP.
@@ -75,7 +92,7 @@ export function fight(w,s,key){
   }
   if(hitAlly){
     if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-action.damage);
-  }else if(!b.guard) b.hp=Math.max(0,b.hp-Math.max(1,action.damage-b.team.defense));
+  }else if(!b.guard&&skill!=='parry') b.hp=Math.max(0,b.hp-Math.max(1,action.damage-b.team.defense));
   b.heal=null;
   if(!b.hp||!b.allyHp) b.selectAlly=!!b.allyHp;
   b.turn++;
@@ -88,7 +105,8 @@ export function combatBytes(w,bits){
   const reward=12+8*18;
   const xp=reward+1+32;
   const gold=xp+16,encounters=gold+8;
-  const bytes=new Uint8Array(encounters+16*2);
+  const skillOffset=encounters+16*2;
+  const bytes=new Uint8Array(skillOffset+16);
   bytes.set(enemies.map(e=>e.gold??w.combat?.reward??0),gold);
   Object.values(w.maps).forEach(({encounter},i)=>{
     if(encounter) bytes.set([encounter.enemy,encounter.chance],encounters+i*2);
@@ -99,7 +117,10 @@ export function combatBytes(w,bits){
   }
   bytes[reward]=w.combat?.reward??0;
   for(const armor of w.combat?.armor??[]) bytes[reward+16+slot(armor.item)]=armor.defense;
-  for(const weapon of weapons(w)) bytes[reward+slot(weapon.item)]=weapon.attack;
+  for(const weapon of weapons(w)){
+    bytes[reward+slot(weapon.item)]=weapon.attack;
+    if(weapon.skill) bytes[skillOffset+slot(weapon.item)-1]=skills[weapon.skill].code;
+  }
   bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,0,0,
     slot(growth?.flag),growth?.hp??0,growth?.attack??0,ally?.hp??0,w.combat?.medicine?.count??0,w.combat?.medicine?.heal??0]);
   enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,(+m.counter)|(m.target==='ally'?2:0)])],12+i*18));

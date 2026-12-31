@@ -1,5 +1,5 @@
 import {npcDirections,npcSheet,actorSheet,frames} from './sprites.mjs';
-import {combatBytes,rules} from './combat.mjs';
+import {combatBytes,rules,skills} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
 import {directions,actors,exitFor,stateIds,actorKinds} from './field.mjs';
 import {buildingHeights,terrainKeys,terrainBytes} from './art.mjs';
@@ -50,7 +50,7 @@ export function parseProject(text){
     const byte=n=>Number.isInteger(n)&&n>0&&n<=255;
     const ref=(group,id)=>typeof id==='string'&&Object.hasOwn(w.state[group],id);
     check(fields(c,['hp','attack','weapon','weapons','armor','ally','growth','medicine','reward','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
-    const weapon=v=>fields(v,['item','attack'])&&ref('items',v.item)&&byte(v.attack);
+    const weapon=v=>fields(v,['item','attack','skill'])&&(!('skill' in v)||(typeof v.skill==='string'&&Object.hasOwn(skills,v.skill)))&&ref('items',v.item)&&byte(v.attack);
     if('weapon' in c) check(!('weapons' in c)&&weapon(c.weapon),'weapon');
     if('weapons' in c) check(Array.isArray(c.weapons)&&c.weapons.every(weapon)&&
       new Set(c.weapons.map(v=>v.item)).size===c.weapons.length,'weapons');

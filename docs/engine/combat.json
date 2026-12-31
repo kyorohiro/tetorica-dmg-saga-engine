@@ -1,7 +1,7 @@
 {
   "reward":12, "hp":9, "attack":3,
   "armor":[{"item":"shield","defense":1}],
-  "weapons":[{"item":"spear","attack":2},{"item":"axe","attack":4}],
+  "weapons":[{"item":"spear","attack":2,"skill":"parry"},{"item":"axe","attack":4,"skill":"double"}],
   "growth":{"thresholds":[10,25],"hp":3,"attack":1},
   "ally":{"flag":"light","name":"灯台守","hp":8,"attack":1},
   "medicine":{"count":2,"heal":6},

@@ -1,5 +1,5 @@
 import {battle,fight,weapons} from './combat.mjs';
-export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','removeArmor','unequip',
+export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','skill','removeArmor','unequip',
   ...Object.keys(w.state.items).map(id=>'equip:'+id)];
 export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 

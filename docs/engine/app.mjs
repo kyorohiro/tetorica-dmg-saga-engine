@@ -1,4 +1,4 @@
-import {party,equipped,move,alive,targetsAlly} from './combat.mjs';
+import {skills,party,equipped,move,alive,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer} from './menu.mjs';
 import {scene} from './scene.mjs';
@@ -157,6 +157,14 @@ function render(previous=s){
   ].filter(Boolean).join(' · '):'';
   control('pause').disabled=!!s.cleared;
   control('action').textContent=s.cleared?'A　タイトルへ':b?(alive(b)?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
+  const skill=skills[b?.skill];
+  $('#skillBar').hidden=!skill||!alive(b);
+  if(skill){
+    control('skill').disabled=s.paused||b.spent||b.selectAlly||!b.hp;
+    control('skill').textContent='B　'+skill.name+(b.spent?'（使用済み）':b.selected?'（選択中）':'');
+    control('skill').setAttribute('aria-pressed',!!b.selected);
+    $('#skillEffect').textContent=skill.effect+' · 1戦に1回';
+  }
   if(b||s.cleared){
     for(const button of document.querySelectorAll('.pad button')) button.disabled=!alive(b)||s.paused;
     control('action').disabled=!!b&&s.paused;
@@ -165,7 +173,7 @@ function render(previous=s){
       (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' → '+(targetsAlly(b)?c.ally.name:'あなた')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
       '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
-      ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
+      ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(!b.selectAlly&&b.selected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
     ctx.canvas.setAttribute('aria-label',status+(alive(b)?' · '+move(b).cue:''));
   }
@@ -312,6 +320,10 @@ document.addEventListener('keydown',event=>{
   }
   if((event.target.matches('input') && event.key.startsWith('Arrow')) || event.ctrlKey||event.metaKey||event.altKey) return;
   if(event.key==='Enter' && event.target.matches('button')) return;
+  if(event.key==='b'||event.key==='B'){
+    if(!event.repeat&&!$('#skillBar').hidden&&!control('skill').disabled) send('skill');
+    return;
+  }
   const key=({m:'menu',M:'menu',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',a:'action',A:'action',Enter:'action'})[event.key];
   if (!key) return;
   event.preventDefault();

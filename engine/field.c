@@ -32,6 +32,7 @@ static void battle(const World *w,Field *s,int id) {
     if(s->hp<1) s->hp=1;
     s->enemy=enemy(w,id)[0];
     s->turn=1;
+    s->skill_selected=s->skill_spent=false;
     s->guard=s->ally_guard=s->select_ally=false;
     s->heal=0;
     s->stock=s->medicine;
@@ -198,19 +199,28 @@ void field_input(const World *w, Field *s, enum Key key) {
             return;
         }
         const unsigned char *c=w->combat,*e=enemy(w,s->foe);
+        const int skill=s->equipped?c[SKILL_OFFSET+s->equipped-1]:0;
         int max_hp=c[0]+gains(c,s)*c[7];
         if(key!=ACTION){
             int actor=s->select_ally?2:1;
             bool *guard=s->select_ally?&s->ally_guard:&s->guard;
+            if(key==SKILL && actor==1 && skill && !s->skill_spent){
+                s->skill_selected=!s->skill_selected;
+                s->guard=false;
+                if(s->heal==1) s->heal=0;
+                return;
+            }
             if(key==UP && s->hp && s->ally_hp) s->select_ally=!s->select_ally;
             bool legacy=!c[10] && !(c[9] && field_enabled(s,c[2]));
             if(key==DOWN && c[10]){
                 if(s->medicine && (!s->heal || s->heal==actor) &&
                    (actor==2?s->ally_hp<c[9]:s->hp<max_hp)){
+                    if(actor==1) s->skill_selected=false;
                     s->heal=actor;
                     *guard=false;
                 }
             } else if(key==LEFT || key==RIGHT || (legacy && (key==UP || key==DOWN))){
+                if(actor==1) s->skill_selected=false;
                 if(s->heal==actor) s->heal=0;
                 *guard=key==RIGHT || key==DOWN;
             }
@@ -228,15 +238,17 @@ void field_input(const World *w, Field *s, enum Key key) {
         }
         if(field_enabled(s,c[2]) && (!c[9] || s->ally_hp) && s->heal!=2 &&
            (!s->ally_guard || (ally && counter))) s->enemy-=c[3];
+        int use=s->skill_selected?skill:0;
+        if(use) s->skill_spent=true;
+        s->skill_selected=false;
         if(s->hp && s->heal!=1 && (!s->guard || (!ally && counter))){
-            s->enemy-=c[1];
-            s->enemy-=bonus(w,s->equipped);
-            s->enemy-=gains(c,s)*c[8];
+            int attack=c[1]+bonus(w,s->equipped)+gains(c,s)*c[8];
+            s->enemy-=attack*(use==2?2:1);
         }
         s->heal=0;
         if(s->enemy>0){
             int *hp=ally?&s->ally_hp:&s->hp;
-            if(!(ally?s->ally_guard:s->guard)){
+            if(!(ally?s->ally_guard:(s->guard || use==1))){
                 int damage=move[0]-(ally?0:defense(w,s->armor));
                 *hp-=damage>0?damage:1;
             }
@@ -253,6 +265,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             if(s->gold>9999) s->gold=9999;
             s->wounds=max_hp-(s->hp?s->hp:1);
         }
+        s->skill_spent=false;
         s->foe=s->enemy=s->hp=s->turn=s->ally_hp=s->stock=0;
         s->guard=s->select_ally=s->ally_guard=false;
     } else if (key==PAUSE) s->paused=!s->paused;

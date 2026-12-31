@@ -1,4 +1,4 @@
-import {weapons} from './combat.mjs';
+import {skills,weapons} from './combat.mjs';
 import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
 import {directions,actors,exitFor,stateIds} from './field.mjs';
@@ -84,7 +84,21 @@ export function editProject(world,map,apply){
         const type=document.createElement('label'),amount=document.createElement('label');
         type.append(toggle,' '+name);
         amount.append(label+'力 ＋ ',bonus);
-        const sync=()=>{amount.hidden=bonus.disabled=!toggle.checked;};
+        const skill=document.createElement('select');
+        if(stat==='attack'){
+          skill.setAttribute('aria-label',id+' の武器技');
+          skill.add(new Option('技なし',''));
+          for(const [key,v] of Object.entries(skills)) skill.add(new Option(v.name,key));
+          skill.value=current?.skill??'';
+          const skillLabel=document.createElement('label');
+          skillLabel.append('技 ',skill);
+          box.append(type,amount,skillLabel);
+          skill.onchange=()=>bonus.oninput();
+        }
+        const sync=()=>{
+          amount.hidden=bonus.disabled=!toggle.checked;
+          if(stat==='attack') skill.parentElement.hidden=skill.disabled=!toggle.checked;
+        };
         controls.push({toggle,sync});
         sync();
         toggle.onchange=bonus.oninput=()=>{
@@ -93,8 +107,13 @@ export function editProject(world,map,apply){
             control.sync();
           }
           setEquipment(draft,id,stat,toggle.checked?(bonus.value===''?'':bonus.valueAsNumber):null);
+          if(stat==='attack'&&toggle.checked){
+            const weapon=weapons(draft).find(v=>v.item===id);
+            if(skill.value) weapon.skill=skill.value;
+            else delete weapon.skill;
+          }
         };
-        box.append(type,amount);
+        if(stat!=='attack') box.append(type,amount);
       }
       return box;
     }

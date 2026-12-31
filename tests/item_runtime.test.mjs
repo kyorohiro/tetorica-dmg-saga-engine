@@ -3702,3 +3702,84 @@ test('Local SM83: two enemy actions keep the selected target after a KO',local,a
     assert.deepEqual([pairs,ko],[expectedPairs,expectedKO]);
   }
 });
+
+test('Local SM83: allied punches stay in the selected enemy group after a KO',local,async()=>{
+  const done=Error('end of queue');
+  const actions=[];
+  let base;
+  const {ram,call,rom}=await machine(13,[0x405b,0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+    if(bank!==13) return;
+    if(pc===0x4217) throw done;
+    if(pc===0x41f1) actions.push({
+      target:r[0xcf15],remaining:r[base+1],uses:[r[0xd014],r[0xd114]],
+      rng:r[0xc0a5],hp:Array.from({length:4},(_,i)=>{
+        const p=base+65+8*i;
+        return r[p]+256*r[p+1];
+      })
+    });
+  });
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xd500]=ram[0xd501]=1;
+  ram[0xd50a]=0;
+  call(0x4038);
+  // Three identical groups. Keep two alive to avoid ending the battle.
+  for(const p of [0xd500,0xd600,0xd700]) {
+    ram.copyWithin(p,0xd500,0xd600);
+    ram.set([0,15,39],p+64);
+  }
+  ram[0xd000]=ram[0xd001]=1;
+  ram.set([231,3,20,50,20,10],0xd00c);
+  ram.fill(255,0xd012,0xd02d);
+  ram.set([1,1,rom[0x33f81]],0xd02a);
+  ram.set([0x4f,0,20],0xd012);
+  ram.set([0,231,3,0x4f,0,5,0],0xd040);
+  ram.copyWithin(0xd100,0xd000,0xd100);
+  ram.set([0,0,0,1,255],0xd803);
+  const initial=ram.slice(),regs=call.save();
+  for(const target of [5,6,7]) for(const mask of [1,3,9,15]) for(const lethal of [false,true]) {
+    base=0xd000+256*target;
+    ram.set(initial);
+    ram[0xd045]=ram[0xd145]=target;
+    const size=32-Math.clz32(mask);
+    ram[base]=size;
+    ram[base+1]=0;
+    for(let i=0;i<size;i++) {
+      const alive=mask&(1<<i);
+      const hp=alive?(lethal && i===0?1:9999):0;
+      ram.set([alive?0:128,hp,hp>>8],base+64+8*i);
+      if(alive) ram[base+1]++;
+    }
+    const count=ram[base+1],snapshot=ram.slice();
+    for(let seed=0;seed<256;seed++) {
+      ram.set(snapshot);
+      ram[0xc0a5]=seed;
+      call.restore(regs);
+      actions.length=0;
+      assert.throws(()=>call(0x417b),e=>e===done);
+      assert.equal(actions.length,2);
+      const [first,second]=actions;
+      assert.deepEqual([first.target,second.target,ram[0xd145]],[target,target,target]);
+      assert.deepEqual(first.uses,[19,20]);
+      assert.equal(first.rng,(seed+2)&255);
+      assert.equal(first.remaining,count-Number(lethal));
+      assert.equal(first.hp[0]===0,lethal);
+      assert.ok(first.hp[0]<9999);
+      if(!first.remaining) assert.deepEqual(second,first);
+      else {
+        assert.deepEqual(second.uses,[19,19]);
+        assert.equal(second.rng,(seed+4)&255);
+        assert.equal(second.remaining,first.remaining);
+        const hit=lethal?(mask===9?3:1):0;
+        for(let i=0;i<size;i++) {
+          if(i===hit) assert.ok(second.hp[i]<first.hp[i]);
+          else assert.equal(second.hp[i],first.hp[i]);
+        }
+      }
+      for(const p of [0xd500,0xd600,0xd700]) if(p!==base) {
+        assert.deepEqual([ram[p+1],ram[p+64],ram[p+65],ram[p+66]],[1,0,15,39]);
+      }
+    }
+  }
+});

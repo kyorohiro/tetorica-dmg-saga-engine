@@ -369,8 +369,9 @@ export function projectPanel({selectMap,current,previewScript}) {
   function abilityView(data) {
     out.append(element('h2','能力 '+hex(data.id)+' · '+data.name),
       element('pre','名前 0F:'+hex(data.namePC)+'　定義 0C:'+hex(data.pc)+'　'+data.bytes.map(hex).join(' ')),
-      element('p','敵の行動選択処理 02 · 先頭バイトの bit 0 が '+(data.script02Candidate?'1 なので候補に含む':'0 なので次の枠へ進む')),
-      element('h2','この能力を持つ敵 · '+data.enemies.length));
+      element('p','敵の行動選択処理 02 · 先頭バイトの bit 0 が '+(data.script02Candidate?'1 なので候補に含む':'0 なので次の枠へ進む')));
+    if(data.id===0x4f) out.append(element('p','味方のパンチ · 2人で同じ組を狙い、先に1体を倒すと、次の人は同じ組の生き残りを攻撃します。組が全滅すると別の組には移らず、次の人の残り回数も減りません。'));
+    out.append(element('h2','この能力を持つ敵 · '+data.enemies.length));
     for(const n of data.enemies) out.append(enemyLink(n));
     if(data.members) {
       out.append(element('h2','5人目の初期装備'));

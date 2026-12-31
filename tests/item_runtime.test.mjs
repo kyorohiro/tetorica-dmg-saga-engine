@@ -4734,8 +4734,7 @@ test('Local SM83: reserved FD uses Defense System state at execution',local,asyn
   }
 });
 
-test('Local SM83: Defense System FD damage and targeting across all stages',local,async()=>{
-  const {defenseLoss}=await import('../docs/viewer/enemies.mjs');
+async function defenseTrial(){
   const done=Symbol('after FD');
   const cpu=await machine(13,[0x01e3],true,(pc,r,bank)=>{
     if(bank===12 && [0x1e0,0x1e3].includes(pc))return 0xc9;
@@ -4746,6 +4745,12 @@ test('Local SM83: Defense System FD damage and targeting across all stages',loca
   ram.set([0,5,255],0xd803);
   const blank=ram.slice(),select=call.save();
   select.registers[7]=2;
+  return {ram,rom,call,done,blank,select};
+}
+
+test('Local SM83: Defense System FD damage and targeting across all stages',local,async()=>{
+  const {defenseLoss}=await import('../docs/viewer/enemies.mjs');
+  const {ram,rom,call,done,blank,select}=await defenseTrial();
   let misses=0,zeros=0;
   for(const [phase,completed] of [[0,0],[0,1],[0,2],[0,3],[1,4],[2,4]]){
     const state={phase,totals:Array(4).fill(0).fill(1001,0,completed)};
@@ -4773,4 +4778,38 @@ test('Local SM83: Defense System FD damage and targeting across all stages',loca
     }
   }
   assert.deepEqual([misses,zeros],[6,3]);
+});
+
+test('Local SM83: Defense System FD isolates speed, magic and defense',local,async()=>{
+  const {defenseLoss}=await import('../docs/viewer/enemies.mjs');
+  const {ram,rom,call,done,blank,select}=await defenseTrial();
+  function check(phase,seed,speed,magic,defense){
+    ram.set(blank);
+    call.restore(select);
+    ram[0xcfc0]=phase;
+    if(phase){
+      ram[0xcfcf]=4;
+      ram.fill(1,0xcfcb,0xcfcf);
+      for(let i=0;i<4;i++)ram.set([233,3],0xcfc3+i*2);
+    }
+    if(phase===2)ram.set([136,19],0xd541);
+    ram[0xc0a5]=ram[0xc0a6]=seed;
+    call(0x4361);
+    const target=ram[0xd545];
+    if(!seed)assert.equal(target,4);
+    ram.set([speed,magic,defense],0xd00f+256*target);
+    const result=defenseLoss(rom,{phase,totals:[0,0,0,0]},target,ram[0xc0a5],ram[0xc0a6],{speed,defense});
+    assert.throws(()=>call(0x417b),e=>e===done);
+    const loss=Array.from({length:5},(_,i)=>999-ram[0xd041+i*256]-256*ram[0xd042+i*256]);
+    assert.deepEqual([loss,ram[0xc0a5],ram[0xc0a6],phase===1?ram[0xcfb3]:null],
+      [result.loss,result.damageSeed,result.hitSeed,result.threshold],JSON.stringify({phase,seed,speed,magic,defense}));
+  }
+  for(let value=0;value<256;value++){
+    for(const phase of [0,1,2]){
+      check(phase,0,value,99,99);
+      check(phase,0,99,value,99);
+      check(phase,0,99,99,value);
+    }
+    for(const speed of [99,130,148,227])check(1,value,speed,99,50);
+  }
 });

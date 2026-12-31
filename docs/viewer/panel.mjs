@@ -1,7 +1,7 @@
 import {soundRequest} from './sound.mjs';
 import {raceMaps} from './race.mjs';
 import {departureEntrance} from './party.mjs';
-import {abilityRecord,apolloFC,apolloSetsFlag,defenseExamples,defenseExampleLoss,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
+import {abilityRecord,apolloFC,apolloSetsFlag,defenseExamples,defenseExampleLoss,defenseLoss,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -325,7 +325,8 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
     if(preview) out.append(preview.panel);
   }
-  function defensePreview(maxHP) {
+  function defensePreview(enemy) {
+    const maxHP=enemy.hp;
     const initial={hp:maxHP,phase:0,totals:[0,0,0,0]};
     let state=initial;
     const loss=document.createElement('input');
@@ -385,7 +386,40 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
     weapon.onchange=phase.onchange=renderOrder;
     renderOrder();
-    out.append(examples);
+    const stats=element('details','');
+    const action=enemyAction(project.rom,enemy,0,{party:31});
+    const outcome=element('output','');
+    stats.append(element('summary','段階1 · 5人目の防御とすばやさ'),
+      element('p','敵が先に行動し、乱数位置は両方0から開始。予約された5人目だけを変更します。0〜255は検証用の値です。'));
+    function statInput(name){
+      const label=element('label',name+' ');
+      const input=element('input','');
+      input.type='number';
+      input.min=0;
+      input.max=255;
+      input.value=99;
+      input.required=true;
+      input.oninput=renderStats;
+      label.append(input);
+      stats.append(label,'　');
+      return input;
+    }
+    const defense=statInput('5人目の防御');
+    const speed=statInput('5人目のすばやさ');
+    function renderStats(){
+      if(!speed.validity.valid||!defense.validity.valid){
+        outcome.textContent='0〜255の整数を入力してください';
+        return;
+      }
+      const {roll,threshold,missed,loss}=defenseLoss(project.rom,{phase:1},action.target,0,action.seed,
+        {speed:speed.valueAsNumber,defense:defense.valueAsNumber});
+      outcome.textContent=missed
+        ? '外れ（'+roll+' > '+threshold+'） · 被害 0 · ダメージ乱数なし'
+        : '命中（'+roll+' ≤ '+threshold+'） · 被害 '+loss[action.target]+' · ダメージ乱数1回';
+    }
+    stats.append(outcome);
+    renderStats();
+    out.append(examples,stats);
   }
   function enemyView(data) {
     out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),
@@ -400,7 +434,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       row('枠 '+i,button(hex(n)+' · '+ability.name,()=>show('abilities',path)),
         ability.script02Candidate?'行動候補（処理 02）':'処理 02 では選択対象外');
     });
-    if(data.id===255) defensePreview(data.hp);
+    if(data.id===255) defensePreview(data);
     choices(data);
     out.append(element('h2','出現できる編成 · '+data.formations.length));
     for(const n of data.formations) out.append(formationLink(n));

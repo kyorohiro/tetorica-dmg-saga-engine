@@ -25,7 +25,7 @@ test('rewards, cancellation, pause, full HP, herb purchase and insufficient fund
   const play=await run();
   const s=play(win);
   assert.deepEqual([s.gold,s.wounds],[12,4]);
-  play('ldalra');
+  play('ldaualra');
   assert.equal(s.service,0);
   play('alpasa');
   assert.deepEqual([s.paused,s.gold,s.wounds],[true,12,4]);
@@ -35,7 +35,7 @@ test('rewards, cancellation, pause, full HP, herb purchase and insufficient fund
   play('aala');
   assert.equal(s.restoredHp,undefined);
   assert.deepEqual([s.receipt,s.gold],[3,4]);
-  play('aldala');
+  play('adldala');
   assert.deepEqual([s.receipt,s.gold,s.medicine],[1,0,3]);
   play('aala');
   assert.deepEqual([s.receipt,s.gold,s.medicine],[2,0,3]);
@@ -89,13 +89,13 @@ test('field herbs use the configured strength and cannot be spent twice at zero 
 
 test('gear shops sell once, keep equipped gear and reject unaffordable purchases',async()=>{
   const play=await run();
-  const s=play(win+'lllldaa');
+  const s=play(win+'lllldauaa');
   assert.equal(s.gold,12);
   play('ala');
   assert.deepEqual([s.gold,s.equipped,s.receipt],[4,'sword',1]);
   play('aala');
   assert.deepEqual([s.gold,s.receipt],[4,3]);
-  play('aldala');
+  play('adldala');
   assert.deepEqual([s.gold,s.armor,s.receipt],[4,null,2]);
   const armor=await run();
   const t=armor(win+'llllldala');
@@ -103,7 +103,7 @@ test('gear shops sell once, keep equipped gear and reject unaffordable purchases
   const armed=await run();
   const u=armed('aaarruaa'+'r'.repeat(17)+'uaaralaaa');
   assert.equal(u.gold,12);
-  armed('lllldala');
+  armed('lllldauala');
   assert.equal(u.equipped,'spear');
   assert.ok(u.items.includes('sword'));
 });
@@ -120,7 +120,7 @@ test('shop scrolls across several offers, resets confirmation and resumes after 
   const w=structuredClone(adventure);
   w.scripts.smith.splice(2,0,['GOODS','shield',2],['GOODS','mail',6],['SAY','またね']);
   const play=await run(parseProject(JSON.stringify(w)));
-  const s=play(win+'lllldalu');
+  const s=play(win+'lllldaualu');
   assert.deepEqual([s.price,s.choice,s.event.pc],[6,0,4]);
   play('pdlap');
   assert.deepEqual([s.gold,s.price,s.choice],[12,6,0]);
@@ -149,7 +149,7 @@ test('consecutive BUY commands still open independent single-item shops',async()
   const w=structuredClone(adventure);
   w.scripts.smith=[['BUY','sword',8],['BUY','shield',2],['END']];
   const play=await run(w);
-  const s=play(win+'lllldald');
+  const s=play(win+'lllldauald');
   assert.deepEqual([s.price,s.choice],[8,1]);
   play('aa');
   assert.deepEqual([s.price,s.choice,s.gold],[2,0,4]);

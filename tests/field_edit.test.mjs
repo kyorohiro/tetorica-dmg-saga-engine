@@ -68,9 +68,9 @@ test('reject blocked arrivals, preserve conditional scripts and enforce event bu
   const old=structuredClone(w.scripts.east);
   assert.notEqual(connect(w,'river','>','river',5,5),'east');
   assert.deepEqual(w.scripts.east,old);
-  for(let i=0;Object.keys(w.scripts).length<16;i++) w.scripts['extra'+i]=[['END']];
+  for(let i=0;Object.keys(w.scripts).length<32;i++) w.scripts['extra'+i]=[['END']];
   const copy=addMap(w,'river');
-  assert.throws(()=>connect(w,copy,'>','river',5,5),/16/);
+  assert.throws(()=>connect(w,copy,'>','river',5,5),/32/);
   parseProject(JSON.stringify(w));
 });
 

@@ -3,7 +3,7 @@ import {skills,weapons} from './combat.mjs';
 import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
 import {directions,actors,exitFor,stateIds} from './field.mjs';
-import {parseProject,destination,maxMaps} from './project.mjs';
+import {parseProject,destination,maxMaps,maxScripts} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
 import {paintBuildings,paintTerrain,paintNpc,paintPeople} from './paint.mjs';
@@ -12,7 +12,7 @@ import {prop} from './art.mjs';
 import {reserved,generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,setEquipment,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
-const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
+const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','#':'石壁',B:'ベッド',S:'剣立て','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
 function options(el,values,current){
   el.replaceChildren(...values.map(v=>new Option(v,v)));
   el.value=current;
@@ -419,7 +419,7 @@ export function editProject(world,map,apply){
     return m.npcs;
   }
   function addScript(){
-    if(scripts().length>=16) throw Error('イベントは16本までです。');
+    if(scripts().length>=maxScripts) throw Error('イベントは'+maxScripts+'本までです。');
     let i=1;
     while(draft.scripts['event'+i]) i++;
     const id='event'+i;

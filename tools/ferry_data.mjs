@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {actors,exitFor,stateIds,actorKinds,fieldKeys} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
-import {terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
+import {terrainKeys,terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
 
 export const keys=fieldKeys(ferry);
 export const maps=Object.keys(ferry.maps), scripts=Object.keys(ferry.scripts);
@@ -61,7 +61,7 @@ function artData(texts,world){
     return '{'+start+','+(strokes.length-start)+'}';
   }
   const land=[];
-  for(const t of '.~Tf:<>='){
+  for(const t of terrainKeys){
     const variants=Array.from({length:11},(_,seed)=>brush(box=>ground(box,0,0,t,seed,false)));
     land.push("['"+t+"']={"+variants.join()+'}');
   }

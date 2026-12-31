@@ -1,5 +1,5 @@
 import {rules,weapons} from './combat.mjs';
-import {destination,maxMaps} from './project.mjs';
+import {destination,maxMaps,maxScripts} from './project.mjs';
 import {directions,actors,exitFor,stateIds} from './field.mjs';
 
 export function reserved(m,x,y,except){
@@ -94,7 +94,7 @@ export function connect(w,map,t,dest,x,y){
         other.exit===old&&other.rows.some(r=>r.includes(side)))));
   let id=old;
   if(!code||shared||code.length!==2||code[0][0]!=='WARP'){
-    if(Object.keys(w.scripts).length>=16) throw Error('移動用のイベントを作れません。上限は16本です。');
+    if(Object.keys(w.scripts).length>=maxScripts) throw Error('移動用のイベントを作れません。上限は'+maxScripts+'本です。');
     let i=1;
     while(w.scripts['warp'+i]) i++;
     id='warp'+i;
@@ -187,7 +187,7 @@ export function generateProp(w,n,item,target){
     code.push(['WARP',...target],['END']);
   }
   if(scriptUses(w,n.script).length>1){
-    if(Object.keys(w.scripts).length>=16) throw Error('共有イベントを分けるには空きが必要です。');
+    if(Object.keys(w.scripts).length>=maxScripts) throw Error('共有イベントを分けるには空きが必要です。');
     let i=1;
     while(w.scripts['event'+i]) i++;
     n.script='event'+i;

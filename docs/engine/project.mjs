@@ -6,7 +6,7 @@ import {buildingHeights,terrainKeys,terrainBytes} from './art.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
-export const maxMaps=16;
+export const maxMaps=16, maxScripts=32;
 const maxActors=6, mapSize=3+6*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR','INN','SHOP','BUY','GOODS'];
@@ -109,7 +109,7 @@ export function parseProject(text){
   for(const key of ['bridge','lamp']) if(key in w.state) check(bits.includes(w.state[key]),'state.'+key);
   if('title' in w) check(label(w.title),'title');
   const names=Object.keys(w.scripts);
-  check(names.length<=16 && names.every(validId),'scripts');
+  check(names.length<=maxScripts && names.every(validId),'scripts');
   const ids=Object.keys(w.maps);
   check(ids.length>=1 && ids.length<=maxMaps && ids.every(validId),'maps');
   if('quests' in w){
@@ -128,7 +128,7 @@ export function parseProject(text){
     (!('map' in h)||ids.includes(h.map))),'hints');
   for(const [key,m] of Object.entries(w.maps)){
     check(fields(m,['name','rows','npc','npcs','exit','exits','encounter'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
-      m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL]{16}$/.test(r)),key+' の地図（16 × 10）');
+      m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL#BS]{16}$/.test(r)),key+' の地図（16 × 10）');
     if('encounter' in m){
       const e=m.encounter;
       check(fields(e,['enemy','partner','chance'])&&(!('partner' in e)||(Number.isInteger(e.partner)&&e.partner>=0&&e.partner<w.combat?.enemies.length))&&Number.isInteger(e.enemy)&&e.enemy>=0&&e.enemy<w.combat?.enemies.length&&
@@ -229,7 +229,7 @@ export function encodeProject(w){
   const maps=Object.keys(w.maps), scripts=Object.keys(w.scripts);
   const {map,x,y}=w.start;
   const combat=combatBytes(w,bits);
-  const terrain=terrainBytes(w),terrainStart=codeStart+16*64*4+64*70;
+  const terrain=terrainBytes(w),messageStart=codeStart+maxScripts*64*4,terrainStart=messageStart+64*70;
   const portraits=terrainStart+terrain.length,people=portraits+maxMaps*maxActors*4*64;
   const bytes=new Uint8Array(people+frames.length*64+combat.length);
   bytes.set(terrain,terrainStart);
@@ -254,7 +254,7 @@ export function encodeProject(w){
     if(op==='SAY'){
       arg=count++;
       const chars=[...a.replaceAll(' ','　').normalize('NFD')];
-      bytes.set([...chars.map(ch=>ch==='\n'?254:font.indexOf(ch)),255],codeStart+4096+arg*70);
+      bytes.set([...chars.map(ch=>ch==='\n'?254:font.indexOf(ch)),255],messageStart+arg*70);
     }
     bytes.set([ops.indexOf(op),arg,b,c],codeStart+(i*64+pc)*4);
   }));

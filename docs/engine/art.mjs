@@ -2,7 +2,7 @@ import {tiles,pixel} from './video.mjs';
 
 const ink=3, dark=2, light=1, paper=0;
 
-export const terrainKeys=[...'.:fT~=<>'];
+export const terrainKeys=[...'.:fT~=<>#BS'];
 
 export function terrainPixels(t){
   const sheet=tiles(2,2);
@@ -20,7 +20,7 @@ export function buildingPixels(key){
   return Array.from({length:32*height},(_,i)=>pixel(sheet.data,(i>>8)*4+((i>>3)&3),i,i>>5)).join('');
 }
 
-// Eight records: ASCII terrain type (zero for procedural art), then four 2bpp tiles.
+// One record per terrain key: ASCII terrain type (zero for procedural art), then four 2bpp tiles.
 export function terrainBytes(world){
   // Followed by house, unlit and lit tower, each with a presence byte.
   let offset=terrainKeys.length*65;
@@ -52,6 +52,38 @@ export function drawTerrain(box,x,y,pixels,width=16){
 }
 
 export function ground(box,x,y,t,seed,shore){
+  if(t==='#'){
+    box(x,y,16,16,ink);
+    for(let j=0;j<16;j+=8){
+      box(x,y+j,16,7,dark);
+      box(x,y+j,16,1,light);
+      box(x+(j?11:3),y+j,1,7,ink);
+    }
+    return;
+  }
+  if(t==='B'){
+    box(x,y,16,16,paper);
+    box(x+1,y,14,16,ink);
+    box(x+2,y+2,12,11,light);
+    box(x+4,y+2,8,3,paper);
+    box(x+2,y+6,12,6,dark);
+    box(x+2,y+7,12,1,paper);
+    box(x+3,y+14,10,2,paper);
+    return;
+  }
+  if(t==='S'){
+    box(x,y,16,16,paper);
+    box(x+1,y+4,14,3,dark);
+    box(x+1,y+13,14,3,ink);
+    for(const a of [4,11]){
+      box(x+a,y,1,11,ink);
+      box(x+a-1,y+1,3,9,ink);
+      box(x+a,y+2,1,8,light);
+      box(x+a-3,y+10,7,1,ink);
+      box(x+a,y+11,1,3,dark);
+    }
+    return;
+  }
   box(x,y,16,16,light);
   box(x+seed,y+3,2,2,dark);
   box(x+seed+3,y+1,1,3,dark);

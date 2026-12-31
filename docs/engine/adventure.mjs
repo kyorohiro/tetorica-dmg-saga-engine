@@ -18,17 +18,39 @@ story.scripts.axe=[
 ];
 const cape=story.maps.cape;
 cape.encounter={enemy:0,partner:2,chance:100};
-cape.npcs=[cape.npc,{name:'宿屋',script:'inn',x:9,y:6},{name:'薬屋',script:'shop',x:8,y:6}];
+cape.npcs=[cape.npc,{kind:'door',name:'宿屋の扉',script:'enter_inn',x:9,y:6},{name:'薬屋',script:'shop',x:8,y:6}];
 cape.npcs.push({kind:'chest',name:'斧の宝箱',script:'axe',openWhen:'axe',x:7,y:6});
 story.state.items.sword='剣';
 story.state.items.mail='鎧';
 story.state.items.shell='カニのこうら';
 story.combat.weapons.push({item:'sword',attack:5});
 story.combat.armor.push({item:'mail',defense:3});
-cape.npcs.push({name:'武器屋',script:'smith',x:6,y:6},{name:'防具屋',script:'armorer',x:5,y:6});
+cape.npcs.push({kind:'door',name:'武器屋の扉',script:'enter_smith',x:6,y:6},{name:'防具屋',script:'armorer',x:5,y:6});
 story.scripts.smith=[['BUY','sword',8],['GOODS','spear',3],['END']];
 story.scripts.armorer=[['BUY','mail',6],['GOODS','shield',2],['END']];
 delete cape.npc;
+cape.rows[7]='T...TTHH.HH~~~~~';
+cape.rows[8]='TT....HH.HH~~~~~';
+for(const [id,name,x,prop] of [['inn','宿屋',9,'B'],['smith','武器屋',6,'S']]){
+  story.maps[id]={
+    name,exit:'leave_'+id,
+    rows:[
+      '################',
+      '################',
+      '#####::::::#####',
+      '#####X::::X#####'.replaceAll('X',prop),
+      '#####X::::X#####'.replaceAll('X',prop),
+      '#####::::::#####',
+      '########<#######',
+      '################',
+      '################',
+      '################'
+    ],
+    npcs:[{name,x:8,y:4,script:id}]
+  };
+  story.scripts['enter_'+id]=[['WARP',id,8,5],['END']];
+  story.scripts['leave_'+id]=[['WARP','cape',x,5],['END']];
+}
 story.scripts.inn=[['INN',8],['END']];
 story.scripts.shop=[['SHOP',4],['END']];
 const river=story.maps.river;
@@ -125,4 +147,7 @@ story.hints[0].text='渡し守への報告を終えました。';
 story.hints[1].text='灯台の南西に宿・薬・斧・武器屋・防具屋。M で装備。西岸の渡し守へ。';
 story.hints[3].text='橋の手前の宝箱に銛。小ガニのこうらは釣り人へ。橋を渡って東の灯台へ。';
 story.hints.at(-1).text='東の灯台に明かりを取り戻そう。まずは目の前の渡し守に A で話しかけよう。';
+story.hints.unshift(...['inn','smith'].map(map=>({
+  map,text:story.maps[map].name+'。上を向いて A で話す。下の矢印から外へ。'
+})));
 export const adventure=parseProject(JSON.stringify(story));

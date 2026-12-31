@@ -112,3 +112,29 @@ test('the family at the ferry sees the boat return after the lighthouse battle',
   assert.match(walk('a'+'l'.repeat(8)+'ua'),/おとうさんの ふねだ/);
   assert.equal(s.event.actor,'river/3,4');
 });
+
+test('both shops have solid furniture and return to their own doorstep on each visit',async()=>{
+  for(const [map,x] of [['inn',9],['smith',6]]){
+    const w=structuredClone(adventure);
+    w.start={map:'cape',x,y:5,facing:'down'};
+    const s=start(w),draw=renderer(w);
+    const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+    function walk(...keys){
+      for(const key of keys){
+        input(w,s,key);
+        wasm.send(key);
+        assert.ok(wasm.check(s),key);
+        const {video}=wasm.frame(),frame=draw(s);
+        for(const k of ['vram','oam']) assert.deepEqual(video[k],frame[k]);
+      }
+    }
+    for(const visit of [1,2]){
+      walk('action');
+      assert.deepEqual([s.map,s.visits[map],s.x,s.y],[map,visit,8,5]);
+      walk('right','up','right','right');
+      assert.deepEqual([s.x,s.y],[9,4]);
+      walk('down','left','down');
+      assert.deepEqual([s.map,s.x,s.y],['cape',x,5]);
+    }
+  }
+});

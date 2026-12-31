@@ -2439,37 +2439,86 @@ test('Local SM83: Fukumen 01:4A to 00:1A replaces E3 with E4 only once',local,as
   }
 });
 
+async function partyMachine(observe){
+  const skip=new Set([0x190f,0x1535,0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
+  const returns=new Map();
+  const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    if(pc===0x3844 || pc===0x3887) return 0;
+    if(skip.has(pc)) return 0xc9;
+    const pos=r[0xffa2]+256*r[0xffa3];
+    observe(pc,r,bank,pos);
+    if(pc===0x1490) return 0x3e; // Choose yes.
+    if(pc===0x1491) return 0;
+    if(pc===0x1492) return 0xc9;
+    // Omit non-audio field commands (transfers, items and staging).
+    // Keep script calls, state changes and the actual command 38.
+    if(pc===0x14a9 && returns.has(bank*65536+pos)){
+      const next=returns.get(bank*65536+pos);
+      r.set([next&255,next>>8],0xffa2);
+      return 0xc9;
+    }
+    if(pc===0x4000 && bank===13){
+      r[0xc763]=r[0xff8b]=0;
+      return 0xc9;
+    }
+  },true,true);
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  seedDialogueStack(ram);
+  ram[0xff44]=0x90;
+  ram[0xc2a0]=0xe4;
+  return {rom,ram,call,returns};
+}
+
+test('Local SM83: party departure index matches the member before each clear',local,async()=>{
+  const {importProject}=await import('../docs/reference/project.mjs');
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {files}=await importProject(new Blob([readFileSync(file)]));
+  let count=0;
+  for(const [path,m] of files) if(path.startsWith('party/')) for(const route of m.departures){
+    const label=path+' '+route.map+' '+route.event;
+    const done=new Error(label);
+    let hit=false;
+    const battles=[];
+    const {rom,ram,call,returns}=await partyMachine((pc,r,bank,pos)=>{
+      if(pc===0x4000 && bank===13) battles.push(r[0xc7f3]);
+      if(pc!==0x710) return;
+      if(hit){
+        assert.equal(r[0xc2f6]>>4,0,label);
+        throw done;
+      }
+      if(bank===route.bank && pos===route.pc){
+        assert.deepEqual([r[0xc2f6]>>4,r[0xc284]],[m.state,m.id],label);
+        hit=true;
+      }
+    });
+    const values=Object.assign(new Uint8Array(32),route.initial);
+    for(let i=0;i<32;i+=2) ram[0xc2f6+i/2]=values[i]<<4|values[i+1];
+    call(0xf48);
+    const {entry,type,number}=files.get('events/'+route.map+'.json')[route.eventIndex];
+    for(const s of dialogue(rom,entry,values,route.answers).steps)
+      if(s.fieldReturn && s.events[0]?.type!==7) returns.set(s.bank*65536+s.pc+1,s.fieldReturn);
+    const map=parseInt(route.map,16);
+    ram.set([map&255,map>>8],0xc2a5);
+    ram.set([number,type],0xc442);
+    assert.throws(()=>call(0x391d),e=>e===done,label);
+    assert.deepEqual(battles,route.battle?.beforeClear?[route.battle.id]:[],label);
+    count++;
+  }
+  assert.equal(count,27);
+});
+
 test('Local SM83: Lynn and Father join and leave through separate event scripts',local,async()=>{
   const {dialogue}=await import('../docs/viewer/dialogue.mjs');
   const {scriptEntry}=await import('../docs/viewer/movement.mjs');
-  const skip=new Set([0x190f,0x1535,0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   for(const terrain of [false,true]){
-    const returns=new Map(),joins=[],battles=[],before=[];
-    const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
-      if(pc===0x3844 || pc===0x3887) return 0;
-      if(skip.has(pc)) return 0xc9;
-      const pos=r[0xffa2]+256*r[0xffa3];
-      // Omit non-audio field commands (transfers, items and staging).
-      // Keep script calls, state changes and the actual command 38.
-      if(pc===0x14a9 && returns.has(bank*65536+pos)){
-        const next=returns.get(bank*65536+pos);
-        r.set([next&255,next>>8],0xffa2);
-        return 0xc9;
-      }
-      if(pc===0x4000 && bank===13){
-        battles.push([r[0xc7f3],r[0xc2f6]>>4]);
-        r[0xc763]=r[0xff8b]=0;
-        return 0xc9;
-      }
+    const joins=[],battles=[],before=[];
+    const {rom,ram,call,returns}=await partyMachine((pc,r,bank,pos)=>{
+      if(pc===0x4000 && bank===13) battles.push([r[0xc7f3],r[0xc2f6]>>4]);
       if(pc===0x710 && bank===10 && [0x5ce4,0x5dfe,0x5ebb].includes(pos))
         before.push([pos,r[0xc2f6]>>4,r[0xc284]]);
       if(pc===0xf48) joins.push([r[0xc2f6]>>4,r[0xc284]]);
-    },true,true);
-    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
-    ram.set([0xcb,0,0xc9],0xc0e9);
-    seedDialogueStack(ram);
-    ram[0xff44]=0x90;
-    ram[0xc2a0]=0xe4;
+    });
     ram[0xc2f8]=0x10;
     function run(map,type,n,state,record){
       returns.clear();

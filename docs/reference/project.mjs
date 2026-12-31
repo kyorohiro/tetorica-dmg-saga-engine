@@ -1,4 +1,4 @@
-import {indexRecruitments,partyTransitions} from '../viewer/party.mjs';
+import {indexDepartures,indexRecruitments,partyTransitions} from '../viewer/party.mjs';
 import {addBattles} from '../viewer/battles.mjs';
 import {hex, openRom} from '../viewer/maps.mjs';
 import {commands} from '../viewer/terrain.mjs';
@@ -37,6 +37,7 @@ export async function importProject(file) {
   }
   addBattles(files,rom,maps);
   indexRecruitments(files,rom);
+  indexDepartures(files,rom);
   partyTransitions(files,rom);
   files.set('sound/music-menu.json',musicChoices(rom));
   function assemble() {

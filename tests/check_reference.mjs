@@ -28,6 +28,16 @@ for(const m of partyRows) for(const route of m.recruitments) {
   assert.equal(steps[at].op,0x38);
   assert.equal(steps.slice(0,at).findLast(s=>s.id===0 && s.after!=null).after,m.state);
 }
+assert.deepEqual(partyRows.map(m=>m.departures.length),[1,1,4,4,1,2,2,4,4,3,1]);
+const departures=partyRows.flatMap(m=>m.departures);
+assert.equal(new Set(departures.map(r=>r.event)).size,11);
+assert.equal(new Set(departures.map(r=>r.map+'/'+r.eventIndex)).size,21);
+for(const m of partyRows) for(const route of m.departures) {
+  const {entry}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
+  const {steps}=dialogue(rom,entry,Object.assign(new Uint8Array(32),route.initial),route.answers);
+  const step=steps.find(s=>s.bank===route.bank && s.pc===route.pc);
+  assert.deepEqual([step.op,step.id,step.value,step.after],[0x14,0,m.state,0]);
+}
 const battles=project.ids.map(id=>project.files.get('battles/'+id+'.json'));
 assert.equal(battles.filter(b=>b.slots.length).length,136);
 assert.equal(battles.flatMap(b=>b.events).length,67);
@@ -172,6 +182,13 @@ try {
   await page.click('[data-path="party/06.json"]');
   assert.match(await resource.textContent(),/06 ちちおや → なし.*なし → 07 リン.*加入データ .E7.*戦闘 .88.*07 リン → なし/);
   assert.match(await resource.textContent(),/地形 .*左10、上5.*状態 07 が 0〜2.*NPC 3 .*徒歩では地形が先に起動.*床1マスを替えた試験/);
+  for(const [member,pc] of [['06 · ちちおや','0A:5CE4'],['07 · リン','0A:5EBB']]){
+    await page.click('[data-path="party/'+member.slice(0,2)+'.json"]');
+    await click('離脱 07:54FE · 地形 0 → 00:09');
+    assert.ok((await resource.locator('details[open] mark').textContent()).includes(pc));
+    await click(member);
+  }
+  await page.click('[data-path="party/06.json"]');
   await click('イベント 00:09');
   assert.equal(await page.textContent('#path'),'events/54FE.json');
   assert.match(await resource.textContent(),/0B:4743/);

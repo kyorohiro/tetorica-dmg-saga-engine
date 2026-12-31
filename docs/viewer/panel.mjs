@@ -324,6 +324,14 @@ export function projectPanel({selectMap,current,previewScript}) {
         row('会話内の進行状態（静的予測）',changes.join('、'));
       }
     }
+    out.append(element('h2','離脱の参照元 · '+data.departures.length+' 配置'),
+      element('p','仮の進行状態で、この仲間の在籍が解除される命令を強調します。本人専用の命令とは限りません。'));
+    for(const route of data.departures){
+      const {source,index}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
+      const timing=route.battle?'戦闘 $'+hex(route.battle.id)+(route.battle.beforeClear?' から復帰後':' の前'):'会話内に戦闘なし';
+      row(button('離脱 07:'+route.map+' · '+source+' '+index+' → '+route.event,()=>openRoute(route)),
+        timing+' · '+address(route)+' · '+hex(data.state)+' → 00',assumptions(route));
+    }
   }
   function abilityView(data) {
     out.append(element('h2','能力 '+hex(data.id)+' · '+data.name),

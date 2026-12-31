@@ -89,3 +89,40 @@ export function partyTransitions(files,rom) {
     }
   }
 }
+
+// JP Rev 0 input scenarios, not restrictions encoded by each clearing instruction.
+// Keep the two 54FE entries together: both clear Father, install Lynn, then clear Lynn.
+export function indexDepartures(files,rom) {
+  const scenarios=new Map([
+    [0x014,[{0:1,1:1}]], [0x043,[{0:2,1:11}]], [0x14d,[{0:3},{0:4}]],
+    [0x1ec,[{0:5,4:2}]], [0x009,[{0:6,4:5,6:5}]], [0x198,[{0:6,4:5,6:5}]],
+    [0x1d5,[{0:8,9:4}]], [0x041,[{0:8,9:11}]], [0x1d4,[{0:9,9:13}]],
+    [0x08e,[{0:10}]], [0x042,[{0:11,13:4}]]
+  ]);
+  for(const [path,m] of files) if(path.startsWith('party/')) m.departures=[];
+  for(const [path,events] of files) if(path.startsWith('events/')){
+    events.forEach(({entry,type,number},eventIndex)=>{
+      if(entry.kind!=='script') return;
+      for(const initial of scenarios.get(type*256+number)??[]){
+        const inputs=[],answers=[];
+        const state=Object.assign(new Uint8Array(32),initial);
+        let trace=dialogue(rom,entry,state,answers);
+        while(inputs.length<6 && ['battle','choice'].includes(trace.end)){
+          inputs.push(trace.end);
+          answers.push(0);
+          trace=dialogue(rom,entry,state,answers);
+        }
+        if(trace.end!=='finished') continue;
+        const battle=trace.steps.findIndex(s=>s.encounter!=null);
+        for(const [i,{bank,pc,op,id,value,after}] of trace.steps.entries()){
+          if(op!==0x14 || id!==0 || !value || after!==0) continue;
+          const member=files.get('party/'+hex(value)+'.json');
+          if(!member) continue;
+          member.departures.push({map:path.slice(7,11),eventIndex,event:hex(type)+':'+hex(number),
+            battle:battle<0?null:{id:trace.steps[battle].encounter,beforeClear:battle<i},
+            initial,answers,inputs,returnState:value,selection:[],bank,pc});
+        }
+      }
+    });
+  }
+}

@@ -63,7 +63,7 @@ test('SM83: fixed battle operands select the indexed enemy groups',local,async()
   const r=new Uint8Array(65536);
   const done=Symbol('groups');
   const call=createCpu(pc=>{
-    if(pc===0x2b82)throw done;
+    if(pc===0x2b86)throw done;
     if(pc<0x4000) return rom[pc];
     if(pc<0x8000) return rom[(r[0x2100]-1)*0x4000+pc];
     return r[pc];
@@ -90,6 +90,7 @@ test('SM83: fixed battle operands select the indexed enemy groups',local,async()
         call.restore(base);
         assert.throws(()=>call(0x0ede),e=>e===done,id);
         assert.equal(r[0xc7f3],route.argument);
+        assert.equal(r[0xffb2],0x28);
         assert.equal(r[0xcfea],formation.flags);
         formation.groups.forEach(({enemy,min,max},i)=>{
           const roll=rom[0x3c000+((seed+i+1)&255)];

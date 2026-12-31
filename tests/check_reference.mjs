@@ -246,6 +246,11 @@ try {
   assert.equal(await resource.locator('mark').textContent(),'$13');
   await click('SFX');
   assert.equal(await resource.locator('.fileRow').count(),57);
+  await click('逃走成功 · 0D:4141');
+  assert.equal(await page.textContent('#path'),'banks/0D.bin');
+  assert.equal(await resource.locator('pre mark').textContent(),'E0');
+  await click('← Sound · $38');
+  assert.equal(await resource.locator('mark').textContent(),'$38');
   const pc=project.files.get('sound/sfx.json').at(-1).ch4;
   await resource.locator('.fileRow').last().locator('button').last().click();
   assert.equal(await resource.locator('pre mark').textContent(),rom[0x34000+pc].toString(16).padStart(2,'0').toUpperCase());

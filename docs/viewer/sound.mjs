@@ -10,8 +10,20 @@ export function indexSound(files,rom){
       ch1:word(pc+2),ch2:word(pc),ch3:word(pc+4)};
   });
   const sfx=Array.from({length:(0x7b37-0x7ac5)/2},(_,i)=>({
-    id:i+1,refs:[],ch1:word(0x7ac5+2*i),ch4:word(0x7b37+2*i)
+    id:i+1,refs:[],direct:[],ch1:word(0x7ac5+2*i),ch4:word(0x7b37+2*i)
   }));
+  // LD A,d8 followed by LDH ($B2),A. A byte match alone may be data.
+  const verified={
+    0x1c9b:'移動先 Y の上位ビット',0x2973:'全員の HP 減算',0x2b84:'戦闘編成の読込後',
+    0x5f01:'装備不可',0x5f0a:'装備成功',0x34141:'逃走成功'
+  };
+  for(let offset=2;offset+1<rom.length;offset++){
+    if(rom[offset]!==0xe0 || rom[offset+1]!==0xb2 || rom[offset-2]!==0x3e)continue;
+    const bank=offset>>14, local=offset&0x3fff;
+    if(local<2 || local===0x3fff)continue;
+    const item=sfx[rom[offset-1]-1];
+    if(item)item.direct.push({bank,pc:bank?local+0x4000:local,label:verified[offset]??null});
+  }
   files.set('sound/music-menu.json',menu);
   files.set('sound/bgm.json',bgm);
   files.set('sound/sfx.json',sfx);

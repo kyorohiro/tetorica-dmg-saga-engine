@@ -87,7 +87,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     node.append(button(kind.toUpperCase()+' $'+hex(id),()=>show('sound','sound/'+kind+'.json',id)));
   }
   function soundSources(item) {
-    if(!item.refs.length)return '参照未検出';
+    if(!item.refs.length)return 'イベント参照なし';
     const list=element('details','');
     list.append(element('summary','イベント参照 '+item.refs.length+' 件'));
     list.ontoggle=()=>{
@@ -125,13 +125,16 @@ export function projectPanel({selectMap,current,previewScript}) {
       element('p',music?'曲番号 → CH 別のシーケンス開始番地。表は 0E:49F5 から CH2、CH1、CH3 の順。':
         '効果音番号 → CH 別の開始番地。CH1 表は 0E:7AC5、CH4 表は 0E:7B37。番号が違っても同じ番地を参照する場合があります。'));
     out.append(element('p','イベント参照は会話命令 19 内の種類 07 を検索した結果です。仮入力での参照で、実際の発音や使用回数を示すものではありません。'));
+    if(!music)out.append(element('p','直接要求は FFB2 に番号を書く命令の番地です。未検証はバイト列のみ一致した候補です。'));
     for(const item of data){
       const channels=music?[1,2,3]:[1,4];
       const id=element(item.id===focusId?'mark':'strong','$'+hex(item.id));
       row(id,...channels.map(ch=>{
         const pc=item['ch'+ch];
         return button('CH'+ch+' · 0E:'+hex(pc),()=>show('banks','banks/0E.bin',pc-0x4000,{path,id:item.id}));
-      }),music?(menu[item.menuRow]?.name??'選曲メニュー外'):'',soundSources(item));
+      }),music?(menu[item.menuRow]?.name??'選曲メニュー外'):'',soundSources(item),
+        ...(item.direct??[]).map(({bank,pc,label})=>button((label??'未検証')+' · '+hex(bank)+':'+hex(pc),
+          ()=>show('banks','banks/'+hex(bank)+'.bin',pc%0x4000,{path,id:item.id}))));
       if(item.id===focusId)id.scrollIntoView({block:'nearest'});
     }
   }

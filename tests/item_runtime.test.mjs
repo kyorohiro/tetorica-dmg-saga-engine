@@ -1013,6 +1013,7 @@ test('Local SM83: escape script 01 through dialogue 09',local,async()=>{
       }
       assert.equal(success,!flag && left>right);
       assert.equal(ram[0xd801],Number(success));
+      assert.equal(ram[0xffb2],success?0x38:0);
       assert.equal(ram[0xd90c],success?3:2);
       assert.equal(ram[0xc763],0);
       if(success){
@@ -1413,12 +1414,16 @@ test('Local SM83: Goddess joins with one Heart in slot 3 and cannot trade it',lo
 
 test('Local SM83: synthetic Heart in bag follows ordinary equipment rules',local,async()=>{
   for(const type of [0,1,2,3]){
-    const {ram,call}=await machine(1,[]);
+    const requests=[];
+    const {ram,call}=await machine(1,[],false,pc=>{
+      if(pc===0x5f01 || pc===0x5f0a)requests.push(pc);
+    });
     ram[0xc205]=type;
     ram.set([244,1,244,1,80,80,80,80],0xc207);
     ram.fill(255,0xc20f,0xc21f);
     ram.set([0x7c,1],0xc2b9);
     call(0x5685);
+    assert.deepEqual(requests,[type===2?0x5f01:0x5f0a]);
     assert.equal(ram[0xffb2],type===2?0x13:0x37);
     assert.deepEqual([...ram.slice(0xc20f,0xc211)],type===2?[255,255]:[0x7c,type===3?0:1]);
     assert.deepEqual([...ram.slice(0xc2b9,0xc2bb)],type===2?[0x7c,1]:[255,255]);
@@ -4115,6 +4120,12 @@ test('Local SM83: sound requests load the indexed BGM and SFX pointers in bank 0
   assert.equal(bgm.length,19);
   assert.deepEqual(bgm.filter(b=>b.menuRow<0).map(b=>b.id),[1,15]);
   assert.equal(sfx.length,57);
+  const sites=sfx.flatMap(s=>s.direct.map(site=>({...site,id:s.id})));
+  assert.equal(sites.length,12);
+  assert.deepEqual(sites.filter(s=>s.label).map(s=>[s.id,s.bank,s.pc]),[
+    [0x13,1,0x5f01],[0x16,0,0x1c9b],[0x28,0,0x2b84],
+    [0x36,0,0x2973],[0x37,1,0x5f0a],[0x38,13,0x4141]
+  ]);
   const word=a=>ram[a]|ram[a+1]<<8;
   const base=call.save();
   for(const sound of [...bgm,...sfx]){
@@ -4175,4 +4186,29 @@ test('Local SM83: event sound references replay and dispatch to the expected mai
     assert.equal(routes.size,count);
     assert.equal(items.reduce((n,item)=>n+item.refs.length,0),count);
   }
+});
+
+test('Local SM83: direct SFX requests from saved destination and HP decrement',local,async()=>{
+  const stop=Symbol('after request');
+  const {ram,call}=await machine(7,[],false,pc=>{
+    if(pc===0x1c9d || pc===0x2975)throw stop;
+  });
+  const base=call.save();
+  for(let y=0;y<256;y++){
+    call.restore(base);
+    ram.fill(0,0xc000);
+    ram[0xc443]=6;
+    ram[0xc442]=255;
+    ram.set([0x5e,0x5a,12,y],0xc316);
+    assert.throws(()=>call(0x1bfd),e=>e===stop);
+    assert.equal((ram[0xc42d]+4)&255,y&63);
+    assert.equal(ram[0xffb2],y&128?0x16:0);
+  }
+  call.restore(base);
+  ram.fill(0,0xc000);
+  const hp=[1,2,10,256,300];
+  hp.forEach((n,i)=>ram.set([n&255,n>>8],0xc207+i*32));
+  assert.throws(()=>call(0x2952),e=>e===stop);
+  assert.deepEqual(hp.map((_,i)=>ram[0xc207+i*32]+256*ram[0xc208+i*32]),[1,1,9,255,299]);
+  assert.equal(ram[0xffb2],0x36);
 });

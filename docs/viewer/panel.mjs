@@ -355,6 +355,7 @@ export function projectPanel({selectMap,current,previewScript}) {
         element('div','状態 0D ≠ 0、11 = 1 → NPC 7 · 01:E6'),
         element('div','状態 0D = 3、11 = 0 → NPC 9 · 01:E6'),
         element('div','その他（11 = 0）→ 空きマス'),
+        element('p','06:B7 からの連続試験（戦闘条件を仮入力）では、NPC 3 → 4 → 9 の順に会話。NPC 9 の会話で状態 0D が 3 → 4 に進み、その後だけ 11 が 1 になります。再配置で NPC 9 と 7 が交代し、重なりません。'),
         element('p','06:4E で状態 0D = 0 のときは、北向きでも NPC 1 から 00:8E を起動できます。状態 0D・11 がともに 0 のとき、3 入口の徒歩探索では NPC 2 に隣接できませんでした。'));
       out.append(note);
     }

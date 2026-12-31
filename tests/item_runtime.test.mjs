@@ -2829,9 +2829,27 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
   let south=false, encounters=0, victories=0;
   let branchProbe=false;
   let apollo=false;
-  const handoff=[];
+  const handoff=[], changes=[], speakers=[], reloads=[];
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    if(apollo){
+      const d=r[0xc2fc]&15,f=r[0xc2fe]&15;
+      if(pc===0x339a && (reloads.at(-1)?.[0]!==d || reloads.at(-1)?.[1]!==f))
+        reloads.push([d,f]);
+      if(pc===0x3077){
+        const regs=call.save().registers;
+        const addr=regs[4]*256+regs[5];
+        const values=Uint8Array.from({length:32},(_,i)=>(r[0xc2f6+(i>>1)]>>(i%2?0:4))&15);
+        const slot=1+(addr-0xc600)/16;
+        const row=evaluate(placements,values,[]).find(n=>n.slot===slot);
+        assert.deepEqual([r[addr]&63,r[addr+2]&63,r[addr+10],r[addr+9]],[row.x,row.y,row.type,row.event]);
+        speakers.push([d,f,slot,row.number,row.type*256+row.event]);
+      }
+      if(pc===0x65e){
+        const next=r[0xffa2]+256*r[0xffa3];
+        if(changes.at(-1)?.[2]!==d || changes.at(-1)?.[3]!==f) changes.push([bank,next,d,f]);
+      }
+    }
     if(south){
       if(pc===0x28a1) encounters++;
       if([0x3fbf,0x3fcd,0x3fd0,0x3ff6].includes(pc)){
@@ -2908,6 +2926,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     if([0x1a6f,0x3249,0x212c,0x2178].includes(pc)) return 0xc9;
     if(pc===0x1ad9 || (pc===0x391d && r[0xc443]<=1)) calls.push(r[0xc443]*256+r[0xc442]);
   },3000000,true);
+  const placements=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===0x6233).rows;
   const base=call.save();
   for(const [id,stage,via,total=67,skipChest=false] of [
     [0xb1,0,false],[0xc5,0,false],[0xb1,0,true],
@@ -3169,6 +3188,12 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     }
     talking=false;
   }
+  assert.deepEqual(changes,[
+    [11,0x6515,1,0],[11,0x6544,2,0],[11,0x66c7,3,0],
+    [10,0x7258,4,0],[10,0x725a,4,1],[10,0x728a,4,0]
+  ]);
+  assert.deepEqual(speakers,[[0,0,3,3,0x8e],[2,0,1,4,0x8f],[3,0,3,9,0x1e6]]);
+  assert.deepEqual(reloads,[[1,0],[2,0],[3,0],[4,1],[4,0]]);
   // PC or next event byte, state 00, state 0D, field HP, [battle active, battle HP].
   assert.deepEqual(handoff,[
     [0x4274,10,0,700,1,0],[0xf10,10,0,1],[0x6515,10,1,1],

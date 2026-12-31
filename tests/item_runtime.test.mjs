@@ -3921,3 +3921,45 @@ test('Local SM83: last punch against enemy 00 separates misses from zero damage'
     assert.deepEqual([misses,zeros,positive],expected);
   }
 });
+
+test('Local SM83: Battle replay inputs place the NPC or floor at each indexed entrance',local,async()=>{
+  const {importProject}=await import('../docs/reference/project.mjs');
+  const {files,rom,ids}=await importProject(new Blob([readFileSync(file)]));
+  const {ram,call}=await routeMachine(()=>undefined,true,true);
+  const start=call.save();
+  let actors=0,floors=0;
+  for(const map of ids) for(const route of files.get('battles/'+map+'.json').events){
+    const entrance=departureEntrance(files,rom,{...route,map});
+    const event=files.get('events/'+map+'.json')[route.eventIndex];
+    const label=map+' / '+route.eventIndex;
+    const state=Object.assign(new Uint8Array(32),route.initial);
+    const address=parseInt(map,16);
+    call.restore(start);
+    ram.fill(0);
+    ram[0xff88]=ram[0x2100]=7;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(ram);
+    ram[0xc2a0]=0xe4;
+    for(let i=0;i<32;i+=2)ram[0xc2f6+i/2]=state[i]<<4|state[i+1];
+    for(const ptr of [0xc2a5,0xc44b])ram.set([address&255,address>>8],ptr);
+    ram.set([0,0,80,64],0xc42c);
+    call(0x1b00);
+    if(entrance.cells){
+      assert.ok(entrance.cells.length,label);
+      floors++;
+    }else{
+      assert.ok(entrance.slot,label);
+      actors++;
+    }
+    for(const {x,y} of entrance.cells??[entrance]){
+      assert.equal(ram[0xd000+y*64+x]>>7,entrance.cells?0:1,label);
+      ram.set([x-5,y-4+(entrance.cells?0:1),80,64],0xc42c);
+      ram[0xc436]=ram[0xc438]=1;
+      ram.fill(255,0xc442,0xc444);
+      ram[0xff89]=1;
+      call(entrance.cells?0x27d2:0x3039);
+      assert.deepEqual([...ram.slice(0xc442,0xc444)],[event.number,event.type],label);
+    }
+  }
+  assert.deepEqual([actors,floors],[71,21]);
+});

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {raceMaps} from '../docs/viewer/race.mjs';
 import {baseline} from '../docs/viewer/maps.mjs';
 
 const file='w/roms/SaGa2.gb';
@@ -34,7 +35,21 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
   const battles=[];
   let terrain,fieldKeys;
   const calls=[],partyChanges=[];
+  const gates=[], gateCells=[[57,37],[44,6],[6,20],[24,20]];
+  const actors=[[58,35],[45,5],[5,21],[25,20]];
   const call=createCpu(a=>{
+    const gate=a===0x391d && ram[0xc443]===1 && ram[0xc442]>=0xc9 && ram[0xc442]<=0xcc;
+    if(gate || a===0xede){
+      const stage=raceMaps.indexOf(map());
+      if(stage>=0){
+        const [x,y]=actors[stage];
+        const progress=(ram[0xc300+(stage>>1)]>>(stage%2?0:4))&15;
+        const occupied=ram[0xd000+64*y+x]>>7;
+        assert.deepEqual(position(),gateCells[stage]);
+        if(gate)assert.equal(ram[0xc442],0xc9+stage);
+        gates.push([stage,progress,occupied]);
+      }
+    }
     const override=control.read(a);
     if(override!==undefined)return override;
     if(a===0x3844 || a===0x3887) return 0;
@@ -139,7 +154,11 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
       assert.equal(ram[0xc2d9],total);
       continue;
     }
+    gates.length=0;
     raceTo67({ram,call,walk,at,events,transfers,calls,battles,control,i,initialMoney:1000,checkInventory});
+    // Enter on terrain, then the actor appears before opcode 09 only on combat routes.
+    assert.deepEqual(gates,raceMaps.flatMap((_,stage)=>stage<i
+      ? [[stage,0,0]] : [[stage,0,0],[stage,1,1]]));
     assert.deepEqual(partyChanges.slice(6),[
       [0x1d8,0xc2f6,0x80],[0x1d8,0xc284,0xe8],[0x1d5,0xc2f6,0],
       [0x77,0xc2f6,0x80],[0x41,0xc2f6,0],[0x78,0xc2f6,0x90],

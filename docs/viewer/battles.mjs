@@ -1,10 +1,31 @@
 import {fifthMember} from './party.mjs';
 import {enemyRecord,abilityRecord} from './enemies.mjs';
-import {hex} from './maps.mjs';
-import {eventRoutes} from './dialogue.mjs';
+import {evaluate,hex} from './maps.mjs';
+import {dialogue,eventRoutes} from './dialogue.mjs';
+
+// A script may reach 09 even when its NPC is absent. Try the placement
+// range without losing the branch or changing the recorded answers.
+function alignPlacement(rom,rows,event,route){
+  if(event.source!=='NPC') return;
+  const {condition:c}=rows.find(r=>r.number===event.index);
+  if(!('id' in c)) return;
+  const state=Object.assign(new Uint8Array(32),route.initial);
+  const placed=()=>evaluate(rows,state,[]).some(r=>r.number===event.index && r.slot);
+  if(placed()) return;
+  for(let value=c.min;value<=c.max;value++){
+    state[c.id]=value;
+    if(!placed()) continue;
+    const {steps,end}=dialogue(rom,event.entry,state.slice(),route.answers);
+    const last=steps.at(-1);
+    if(end==='battle' && last.bank===route.bank && last.pc===route.pc){
+      route.initial={...route.initial,[c.id]:value};
+      return;
+    }
+  }
+}
 
 // Keep one replay per entry and battle instruction, preferring zero state.
-function calls(rom, events) {
+function calls(rom, events, rows) {
   const result=[];
   events.forEach(({entry},eventIndex)=>{
     if(entry.kind!=='script') return;
@@ -16,7 +37,10 @@ function calls(rom, events) {
       if(found.has(key) && (Object.keys(initial).length || !Object.keys(found.get(key).initial).length)) continue;
       found.set(key,{eventIndex,bank,pc,initial,answers,inputs,argument:encounter});
     }
-    result.push(...found.values());
+    for(const route of found.values()){
+      alignPlacement(rom,rows,events[eventIndex],route);
+      result.push(route);
+    }
   });
   return result;
 }
@@ -79,7 +103,7 @@ export function addBattles(files,rom,maps) {
     const slots=table?weights.map((weight,column)=>({
       formation:rom[0x36570+8*row+column],weight
     })):[];
-    const events=calls(rom,files.get('events/'+key)??[]);
+    const events=calls(rom,files.get('events/'+key)??[],files.get('npc/'+key));
     files.set('battles/'+key,{row,walk:table?rom[at+5]:null,slots,events});
     const refs=new Set(slots.map(s=>s.formation));
     for(const {argument} of events) if(argument!==255) refs.add(argument);

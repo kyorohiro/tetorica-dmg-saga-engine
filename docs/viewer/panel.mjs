@@ -1,3 +1,4 @@
+import {raceMaps} from './race.mjs';
 import {departureEntrance} from './party.mjs';
 import {abilityRecord,apolloFC,apolloSetsFlag,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
@@ -80,11 +81,14 @@ export function projectPanel({selectMap,current,previewScript}) {
   }
   function battleView(data) {
     out.append(element('h2','イベントからの戦闘 · '+data.events.length+' 経路'),
-      element('p','入口ごとに命令 09 に届く仮入力を1例ずつ表示します。配置条件や移動の可否は含みません。'));
+      element('p','入口ごとに命令 09 に届く仮入力を1例ずつ表示します。座標と配置枠は初期配置で、そこまでの移動は仮定しています。'));
+    const stage=raceMaps.indexOf(current().address);
+    if(stage>=0) out.append(element('p','レース初回（乗車枠1）では地形が先に起動。状態 '+hex(0x14+stage)+
+      ' が 0 → 1 になり、戦闘の直前に NPC が現れます。NPC と地形は同じイベントを呼びます。'));
     for(const call of data.events) {
       const {source,index}=events()[call.eventIndex];
       row(button(source+' '+index+' → Event',()=>show('events',null,call.eventIndex,call)),
-        assumptions(call),hex(call.bank)+':'+hex(call.pc)+'　09 '+hex(call.argument),
+        assumptions(call),entranceText({...call,map:id()},index),hex(call.bank)+':'+hex(call.pc)+'　09 '+hex(call.argument),
         call.argument===255?'抽選（FF）':formationLink(call.argument));
     }
     out.append(element('h2','遭遇時の編成抽選'));
@@ -281,12 +285,12 @@ export function projectPanel({selectMap,current,previewScript}) {
   function entranceText(route,index) {
     const {cells,x,y,condition,slot}=departureEntrance(project.files,project.rom,route);
     const location=({x,y})=>'左'+x+'、上'+y;
-    if(cells) return '足元 · '+cells.map(location).join(' / ');
+    if(cells) return cells.length?'足元 · '+cells.map(location).join(' / '):'該当する地形なし';
     const {id,min,max}=condition;
     const range=min===max?min:min+'〜'+max;
     const rows=project.files.get('npc/'+route.map+'.json');
     const others=rows.filter(r=>r.x===x && r.y===y && r.number!==index);
-    return location({x,y})+' · 出現条件 状態 '+hex(id)+' = '+range+
+    return location({x,y})+' · 出現条件 '+('bit' in condition?'ビット '+hex(condition.bit)+' = 0':'状態 '+hex(id)+' = '+range)+
       (slot?' · 配置枠 '+slot:' · 未配置')+
       (others.length?' · 同じ座標の候補 '+others.map(r=>'NPC '+r.number).join('、'):'');
   }

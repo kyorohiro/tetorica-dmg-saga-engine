@@ -109,6 +109,11 @@ try {
   const click=text=>resource.getByRole('button',{name:text,exact:true}).first().click();
   for(const [map,condition,formation] of [['5B4B','状態 00 = 9','DC'],['5A5E','状態 1F = 1','06'],['5FC9','再戦回数 = 1','02']]){
     await page.click('[data-path="battles/'+map+'.json"]');
+    if(map==='5A5E'){
+      assert.match(await resource.textContent(),/地形が先に起動/);
+      assert.match(await resource.textContent(),/左58、上35 · 出現条件 状態 14 = 1 · 配置枠 1/);
+      assert.match(await resource.textContent(),/足元 · 左57、上37/);
+    }
     await resource.locator('.fileRow').filter({hasText:condition}).first().locator('button').first().click();
     assert.ok((await resource.textContent()).includes(condition));
     assert.ok((await resource.locator('article details[open] mark').textContent()).includes('戦闘 $'+formation));

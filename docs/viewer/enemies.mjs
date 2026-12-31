@@ -132,3 +132,30 @@ export const defenseExamples=[
   {id:0x7a,hits:[592,566,548,545,536]},
   {id:0x6d,hits:[377,351,333,330,321]}
 ];
+
+// FD only for prepareDefenseParty's five living members with stats 99.
+// damageSeed and hitSeed are C0A5/C0A6 immediately before the enemy acts.
+export function defenseLoss(rom,state,target,damageSeed,hitSeed) {
+  const draw=()=>rom[0x3c000+(damageSeed=(damageSeed+1)&255)];
+  const loss=Array(5).fill(0);
+  let missed=false;
+  if(state.phase===0){
+    let total=0;
+    for(const n of state.totals)if(n<=1000)total+=30+draw()%31;
+    loss.fill(total);
+  }else if(state.phase===1){
+    hitSeed=(hitSeed+1)&255;
+    missed=rom[0x3c000+hitSeed]%101>97;
+    if(!missed)loss[target]=draw()%100;
+  }else{
+    for(let i=0;i<5;i++)loss[i]=9*(11+2*(draw()%31));
+  }
+  return {loss,missed,damageSeed,hitSeed};
+}
+
+// Each preceding attack in the seed-0 examples consumes one damage draw.
+// The psychodagger also advances the hit stream.
+export function defenseExampleLoss(rom,state,id,before) {
+  const action=enemyAction(rom,enemyRecord(rom,255),0,{party:31});
+  return defenseLoss(rom,state,action.target,before,action.seed+(id===0x6d?before:0));
+}

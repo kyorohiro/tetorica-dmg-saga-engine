@@ -4677,12 +4677,13 @@ test('Local SM83: Defense System advances between consecutive party attacks',loc
 });
 
 test('Local SM83: reserved FD uses Defense System state at execution',local,async()=>{
-  const {defenseAnimation,defenseExamples,defenseStep}=await import('../docs/viewer/enemies.mjs');
-  const done=Symbol('first enemy animation');
-  let before,attacks;
+  const {defenseAnimation,defenseExamples,defenseStep,defenseExampleLoss}=await import('../docs/viewer/enemies.mjs');
+  const done=Symbol('after enemy action');
+  let before,attacks,first;
   const cpu=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===13 && pc===0x41f1 && attacks.length===before)throw done;
     if(bank===13 && pc===0x41f1)attacks.push(r[0xcf74]+256*r[0xcf75]);
-    if(bank===12 && pc===0x1e0 && attacks.length===before)throw done;
+    if(bank===12 && pc===0x1e0 && attacks.length===before)first??=r[0xd910];
     if(bank===12 && [0x1e0,0x1e3].includes(pc))return 0xc9;
   },false,500000);
   const {ram,call}=cpu;
@@ -4710,6 +4711,7 @@ test('Local SM83: reserved FD uses Defense System state at execution',local,asyn
         ram.set(reserved);
         call.restore(regs);
         attacks=[];
+        first=undefined;
         const order=[0,0,0,1,0,2,0,3,0,4,255];
         order.splice(2*before,0,0,5);
         ram.set(order,0xd803);
@@ -4721,9 +4723,54 @@ test('Local SM83: reserved FD uses Defense System state at execution',local,asyn
         assert.equal(ram[0xcfc0],state.phase);
         assert.equal(ram[0xcfcf],state.totals.filter(n=>n>1000).length);
         assert.equal(ram[0xd541]+256*ram[0xd542],state.hp);
-        assert.equal(ram[0xd910],defenseAnimation(state));
+        assert.equal(first,defenseAnimation(state));
+        const result=defenseExampleLoss(cpu.rom,state,id,before);
+        assert.deepEqual(result.loss,Array.from({length:5},(_,i)=>999-ram[0xd041+i*256]-256*ram[0xd042+i*256]));
+        assert.equal(result.damageSeed,ram[0xc0a5]);
+        assert.equal(result.hitSeed,ram[0xc0a6]);
         if(before<5)state=defenseStep(state,hits[before]);
       }
     }
   }
+});
+
+test('Local SM83: Defense System FD damage and targeting across all stages',local,async()=>{
+  const {defenseLoss}=await import('../docs/viewer/enemies.mjs');
+  const done=Symbol('after FD');
+  const cpu=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc))return 0xc9;
+    if(bank===13 && pc===0x41f1)throw done;
+  },false,500000);
+  const {ram,rom,call}=cpu;
+  prepareDefenseParty(cpu,0x13);
+  ram.set([0,5,255],0xd803);
+  const blank=ram.slice(),select=call.save();
+  select.registers[7]=2;
+  let misses=0,zeros=0;
+  for(const [phase,completed] of [[0,0],[0,1],[0,2],[0,3],[1,4],[2,4]]){
+    const state={phase,totals:Array(4).fill(0).fill(1001,0,completed)};
+    for(let seed=0;seed<256;seed++){
+      ram.set(blank);
+      call.restore(select);
+      ram[0xcfc0]=phase;
+      ram[0xcfcf]=completed;
+      ram.fill(1,0xcfcb,0xcfcb+completed);
+      for(let i=0;i<completed;i++)ram.set([233,3],0xcfc3+i*2);
+      if(phase===2)ram.set([136,19],0xd541);
+      ram[0xc0a5]=ram[0xc0a6]=seed;
+      call(0x4361);
+      assert.equal(ram[0xd543],0xfd);
+      const result=defenseLoss(rom,state,ram[0xd545],ram[0xc0a5],ram[0xc0a6]);
+      assert.throws(()=>call(0x417b),e=>e===done);
+      const loss=Array.from({length:5},(_,i)=>999-ram[0xd041+i*256]-256*ram[0xd042+i*256]);
+      assert.deepEqual(loss,result.loss,JSON.stringify({phase,completed,seed}));
+      assert.equal(ram[0xc0a5],result.damageSeed);
+      assert.equal(ram[0xc0a6],result.hitSeed);
+      if(phase===1 && loss.every(n=>n===0)){
+        if(ram[0xc0a5]===seed)misses++;
+        else zeros++;
+      }
+    }
+  }
+  assert.deepEqual([misses,zeros],[6,3]);
 });

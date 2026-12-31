@@ -1,7 +1,7 @@
 import {soundRequest} from './sound.mjs';
 import {raceMaps} from './race.mjs';
 import {departureEntrance} from './party.mjs';
-import {abilityRecord,apolloFC,apolloSetsFlag,defenseExamples,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
+import {abilityRecord,apolloFC,apolloSetsFlag,defenseExamples,defenseExampleLoss,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -365,20 +365,21 @@ export function projectPanel({selectMap,current,previewScript}) {
     phase.append(element('option','段階0 · 0枠完了'),element('option','段階1 · 4枠完了'));
     const table=element('table','');
     const header=table.createTHead().insertRow();
-    for(const title of ['敵の行動順','直前のダメージ','完了枠','段階','残り HP','最初の演出'])header.append(element('th',title));
+    for(const title of ['敵の行動順','直前のダメージ','完了枠','段階','敵 HP','最初の演出','味方の被害（1〜5人目）'])header.append(element('th',title));
     const body=table.createTBody();
     examples.append(weapon,'　予約時 ',phase,
-      element('p','各行は敵が行動する順番だけを変えた別々の試行です。予約した能力はすべて FD。最初の演出は敵の番が来た時点で決まります。'),table);
+      element('p','各行は敵が行動する順番だけを変えた別々の試行です。予約した能力はすべて FD。段階0は全員に同じ被害、1は予約した1人、2は全員に個別計算。'),table);
     function renderOrder(){
       body.replaceChildren();
       let current=phase.selectedIndex===0?initial:{hp:maxHP,phase:1,totals:Array(4).fill(1001)};
-      const {hits}=defenseExamples[weapon.selectedIndex];
+      const {id,hits}=defenseExamples[weapon.selectedIndex];
       for(let i=0;i<=hits.length;i++){
         if(i)current=defenseStep(current,hits[i-1]);
         const count=current.totals.filter(n=>n>1000).length;
         const line=body.insertRow();
         const order=i?i+'人目の後':'敵が先';
-        for(const value of [order,hits[i-1]??'—',count+'/4',current.phase,current.hp,'$'+hex(defenseAnimation(current))])
+        const {loss}=defenseExampleLoss(project.rom,current,id,i);
+        for(const value of [order,hits[i-1]??'—',count+'/4',current.phase,current.hp,'$'+hex(defenseAnimation(current)),loss.join(' / ')])
           line.insertCell().textContent=value;
       }
     }

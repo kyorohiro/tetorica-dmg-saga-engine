@@ -360,22 +360,30 @@ export function projectPanel({selectMap,current,previewScript}) {
     const weapon=element('select','');
     weapon.setAttribute('aria-label','連続攻撃の武器');
     for(const {id} of defenseExamples)weapon.append(element('option',abilityRecord(project.rom,id).name));
+    const phase=element('select','');
+    phase.setAttribute('aria-label','予約時の段階');
+    phase.append(element('option','段階0 · 0枠完了'),element('option','段階1 · 4枠完了'));
     const table=element('table','');
     const header=table.createTHead().insertRow();
-    for(const title of ['攻撃順','ダメージ','完了枠','段階','残り HP'])header.append(element('th',title));
+    for(const title of ['敵の行動順','直前のダメージ','完了枠','段階','残り HP','最初の演出'])header.append(element('th',title));
     const body=table.createTBody();
-    examples.append(weapon,table);
-    weapon.onchange=()=>{
+    examples.append(weapon,'　予約時 ',phase,
+      element('p','各行は敵が行動する順番だけを変えた別々の試行です。予約した能力はすべて FD。最初の演出は敵の番が来た時点で決まります。'),table);
+    function renderOrder(){
       body.replaceChildren();
-      let current=initial;
-      defenseExamples[weapon.selectedIndex].hits.forEach((damage,i)=>{
-        current=defenseStep(current,damage);
+      let current=phase.selectedIndex===0?initial:{hp:maxHP,phase:1,totals:Array(4).fill(1001)};
+      const {hits}=defenseExamples[weapon.selectedIndex];
+      for(let i=0;i<=hits.length;i++){
+        if(i)current=defenseStep(current,hits[i-1]);
         const count=current.totals.filter(n=>n>1000).length;
         const line=body.insertRow();
-        for(const value of [i+1,damage,count+'/4',current.phase,current.hp])line.insertCell().textContent=value;
-      });
-    };
-    weapon.onchange();
+        const order=i?i+'人目の後':'敵が先';
+        for(const value of [order,hits[i-1]??'—',count+'/4',current.phase,current.hp,'$'+hex(defenseAnimation(current))])
+          line.insertCell().textContent=value;
+      }
+    }
+    weapon.onchange=phase.onchange=renderOrder;
+    renderOrder();
     out.append(examples);
   }
   function enemyView(data) {

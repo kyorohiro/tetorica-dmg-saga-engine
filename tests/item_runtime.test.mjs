@@ -4610,6 +4610,28 @@ test('Local SM83: Defense System defeat precedes tally and survives HP restorati
   }
 });
 
+function prepareDefenseParty({ram,rom,call},id){
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xc2a0]=0xe4;
+  ram[0xd500]=ram[0xd501]=1;
+  ram[0xd50a]=255;
+  for(let i=0;i<5;i++){
+    const p=0xc200+i*32;
+    ram.set([231,3,231,3,99,99,99,99],p+7);
+    ram.fill(255,p+15,p+31);
+    ram.set([id,id===0x7a?254:1],p+15);
+  }
+  call(0x4038);
+  assert.deepEqual([ram[0xd50f],ram[0xd511]],[99,99]);
+  ram.set([16,39],0xd541);
+  for(let i=0;i<5;i++){
+    const p=0xd000+i*256;
+    ram.set([1,1],p);
+    ram.set([0,231,3,id,0,5,0],p+64);
+  }
+}
+
 test('Local SM83: Defense System advances between consecutive party attacks',local,async()=>{
   const {defenseStep,defenseExamples}=await import('../docs/viewer/enemies.mjs');
   const done=Symbol('end of action list');
@@ -4625,30 +4647,12 @@ test('Local SM83: Defense System advances between consecutive party attacks',loc
       }});
     }
   },false,500000);
-  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
-  ram[0xff8b]=1;
-  ram[0xc2a0]=0xe4;
-  ram[0xd500]=ram[0xd501]=1;
-  ram[0xd50a]=255;
   const blank=ram.slice(),start=call.save();
   const expected={0x13:{12344:256},0x7a:{'01122':256},0x6d:{'00111':171,'00011':85}};
   for(const {id,hits:example} of defenseExamples){
     ram.set(blank);
     call.restore(start);
-    for(let i=0;i<5;i++){
-      const p=0xc200+i*32;
-      ram.set([231,3,231,3,99,99,99,99],p+7);
-      ram.fill(255,p+15,p+31);
-      ram.set([id,id===0x7a?254:1],p+15);
-    }
-    call(0x4038);
-    assert.deepEqual([ram[0xd50f],ram[0xd511]],[99,99]);
-    ram.set([16,39],0xd541);
-    for(let i=0;i<5;i++){
-      const p=0xd000+i*256;
-      ram.set([1,1],p);
-      ram.set([0,231,3,id,0,5,0],p+64);
-    }
+    prepareDefenseParty({ram,rom,call},id);
     ram.set([0,0,0,1,0,2,0,3,0,4,255],0xd803);
     const snapshot=ram.slice(),regs=call.save(),counts={};
     for(let seed=0;seed<256;seed++){
@@ -4669,5 +4673,57 @@ test('Local SM83: Defense System advances between consecutive party attacks',loc
       counts[path]=(counts[path]??0)+1;
     }
     assert.deepEqual(counts,expected[id]);
+  }
+});
+
+test('Local SM83: reserved FD uses Defense System state at execution',local,async()=>{
+  const {defenseAnimation,defenseExamples,defenseStep}=await import('../docs/viewer/enemies.mjs');
+  const done=Symbol('first enemy animation');
+  let before,attacks;
+  const cpu=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===13 && pc===0x41f1)attacks.push(r[0xcf74]+256*r[0xcf75]);
+    if(bank===12 && pc===0x1e0 && attacks.length===before)throw done;
+    if(bank===12 && [0x1e0,0x1e3].includes(pc))return 0xc9;
+  },false,500000);
+  const {ram,call}=cpu;
+  const blank=ram.slice(),start=call.save();
+  for(const {id,hits} of defenseExamples){
+    for(const phase of [0,1]){
+      ram.set(blank);
+      call.restore(start);
+      attacks=[];
+      prepareDefenseParty(cpu,id);
+      if(phase){
+        ram[0xcfc0]=1;
+        ram[0xcfcf]=4;
+        ram.fill(1,0xcfcb,0xcfcf);
+        for(let i=0;i<4;i++)ram.set([233,3],0xcfc3+i*2);
+      }
+      const select=call.save();
+      select.registers[7]=2;
+      call.restore(select);
+      call(0x4361);
+      assert.equal(ram[0xd543],0xfd);
+      const reserved=ram.slice(),regs=call.save();
+      let state={hp:10000,phase,totals:Array(4).fill(phase?1001:0)};
+      for(before=0;before<=5;before++){
+        ram.set(reserved);
+        call.restore(regs);
+        attacks=[];
+        const order=[0,0,0,1,0,2,0,3,0,4,255];
+        order.splice(2*before,0,0,5);
+        ram.set(order,0xd803);
+        cpu.reached.length=0;
+        assert.throws(()=>call(0x417b),e=>e===done);
+        assert.ok(!cpu.reached.some(entry=>entry.script===2));
+        assert.deepEqual(attacks,hits.slice(0,before));
+        assert.equal(ram[0xd543],0xfd);
+        assert.equal(ram[0xcfc0],state.phase);
+        assert.equal(ram[0xcfcf],state.totals.filter(n=>n>1000).length);
+        assert.equal(ram[0xd541]+256*ram[0xd542],state.hp);
+        assert.equal(ram[0xd910],defenseAnimation(state));
+        if(before<5)state=defenseStep(state,hits[before]);
+      }
+    }
   }
 });

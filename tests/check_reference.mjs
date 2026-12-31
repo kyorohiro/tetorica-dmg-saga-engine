@@ -162,11 +162,15 @@ try {
   await resource.getByText('1ターンの連続攻撃例 · 5人分').click();
   const weapon=resource.getByLabel('連続攻撃の武器');
   const lastHit=weapon.locator('..').locator('tbody tr').last().locator('td');
-  assert.deepEqual(await lastHit.allTextContents(),['5','1048','4/4','1','8952']);
+  assert.deepEqual(await lastHit.allTextContents(),['5人目の後','1048','4/4','1','8952','$00']);
+  const reservation=resource.getByLabel('予約時の段階');
+  await reservation.selectOption({index:1});
+  assert.deepEqual(await lastHit.allTextContents(),['5人目の後','1048','4/4','2','4653','$19']);
+  await reservation.selectOption({index:0});
   await weapon.selectOption({label:'マサムネ'});
-  assert.deepEqual(await lastHit.allTextContents(),['5','536','2/4','0','10000']);
+  assert.deepEqual(await lastHit.allTextContents(),['5人目の後','536','2/4','0','10000','$17']);
   await weapon.selectOption({index:2});
-  assert.deepEqual(await lastHit.allTextContents(),['5','321','1/4','0','10000']);
+  assert.deepEqual(await lastHit.allTextContents(),['5人目の後','321','1/4','0','10000','$16']);
   const damage=resource.getByRole('button',{name:'ダメージを適用'});
   for(let i=0;i<4;i++)await damage.click();
   assert.match(await resource.textContent(),/段階 1 · HP 10000 · 最初の演出 \$00/);

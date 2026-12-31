@@ -84,7 +84,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       element('p','命令 09 に届く仮入力を示します。実際にその位置で操作できるとは限りません。'));
     const stage=raceMaps.indexOf(current().address);
     if(stage>=0) out.append(element('p','レース初回（乗車枠1）では地形が先に起動。状態 '+hex(0x14+stage)+
-      ' が 0 → 1（NPC 出現）→ 2（勝利後）に進みます。逃走不可。乗車中の A は足元を調べ、徒歩での会話は戦闘に進みません。'));
+      ' が 0 → 1（NPC 出現）→ 2（勝利後）に進みます。逃走不可。再挑戦は状態 1 のまま同じ戦闘に戻ります。乗車中の A は足元を調べ、徒歩での会話は戦闘に進みません。'));
     for(const call of data.events) {
       const {source,index}=events()[call.eventIndex];
       const scriptOnly=stage>=0 && source==='NPC';

@@ -110,7 +110,7 @@ try {
   for(const [map,condition,formation] of [['5B4B','状態 00 = 9','DC'],['5A5E','状態 1F = 1','06'],['5FC9','再戦回数 = 1','02']]){
     await page.click('[data-path="battles/'+map+'.json"]');
     if(map==='5A5E'){
-      assert.match(await resource.textContent(),/地形が先に起動.*逃走不可/);
+      assert.match(await resource.textContent(),/地形が先に起動.*逃走不可.*再挑戦は状態 1/);
       await resource.locator('.fileRow').filter({hasText:'乗車中は会話不可'}).locator('button').first().click();
       assert.match(await resource.textContent(),/地形と共通の命令/);
       await page.click('[data-view=battles]');

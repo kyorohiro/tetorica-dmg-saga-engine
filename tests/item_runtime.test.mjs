@@ -4024,3 +4024,79 @@ test('Local SM83: race re-entry separates NPC placement, mounted A and the battl
     }
   }
 });
+
+test('Local SM83: race gate defeat stays inside battle retry or restarts before field input',local,async()=>{
+  const {raceMaps}=await import('../docs/viewer/race.mjs');
+  const stop=Symbol('boundary'),trace=[];
+  const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,
+    0x2d00,0x190f,0x28fd,0x2fb1,0x2cbe,0x28a1,0x14e3,0x4a6,0x1518]);
+  let stage,attempt,answers,terrain,boundary;
+  const {rom,ram:r,call}=await routeMachine((pc,r,bank)=>{
+    const progress=(r[0xc300+(stage>>1)]>>(stage%2?0:4))&15;
+    if(progress===1){
+      checkNoFieldMenu(pc,bank);
+      assert.notEqual(pc,0x1a43);
+      assert.notEqual(pc,0x1ad9);
+    }
+    if([0xf10,0x1490,0x200,0x26a].includes(pc))trace.push([pc,progress,r[0xc763]]);
+    if(pc===0x26a || progress===2){
+      boundary=progress;
+      throw stop;
+    }
+    if(pc===0xf10)r.set(terrain,0xd000);
+    if(pc===0x1498 || pc===0x3844 || pc===0x3887)return 0;
+    if(pc>=0x18d5 && pc<=0x18d7)return [0x3e,answers[attempt-1],0xc9][pc-0x18d5];
+    if(skip.has(pc))return 0xc9;
+    if(bank===13){
+      if(pc===0x4000){
+        assert.equal(progress,1);
+        assert.equal(r[0xc7f3],[6,0x86,7,0x87][stage]);
+        terrain=r.slice(0xd000,0xe000);
+        r.fill(0,0xd000,0xd800);
+        r[attempt++<answers.length?0xd501:0xd001]=1;
+        r[0xd50a]=255;
+      }
+      if(pc>=0x4000 && pc<=0x4002)return [0xc3,0x17,0x42][pc-0x4000];
+      if(pc===0x4157)r[0xff89]=2;
+      if(pc===0x4160)r[0xff89]=0;
+      if([0x20,0x550,0x437e].includes(pc))return 0xc9;
+    }
+  },3000000,true);
+  const base=call.save();
+  for(stage=0;stage<4;stage++)for(let mount=1;mount<=stage+1;mount++)
+    for(const gate of [0,1])for(answers of gate?[[1]]:[[0],[1],[0,0],[0,1]]){
+      // One answer per forced defeat. A final yes is followed by victory.
+      call.restore(base);
+      r.fill(0,0xc000);
+      r[0xff88]=r[0x2100]=7;
+      r.set([0xcb,0,0xc9],0xc0e9);
+      seedDialogueStack(r);
+      r[0xc2a0]=0xe4;
+      r[0xff44]=0x90;
+      r.set(rom.subarray(0xe6,0xef),0xc0e0);
+      r[0xc2fb]=gate;
+      r[0xc2ff]=r[0xc305]=r[0xc463]=mount;
+      r[0xc2d9]=59+stage-mount+1;
+      const address=raceMaps[stage];
+      const [x,y]=[[57,37],[44,6],[6,20],[24,20]][stage];
+      r.set([address&255,address>>8],0xc2a5);
+      r.set([x-5,y-4,80,64],0xc42c);
+      r.set([0xc9+stage,1],0xc442);
+      trace.length=attempt=0;
+      boundary=undefined;
+      assert.throws(()=>call(0x391d),e=>e===stop);
+      const won=!gate && answers.at(-1)===0;
+      assert.equal(boundary,won?2:0);
+      assert.equal(attempt,answers.length+Number(won));
+      const expected=[];
+      for(const _ of answers){
+        expected.push([0xf10,1,1]);
+        if(!gate)expected.push([0x1490,1,1]);
+      }
+      if(won){
+        expected.push([0xf10,1,0]);
+        assert.equal(r[0xc2a1],answers.length);
+      }else expected.push([0x200,1,1],[0x26a,0,0]);
+      assert.deepEqual(trace,expected);
+    }
+});

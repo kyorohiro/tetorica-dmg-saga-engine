@@ -35,10 +35,16 @@ export function abilityRecord(rom,id) {
   return {id,pc,bytes,namePC,name:nameAt(rom,namePC),script02Candidate:Boolean(bytes[0]&1),enemies:[]};
 }
 
-// Script 02, normal status, one enemy group with one member.
+// Script 05 writes CFC0 before handing off to the regular damage routine.
+export function apolloSetsFlag(ability,hp,turn) {
+  return (ability===0xf9 || ability===0xfa) && (hp<10000 || turn>20);
+}
+
+// Script 02, normal status, first actor of group 1. groups bit n is D(5+n)01.
 // party bit n corresponds to Dn01 != 0. No other actors consume C0A6.
-export function enemyAction(rom,enemy,seed,{party=15,turn=0,cfc0=0}={}) {
+export function enemyAction(rom,enemy,seed,{party=15,turn=0,cfc0=0,groups=1}={}) {
   if(!Number.isInteger(party)||party<1||party>31) throw new RangeError('Expected a nonempty five-slot party mask');
+  if(![1,3,5,7].includes(groups)) throw new RangeError('Group 1 must include the acting enemy');
   const draw=()=>rom[0x3c000+(seed=(seed+1)&255)];
   let first=0,slot=0,ability;
   if(enemy.id===0xfe) {
@@ -60,8 +66,9 @@ export function enemyAction(rom,enemy,seed,{party=15,turn=0,cfc0=0}={}) {
   let target;
   if(flags&16) target=flags&32?9:8;
   else if(!(flags&32)) {
-    draw();
-    target=5;
+    // 0C:48E7 increments the candidate before checking its count.
+    target=5+draw()%3;
+    do {target=target===7?5:target+1;} while(!(groups&(1<<(target-5))));
   } else {
     if(flags&128) {
       for(let n=0;n<5;n++) {

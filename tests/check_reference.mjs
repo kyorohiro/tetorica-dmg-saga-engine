@@ -100,6 +100,10 @@ try {
   await click('07:634C');
   assert.equal(await page.textContent('#path'),'battles/634C.json');
   await page.click('[data-view=enemies]');
+  await page.click('[data-path="enemies/C8.json"]');
+  assert.match(await resource.locator('output').textContent(),/→ 敵組1/);
+  await resource.getByLabel('敵組3').check();
+  assert.match(await resource.locator('output').textContent(),/→ 敵組3/);
   await page.click('[data-path="enemies/FE.json"]');
   const decision=resource.locator('output');
   assert.match(await decision.textContent(),/F7 · イージスのたて/);
@@ -110,6 +114,10 @@ try {
   assert.match(await resource.textContent(),/味方5 × 256/);
   await resource.getByLabel('ターン値 D848').fill('7');
   assert.match(await decision.textContent(),/FA · フレア/);
+  await resource.getByLabel('行動時の残りHP').fill('10000');
+  assert.match(await resource.textContent(),/CFC0 は変化しません/);
+  await resource.getByLabel('行動時の残りHP').fill('9999');
+  assert.match(await resource.textContent(),/次の行動選択は FC/);
   await resource.getByLabel(/CFC0/).check();
   assert.match(await decision.textContent(),/FC .*全体指定 09/);
   await page.click('[data-view=sound]');

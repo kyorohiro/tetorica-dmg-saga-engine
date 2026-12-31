@@ -3041,7 +3041,7 @@ test('Local SM83: enemy script 02 chooses an ability and a target for every refe
   const {files}=await importProject(new Blob([rom]));
   const enemies=[...files.values()].filter(e=>e.abilities);
   assert.equal(enemies.length,197);
-  function compare(enemy,party=15,turn=0,cfc0=0,seeds=256) {
+  function compare(enemy,party=15,turn=0,cfc0=0,seeds=256,groups=1) {
     ram.fill(0,0xc000,0xe000);
     ram.set([0x3e,0,0xc3],0xc0e4);
     ram[0xff8b]=1;
@@ -3052,6 +3052,12 @@ test('Local SM83: enemy script 02 chooses an ability and a target for every refe
     ram[0xd500]=ram[0xd501]=1;
     ram[0xd50a]=enemy.id;
     call(0x4038);
+    // Extra actors use the fixed F7 branch on turn 0 so they do not draw.
+    for(let i=1;i<=2;i++) {
+      const base=0xd500+i*256;
+      ram[base]=ram[base+1]=(groups>>i)&1;
+      ram[base+10]=0xfe;
+    }
     ram[0xd848]=turn;
     ram[0xcfc0]=cfc0;
     const init=call.save(), snapshot=ram.slice();
@@ -3063,19 +3069,56 @@ test('Local SM83: enemy script 02 chooses an ability and a target for every refe
       ram[0xc0a6]=seed;
       call.restore(init);
       call(0x4361);
-      assert.deepEqual(enemyAction(rom,enemy,seed,{party,turn,cfc0}),{
+      assert.deepEqual(enemyAction(rom,enemy,seed,{party,turn,cfc0,groups}),{
         first,slot:ram[0xd546],ability:ram[0xd543],target:ram[0xd545],seed:ram[0xc0a6]
-      },JSON.stringify({id:enemy.id,party,turn,cfc0,seed}));
+      },JSON.stringify({id:enemy.id,party,turn,cfc0,groups,seed}));
     }
   }
   for(const enemy of enemies) compare(enemy);
   for(let party=1;party<=31;party++) {
     for(const id of [0,255]) compare(enemyRecord(rom,id),party);
   }
+  for(const groups of [1,3,5,7]) compare(enemyRecord(rom,0xc8),15,0,0,256,groups);
   const apollo=enemyRecord(rom,254);
   for(const turn of [0,5,6,7,8,9,254,255]) {
     for(const cfc0 of [0,1,2,255]) compare(apollo,0b10110,turn,cfc0);
   }
   for(let turn=0;turn<256;turn++) compare(apollo,31,turn,0,1);
   assert.throws(()=>enemyAction(rom,apollo,0,{party:0}),RangeError);
+});
+
+test('Local SM83: Apollo script 05 sets CFC0 before the next script 02 decision',local,async()=>{
+  const {apolloSetsFlag,enemyAction}=await import('../docs/viewer/enemies.mjs');
+  const {ram,call,rom}=await machine(13,[0x405b],true,(pc,r,bank)=>{
+    // End the VM script at the handoff to damage. Keep the flag test intact.
+    if(bank===12 && [0x5695,0x5c0d].includes(pc)) return 6;
+    if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+  });
+  const run=script=>{
+    const state=call.save();
+    state.registers[7]=script;
+    call.restore(state);
+    call(0x4361);
+  };
+  const apollo=enemyRecord(rom,0xfe);
+  for(const turn of [0,6,7,8,19,20,21,22]) for(const hp of [9999,10000,10001]) {
+    ram.fill(0,0xc000,0xe000);
+    ram.set([0x3e,0,0xc3],0xc0e4);
+    ram[0xff8b]=1;
+    ram[0xd000]=ram[0xd001]=ram[0xd500]=ram[0xd501]=1;
+    ram[0xd50a]=0xfe;
+    call(0x4038);
+    ram.set([hp,hp>>8],0xd541);
+    ram[0xd848]=turn;
+    ram.set([0,5,255],0xd803);
+    run(2);
+    const ability=ram[0xd543];
+    assert.equal(ability,enemyAction(rom,apollo,0,{turn}).ability);
+    run(5);
+    const cfc0=Number(apolloSetsFlag(ability,hp,turn));
+    assert.equal(ram[0xcfc0],cfc0,JSON.stringify({turn,hp,ability}));
+    ram[0xd848]++;
+    run(2);
+    assert.equal(ram[0xd543],enemyAction(rom,apollo,0,{turn:turn+1,cfc0}).ability);
+  }
 });

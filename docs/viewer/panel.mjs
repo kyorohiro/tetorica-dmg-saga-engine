@@ -1,4 +1,4 @@
-import {abilityRecord,enemyAction} from './enemies.mjs';
+import {abilityRecord,apolloSetsFlag,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -111,13 +111,15 @@ export function projectPanel({selectMap,current,previewScript}) {
     return button('敵 '+hex(n)+' · '+project.files.get(path).name,()=>show('enemies',path));
   }
   function choices(enemy) {
-    const options={party:15,turn:0,cfc0:0};
+    const options={party:15,turn:0,cfc0:0,groups:1};
+    const hp=document.createElement('input');
+    const followup=element('p','');
     let trials;
     const labels=['味方1','味方2','味方3','味方4','味方5','敵組1','敵組2','敵組3','全体指定 08','全体指定 09'];
     const name=n=>hex(n)+' · '+abilityRecord(project.rom,n).name;
     const special=enemy.id===0xfe;
     out.append(element('h2','行動選択 · 処理 02'),
-      element('p','敵 1 体、状態異常なし。対象になれる味方を選択。乱数の開始位置 256 通りの集計で、実戦の確率とは異なります。'));
+      element('p','敵組1の先頭、状態異常なし。対象になれる枠を選択。乱数の開始位置 256 通りの集計で、実戦の確率とは異なります。'));
     const slots=labels.slice(0,5).map((text,i)=>{
       const box=document.createElement('input');
       box.type='checkbox';
@@ -132,6 +134,17 @@ export function projectPanel({selectMap,current,previewScript}) {
       label.prepend(box);
       return label;
     });
+    if(enemy.abilities.some(n=>(abilityRecord(project.rom,n).bytes[0]&0x31)===1)) {
+      for(let i=0;i<3;i++) {
+        const box=document.createElement('input');
+        box.type='checkbox';
+        box.checked=box.disabled=i===0;
+        box.onchange=()=>{options.groups^=1<<i;refresh();};
+        const label=element('label',labels[5+i]);
+        label.prepend(box);
+        slots.push(label);
+      }
+    }
     row(...slots);
     if(special) {
       const turn=document.createElement('input');
@@ -146,7 +159,11 @@ export function projectPanel({selectMap,current,previewScript}) {
       flag.onchange=()=>{options.cfc0=Number(flag.checked);refresh();};
       const label=element('label','CFC0 = 1（優先）');
       label.prepend(flag);
-      row('専用分岐 · ターン値 D848',turn,label);
+      Object.assign(hp,{type:'number',min:1,max:enemy.hp,value:enemy.hp});
+      hp.setAttribute('aria-label','行動時の残りHP');
+      hp.oninput=refresh;
+      row('専用分岐 · ターン値 D848',turn,'残りHP',hp,label);
+      out.append(followup);
     }
     const summary=element('div','');
     out.append(summary);
@@ -161,6 +178,13 @@ export function projectPanel({selectMap,current,previewScript}) {
     };
     function refresh() {
       trials=Array.from({length:256},(_,i)=>enemyAction(project.rom,enemy,i,options));
+      if(special) {
+        followup.textContent=options.cfc0?'CFC0 がすでに 1 のため、今回は FC を選択。':
+          !hp.value||!hp.validity.valid?'残りHPは 1〜'+enemy.hp+' を指定してください。':
+          apolloSetsFlag(trials[0].ability,hp.valueAsNumber,options.turn)
+            ?'行動処理 05 で CFC0 が 1 になり、次の行動選択は FC。'
+            :'今回の行動では CFC0 は変化しません。';
+      }
       summary.replaceChildren();
       for(const n of [...new Set(trials.map(t=>t.slot))].sort((a,b)=>a-b)) {
         const selected=trials.filter(t=>t.slot===n);

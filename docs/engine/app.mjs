@@ -56,7 +56,7 @@ async function load(){
 }
 function draw(previous,progress=16){
   drawField(previous,progress);
-  if(menu||s.service||s.battle||s.cleared) scene(ctx,s,menu,shopOffer(world,s));
+  if(menu||s.service||s.battle||s.cleared||s.victory) scene(ctx,s,menu,shopOffer(world,s));
 }
 function drawField(previous,progress){
   if(!active){
@@ -133,6 +133,10 @@ function render(previous=s){
   $('#speech').textContent=s.dialogue?speaker+(s.paused?' · Step で次へ':' · A で次へ'):
     s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
   ctx.canvas.setAttribute('aria-label',s.dialogue?speaker+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人。宝箱と扉は A で調べる');
+  if(s.victory){
+    const {gain,from,to}=s.victory;
+    $('#speech').textContent='経験値 +'+gain+(to>from?' · レベルアップ！ Lv '+from+' → '+to:'')+' · '+$('#speech').textContent;
+  }
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;
@@ -145,7 +149,7 @@ function render(previous=s){
   const weapon=equipped(world,s);
   const c=world.combat;
   $('#party').textContent=c?[
-    'Lv '+team.level,c.reward?'HP '+(b?.hp??team.hp-s.wounds)+'/'+team.hp:'最大HP '+team.hp,c.reward?s.gold+' G':'','攻撃 '+team.attack,
+    'Lv '+team.level,c.growth?.thresholds?'経験値 '+s.xp:'',c.reward?'HP '+(b?.hp??team.hp-s.wounds)+'/'+team.hp:'最大HP '+team.hp,c.reward?s.gold+' G':'','攻撃 '+team.attack,
     weapon?'装備 '+world.state.items[weapon.item]+'（攻撃 +'+weapon.attack+'）':'',
     s.armor?'防具 '+world.state.items[s.armor]+'（防御 +'+team.defense+'）':'',
     team.assist?'仲間 '+c.ally.name+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',

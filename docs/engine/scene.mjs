@@ -39,7 +39,7 @@ export function scene(ctx,s,menu,offer){
       return;
     }
     rect(6,125,148,1,1);
-    const footer=menu.options?(menu.slot==='armor'?'ぼうぎょ ':'こうげき ')+menu.value+' / '+menu.options[menu.cursor].value:
+    const footer=menu.progress?menu.progress:menu.options?(menu.slot==='armor'?'ぼうぎょ ':'こうげき ')+menu.value+' / '+menu.options[menu.cursor].value:
       menu.recovered?'たいりょく '+menu.recovered+' かいふく':(page+1)+' / '+total;
     label(80-4*footer.length,131,footer);
     if(total>1) for(let i=-3;i<=3;i++){
@@ -79,6 +79,13 @@ export function scene(ctx,s,menu,offer){
     } else {
       confirmUse((inn?'とまる？ ':'くすりを かう？ ')+s.price+'G',s.choice);
     }
+    return;
+  }
+  if(s.victory&&!s.battle&&!s.cleared){
+    const {gain,from,to}=s.victory;
+    rect(0,0,160,23);
+    label(8,11,'けいけん '+gain,3);
+    if(to>from) label(84,11,'れべる '+to+'！',3);
     return;
   }
   rect(0,0,160,144,3);

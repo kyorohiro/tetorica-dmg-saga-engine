@@ -46,7 +46,7 @@ story.scripts.keeper=[
   ['IF','victory',4],
   ['BATTLE'],
   ['SET','victory'],
-  ['SAY','しおがにを おいはらった！\nつよくなった！'],
+  ['SAY','しおがにを おいはらった！'],
   ['IF','light',8],
   ['SET','light'],
   ['SAY','あかりが もどったよ。\nわたしも いっしょに いくよ！'],

@@ -201,3 +201,58 @@ test('armor and weapons are mutually exclusive and protect item references',()=>
   setWeapon(draft,'spear',3);
   assert.deepEqual(parse().combat.armor,[{item:'shield',defense:1},{item:'mail',defense:3}]);
 });
+
+test('XP thresholds, multiple gains, cap and old flag growth agree after each action',async()=>{
+  for(const legacy of [false,true]){
+    const w=structuredClone(adventure);
+    w.scripts.guard=[['SET','victory'],['BATTLE'],['END']];
+    const c=w.combat;
+    c.enemies[0].hp=1;
+    if(legacy){
+      c.growth={flag:'victory',hp:3,attack:1};
+      for(const e of c.enemies) delete e.xp;
+    }else{
+      c.growth.thresholds=[10,12,15];
+      c.enemies[0].xp=8;
+    }
+    const world=parseProject(JSON.stringify(w)),s=start(world);
+    const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),world);
+    function action(){
+      input(world,s,'action');
+      wasm.send('action');
+      assert.ok(wasm.check(s));
+    }
+    action();
+    assert.equal(s.battle.team.level,legacy?2:1);
+    action();
+    assert.equal(s.xp,legacy?0:8);
+    action();
+    assert.equal(s.battle.team.level,legacy?2:1);
+    action();
+    if(!legacy) assert.deepEqual(s.victory,{gain:8,from:1,to:4});
+    action();
+    assert.deepEqual([s.battle.team.level,s.battle.team.hp,s.battle.team.attack],legacy?[2,12,4]:[4,18,6]);
+    if(!legacy){
+      action();
+      for(let i=0;i<1250;i++){action();action();}
+      assert.equal(s.xp,9999);
+      assert.equal(s.victory.gain,0);
+    }
+  }
+});
+
+test('invalid XP and ambiguous growth rules are rejected',()=>{
+  for(const patch of [
+    {thresholds:[]},{thresholds:[10,10]},{thresholds:[20,10]},{thresholds:[0]},
+    {thresholds:[256]},{thresholds:[1,2,3,4,5,6,7,8,9]},{flag:'victory'}
+  ]){
+    const w=structuredClone(adventure);
+    Object.assign(w.combat.growth,patch);
+    assert.throws(()=>parseProject(JSON.stringify(w)),/成長/);
+  }
+  for(const xp of [-1,256,1.5]){
+    const w=structuredClone(adventure);
+    w.combat.enemies[0].xp=xp;
+    assert.throws(()=>parseProject(JSON.stringify(w)),/経験値/);
+  }
+});

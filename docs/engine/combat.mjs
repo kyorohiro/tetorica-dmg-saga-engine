@@ -11,10 +11,10 @@ export const equipped=(w,s)=>weapons(w).find(v=>v.item===s.equipped);
 export function party(w,s){
   const {hp,attack,ally,growth}=rules(w);
   const joined=ally&&s.flags[ally.flag],weapon=equipped(w,s);
-  const trained=growth&&s.flags[growth.flag];
+  const gains=growth?.thresholds?.filter(n=>s.xp>=n).length??Number(!!(growth&&s.flags[growth.flag]));
   return {defense:w.combat?.armor?.find(v=>v.item===s.armor)?.defense??0,
-    hp:hp+(trained?growth.hp:0),attack:attack+(weapon?.attack??0)+(trained?growth.attack:0),
-    assist:joined?ally.attack:0,level:trained?2:1};
+    hp:hp+gains*(growth?.hp??0),attack:attack+(weapon?.attack??0)+gains*(growth?.attack??0),
+    assist:joined?ally.attack:0,level:1+gains};
 }
 export function battle(w,s,index=0){
   const foe=rules(w).enemies[index],team=party(w,s);
@@ -63,6 +63,11 @@ export function fight(w,s,key){
       s.gold=Math.min(9999,s.gold+w.combat.reward);
       s.wounds=b.team.hp-Math.max(1,b.hp);
     }
+    if(w.combat?.growth?.thresholds){
+      const before=s.xp;
+      s.xp=Math.min(9999,s.xp+(b.foe.xp??0));
+      s.victory={gain:s.xp-before,from:b.team.level,to:party(w,s).level};
+    }
     delete s.battle;
     return;
   }
@@ -79,7 +84,12 @@ export function combatBytes(w,bits){
   const {hp,attack,ally,growth,enemies}=rules(w);
   const slot=k=>bits.indexOf(k)+1;
   const reward=12+8*18;
-  const bytes=new Uint8Array(reward+1+32);
+  const xp=reward+1+32;
+  const bytes=new Uint8Array(xp+16);
+  if(growth?.thresholds){
+    bytes.set(growth.thresholds,xp);
+    bytes.set(enemies.map(e=>e.xp??0),xp+8);
+  }
   bytes[reward]=w.combat?.reward??0;
   for(const armor of w.combat?.armor??[]) bytes[reward+16+slot(armor.item)]=armor.defense;
   for(const weapon of weapons(w)) bytes[reward+slot(weapon.item)]=weapon.attack;

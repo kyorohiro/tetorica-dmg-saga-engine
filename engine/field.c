@@ -18,10 +18,16 @@ static int defense(const World *w,int slot){
 static const unsigned char *enemy(const World *w,int id) {
     return w->combat+12+18*id;
 }
+static int gains(const unsigned char *c,const Field *s){
+    if(!c[XP_OFFSET]) return field_enabled(s,c[6])?1:0;
+    int n=0;
+    while(n<8 && c[XP_OFFSET+n] && s->xp>=c[XP_OFFSET+n]) n++;
+    return n;
+}
 static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
     s->foe=id;
-    s->hp=c[0]+(field_enabled(s,c[6])?c[7]:0);
+    s->hp=c[0]+gains(c,s)*c[7];
     s->hp-=s->wounds;
     if(s->hp<1) s->hp=1;
     s->enemy=enemy(w,id)[0];
@@ -185,7 +191,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             return;
         }
         const unsigned char *c=w->combat,*e=enemy(w,s->foe);
-        int max_hp=c[0]+(field_enabled(s,c[6])?c[7]:0);
+        int max_hp=c[0]+gains(c,s)*c[7];
         if(key!=ACTION){
             int actor=s->select_ally?2:1;
             bool *guard=s->select_ally?&s->ally_guard:&s->guard;
@@ -218,7 +224,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         if(s->hp && s->heal!=1 && (!s->guard || (!ally && counter))){
             s->enemy-=c[1];
             s->enemy-=bonus(w,s->equipped);
-            if(field_enabled(s,c[6])) s->enemy-=c[8];
+            s->enemy-=gains(c,s)*c[8];
         }
         s->heal=0;
         if(s->enemy>0){
@@ -232,6 +238,8 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->turn++;
             return;
         }
+        s->xp+=c[XP_OFFSET+8+s->foe];
+        if(s->xp>9999) s->xp=9999;
         int reward=c[REWARD_OFFSET];
         if(reward){
             s->gold+=reward;

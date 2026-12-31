@@ -63,10 +63,19 @@ export function parseProject(text){
     if('ally' in c) check(fields(c.ally,['flag','name','attack','hp'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack)&&(!('hp' in c.ally)||byte(c.ally.hp)),'ally');
     if('reward' in c) check(byte(c.reward),'reward');
     if('medicine' in c) check(fields(c.medicine,['count','heal'])&&byte(c.medicine.count)&&byte(c.medicine.heal),'medicine');
-    if('growth' in c) check(fields(c.growth,['flag','hp','attack'])&&ref('flags',c.growth.flag)&&byte(c.growth.hp)&&byte(c.growth.attack),'growth');
+    if('growth' in c){
+      const g=c.growth;
+      check(fields(g,['flag','thresholds','hp','attack'])&&byte(g.hp)&&byte(g.attack),'growth');
+      if('thresholds' in g){
+        const t=g.thresholds;
+        check(!('flag' in g)&&Array.isArray(t)&&t.length>0&&t.length<=8&&
+          t.every((n,i)=>byte(n)&&(!i||n>t[i-1]))&&c.hp+t.length*g.hp<=999,'成長に必要な累計経験値・最大HP');
+      }else check(ref('flags',g.flag),'growth.flag');
+    }
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
     for(const e of c.enemies){
-      check(fields(e,['name','kana','hp','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
+      if('xp' in (e??{})) check(c.growth?.thresholds&&(e.xp===0||byte(e.xp)),'敵の経験値');
+      check(fields(e,['name','kana','hp','xp','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
         [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
       layout(e.kana);
       for(const m of e.moves){

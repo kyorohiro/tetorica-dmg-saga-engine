@@ -28,9 +28,11 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   assert.equal(s.battle.turn,1);
   play('paa');
   assert.equal(s.battle.hp,0);
+  assert.equal(s.xp,0);
   assert.deepEqual(s.flags,{});
   play('aaralaa');
   assert.ok(s.flags.victory);
+  assert.equal(s.xp,10);
   assert.ok(!s.flags.light);
   play('aaa');
   assert.equal(s.battle,undefined);
@@ -41,6 +43,7 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   assert.ok(!s.flags.report);
   play('ralaarala');
   assert.ok(s.flags.report);
+  assert.equal(s.xp,25);
   assert.ok(!s.cleared);
   play('a');
   assert.ok(s.cleared);

@@ -11,10 +11,13 @@ test('inspect equipment, growth, ally and remaining herbs without changing the g
   s.items.push('pass','spear');
   s.equipped='spear';
   s.flags.light=s.flags.victory=true;
+  s.xp=10;
   s.medicine=1;
   s.wounds=4;
   const before=structuredClone(s);
   const [status,bag]=menuPages(adventure,s);
+  assert.equal(status.progress,"けいけん 10 / 25");
+  assert.match(status.description,/次まで 15/);
   assert.match(status.description,/HP 8\/12.*攻撃 6.*装備 銛.*仲間 灯台守/);
   assert.deepEqual(bag.rows.map(r=>r.slice(0,2)),[['やくそう','1'],['つうこうしょう','1'],['もり','そうび']]);
   assert.deepEqual(s,before);

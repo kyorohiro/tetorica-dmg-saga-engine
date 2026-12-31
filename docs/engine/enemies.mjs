@@ -45,10 +45,11 @@ export function editEnemies(world,index,refresh){
   function valid(){
     const fields=dialog.querySelectorAll('input:not([type=checkbox])');
     for(const el of fields){
+      if(el.disabled) continue;
       const value=el.value.trim();
       let issue='';
       if(el.type==='number'){
-        if(!value||!el.validity.valid) issue='1～255 の整数を入力してください。';
+        if(!value||!el.validity.valid) issue=el.min+'～255 の整数を入力してください。';
       }else if(!value) issue='空欄を埋めてください。';
       else if(el.id!=='foeName'){
         const max=el.id==='foeKana'?5:17;
@@ -77,6 +78,12 @@ export function editEnemies(world,index,refresh){
     bind($('foeName'),enemy,'name');
     bind($('foeKana'),enemy,'kana');
     bind($('foeHp'),enemy,'hp');
+    const xp=$('foeXp');
+    xp.parentElement.hidden=xp.disabled=!world.combat?.growth?.thresholds;
+    if(!xp.disabled){
+      bind(xp,enemy,'xp');
+      xp.value=enemy.xp??0;
+    }
     const sprite=$('foeSprite');
     sprite.value=enemy.sprite;
     sprite.disabled=!!enemy.pixels;

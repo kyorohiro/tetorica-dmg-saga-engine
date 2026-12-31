@@ -155,7 +155,9 @@ try {
   await page.click('#resume');
   assert.match(await read('speech'),/第2ターン.*あなた 防御/s);
   await switchTo('wasm');
-  for(const k of ['a','ArrowLeft','a','a','a']) await press(k);
+  for(const k of ['a','ArrowLeft','a','a']) await press(k);
+  assert.match(await read('speech'),/経験値 \+10.*Lv 1 → 2/);
+  await press('a');
   assert.equal(await read('state-victory'),'ON');
   assert.equal(await read('state-light'),'点灯');
   await switchTo('js');
@@ -187,7 +189,7 @@ try {
   await page.reload();
   await page.click('#resume');
   await switchTo('wasm');
-  assert.match(await read('party'),/HP 12\/12.*12 G.*薬草 ×1/);
+  assert.match(await read('party'),/経験値 10.*HP 12\/12.*12 G.*薬草 ×1/);
   for(const k of [...Array(4).fill('ArrowLeft'),'ArrowDown','a']) await press(k);
   assert.match(await read('speech'),/武器屋.*剣.*攻撃 4 → 9.*12 G.*8 G.*いいえ/);
   await press('ArrowLeft');
@@ -242,6 +244,8 @@ try {
   for(const k of ['ArrowUp','ArrowRight','a','ArrowLeft','a']) await press(k);
   assert.match(await read('branch'),/PC 0 · HAS pass/);
   assert.match(await read('paths'),/0 → PC 1.*1 → PC 5/);
+  assert.match(await read('party'),/Lv 3.*経験値 25/);
+  assert.match(await read('speech'),/経験値 \+15.*Lv 2 → 3/);
   if(process.env.FIELD_SCREENSHOT) await page.screenshot({path:process.env.FIELD_SCREENSHOT});
   await press('a');
   assert.match(await read('speech'),/クリア/);
@@ -352,6 +356,7 @@ try {
   await page.click('#flipDot');
   await page.click('#acceptPaint');
   assert.ok(await page.isDisabled('#foeSprite'));
+  await page.fill('#foeXp','17');
   await page.fill('#foeName','浜ガニ');
   await page.fill('#foeKana','浜');
   await page.click('#acceptFoes');
@@ -408,6 +413,7 @@ try {
   assert.equal(story.sprites.left2.slice(12,16),'3333');
   assert.equal(story.sprites.left1,undefined);
   assert.equal(story.combat.enemies[1].pixels,'0'.repeat(31)+'3'+'0'.repeat(480));
+  assert.equal(story.combat.enemies[1].xp,17);
   assert.equal(story.combat.enemies[1].name,'浜ガニ');
   assert.equal(story.combat.enemies[1].sprite,'crab');
   assert.deepEqual(story.combat.enemies[1].moves[0],{cue:'とびかかる！',damage:5,target:'ally',counter:true});

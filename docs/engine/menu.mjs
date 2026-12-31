@@ -54,7 +54,11 @@ export function menuPages(w,s){
       weapon?'装備 '+names[weapon.item]+'（攻撃 +'+weapon.attack+'）':'装備なし',
       s.armor?'防具 '+names[s.armor]+'（防御 +'+team.defense+'）':'防具なし',
       ally?'仲間 '+ally.name+'（攻撃 '+team.assist+(ally.hp?' · HP '+ally.hp:'')+'）':'仲間なし'];
-    pages.push({name:'つよさ',rows,description:detail.join(' · ')});
+    const thresholds=c.growth?.thresholds;
+    const next=thresholds?.find(n=>n>s.xp);
+    const progress=thresholds?'けいけん '+s.xp+(next?' / '+next:''):'';
+    if(progress) detail.push('経験値 '+s.xp+(next?' · 次まで '+(next-s.xp):' · 最高レベル'));
+    pages.push({name:'つよさ',rows,progress,description:detail.join(' · ')});
   }
   const entries=s.items.map(id=>[itemName(id),id===weapon?.item||id===s.armor?'そうび':'1',names[id]]);
   if(c?.medicine) entries.unshift(['やくそう',String(s.medicine),'薬草 ×'+s.medicine+'（HP +'+c.medicine.heal+'）']);

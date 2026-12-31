@@ -247,6 +247,10 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
     refresh();
     row('乱数位置 C0A6',seed,result);
+    if(enemy.id===0 || special) {
+      const ability=special?'F8（D848 = 6、CFC0 = 0）':'86';
+      out.append(element('p','処理 05 · 能力 '+ability+' で同じ味方を狙った敵2体の検証では、先に倒れると後続の攻撃は他の味方に移りません。上の集計は攻撃前の選択です。'));
+    }
     if(preview) out.append(preview.panel);
   }
   function enemyView(data) {

@@ -3626,3 +3626,79 @@ test('Local SM83: temporary state 11 stays outside field input across dialogue e
     assert.deepEqual(changes,id===0x77?[1,2,0]:[1,0],id.toString(16));
   }
 });
+
+test('Local SM83: two enemy actions keep the selected target after a KO',local,async()=>{
+  const done=Error('end of queue');
+  let actions,disable;
+  const {ram,call,rom}=await machine(13,[0x405b,0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+    if(bank!==13) return;
+    if(pc===0x4217) throw done;
+    if(pc!==0x41f1) return;
+    const p=0xd000+r[0xd545]*256;
+    actions.push({active:r[p+1],status:r[p+64],hp:r[p+65]+256*r[p+66],
+      target:r[0xcf15],rng:[r[0xc0a5],r[0xc0a6]]});
+    // Control: make only the chosen slot unavailable while it still has HP.
+    if(disable && actions.length===1) r[p+1]=0;
+  });
+  const start=call.save();
+  start.registers[7]=2;
+  for(const [id,ability,expectedPairs,expectedKO] of [[0,0x86,117,115],[0xfe,0xf8,40,40]]) {
+    let pairs=0,ko=0;
+    ram.fill(0,0xc000,0xe000);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram[0xff8b]=1;
+    ram[0xd500]=ram[0xd501]=1;
+    ram[0xd50a]=id;
+    call(0x4038);
+    ram[0xd848]=6;
+    ram.copyWithin(0xd600,0xd500,0xd600);
+    ram.set([0,5,0,6,255],0xd803);
+    for(let i=0;i<5;i++) {
+      const p=0xd000+256*i;
+      ram[p]=ram[p+1]=1;
+      ram[p+65]=2;
+    }
+    const initial=ram.slice();
+    for(let seed=0;seed<256;seed++) {
+      ram.set(initial);
+      ram[0xc0a6]=seed;
+      call.restore(start);
+      call(0x4361);
+      const t=ram[0xd545],p=0xd000+t*256;
+      if(t!==ram[0xd645]) continue;
+      assert.ok(t<5);
+      assert.deepEqual([ram[0xd543],ram[0xd643]],[ability,ability]);
+      pairs++;
+      const snapshot=ram.slice(),regs=call.save();
+      for(const mode of ['low','high','disable']) {
+        disable=mode==='disable';
+        ram.set(snapshot);
+        call.restore(regs);
+        if(mode!=='low') ram.set([0x0f,0x27],p+65); // 9999 HP
+        actions=[];
+        assert.throws(()=>call(0x417b),e=>e===done);
+        assert.equal(actions.length,2);
+        const [first,second]=actions;
+        assert.deepEqual([first.target,second.target,ram[0xd645]],[t,t,t]);
+        for(const a of actions) {
+          assert.equal(a.active,Number(a.hp>0 && !(disable && a===second)));
+          assert.equal(a.status,a.hp?0:128);
+        }
+        if(!first.hp || disable) {
+          assert.equal(second.hp,first.hp);
+          assert.deepEqual(second.rng,first.rng);
+        } else assert.notDeepEqual(second.rng,first.rng);
+        if(mode==='low') {
+          if(!first.hp) ko++;
+          assert.equal(second.hp,0);
+        } else assert.ok(second.hp>0);
+        for(let i=0;i<5;i++) if(i!==t) {
+          const q=0xd000+i*256;
+          assert.deepEqual([ram[q+1],ram[q+64],ram[q+65],ram[q+66]],[1,0,2,0]);
+        }
+      }
+    }
+    assert.deepEqual([pairs,ko],[expectedPairs,expectedKO]);
+  }
+});

@@ -1,7 +1,7 @@
 import {soundRequest} from './sound.mjs';
 import {raceMaps} from './race.mjs';
 import {departureEntrance} from './party.mjs';
-import {abilityRecord,apolloFC,apolloSetsFlag,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
+import {abilityRecord,apolloFC,apolloSetsFlag,defenseExamples,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -353,6 +353,30 @@ export function projectPanel({selectMap,current,previewScript}) {
     row('今回のダメージ',loss,apply,button('段階をリセット',()=>{state=initial;refresh();}));
     out.append(result);
     refresh();
+
+    const examples=element('details','');
+    examples.append(element('summary','1ターンの連続攻撃例 · 5人分'),
+      element('p','各武器を5人全員に仮装備。能力値99、乱数位置0の記録です。敵の速度・防御は原本の99。上の手動入力とは独立しています。'));
+    const weapon=element('select','');
+    weapon.setAttribute('aria-label','連続攻撃の武器');
+    for(const {id} of defenseExamples)weapon.append(element('option',abilityRecord(project.rom,id).name));
+    const table=element('table','');
+    const header=table.createTHead().insertRow();
+    for(const title of ['攻撃順','ダメージ','完了枠','段階','残り HP'])header.append(element('th',title));
+    const body=table.createTBody();
+    examples.append(weapon,table);
+    weapon.onchange=()=>{
+      body.replaceChildren();
+      let current=initial;
+      defenseExamples[weapon.selectedIndex].hits.forEach((damage,i)=>{
+        current=defenseStep(current,damage);
+        const count=current.totals.filter(n=>n>1000).length;
+        const line=body.insertRow();
+        for(const value of [i+1,damage,count+'/4',current.phase,current.hp])line.insertCell().textContent=value;
+      });
+    };
+    weapon.onchange();
+    out.append(examples);
   }
   function enemyView(data) {
     out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),

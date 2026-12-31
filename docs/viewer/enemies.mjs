@@ -124,3 +124,11 @@ export function defenseAnimation({phase,totals,defeated}) {
   if(defeated)return null;
   return phase===2?0x19:phase===1?0:0x15+totals.filter(n=>n>1000).length;
 }
+
+// Observed CF74 values for the synthetic five-actor test, C0A5 = 0.
+// These are examples, not a weapon damage formula.
+export const defenseExamples=[
+  {id:0x13,hits:[1104,1078,1060,1057,1048]},
+  {id:0x7a,hits:[592,566,548,545,536]},
+  {id:0x6d,hits:[377,351,333,330,321]}
+];

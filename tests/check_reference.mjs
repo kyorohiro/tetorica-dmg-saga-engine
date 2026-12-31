@@ -159,6 +159,14 @@ try {
   await resource.getByLabel('敵組3').check();
   assert.match(await resource.locator('output').textContent(),/→ 敵組3/);
   await page.click('[data-path="enemies/FF.json"]');
+  await resource.getByText('1ターンの連続攻撃例 · 5人分').click();
+  const weapon=resource.getByLabel('連続攻撃の武器');
+  const lastHit=weapon.locator('..').locator('tbody tr').last().locator('td');
+  assert.deepEqual(await lastHit.allTextContents(),['5','1048','4/4','1','8952']);
+  await weapon.selectOption({label:'マサムネ'});
+  assert.deepEqual(await lastHit.allTextContents(),['5','536','2/4','0','10000']);
+  await weapon.selectOption({index:2});
+  assert.deepEqual(await lastHit.allTextContents(),['5','321','1/4','0','10000']);
   const damage=resource.getByRole('button',{name:'ダメージを適用'});
   for(let i=0;i<4;i++)await damage.click();
   assert.match(await resource.textContent(),/段階 1 · HP 10000 · 最初の演出 \$00/);

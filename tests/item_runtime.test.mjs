@@ -4609,3 +4609,65 @@ test('Local SM83: Defense System defeat precedes tally and survives HP restorati
     }
   }
 });
+
+test('Local SM83: Defense System advances between consecutive party attacks',local,async()=>{
+  const {defenseStep,defenseExamples}=await import('../docs/viewer/enemies.mjs');
+  const done=Symbol('end of action list');
+  const hits=[];
+  const {ram,rom,call}=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc))return 0xc9;
+    if(bank!==13)return;
+    if(pc===0x4217)throw done;
+    if(pc===0x41f1){
+      const word=a=>r[a]+256*r[a+1];
+      hits.push({damage:word(0xcf74),count:r[0xcfcf],state:{
+        hp:word(0xd541),phase:r[0xcfc0],totals:[0,2,4,6].map(i=>word(0xcfc3+i))
+      }});
+    }
+  },false,500000);
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xc2a0]=0xe4;
+  ram[0xd500]=ram[0xd501]=1;
+  ram[0xd50a]=255;
+  const blank=ram.slice(),start=call.save();
+  const expected={0x13:{12344:256},0x7a:{'01122':256},0x6d:{'00111':171,'00011':85}};
+  for(const {id,hits:example} of defenseExamples){
+    ram.set(blank);
+    call.restore(start);
+    for(let i=0;i<5;i++){
+      const p=0xc200+i*32;
+      ram.set([231,3,231,3,99,99,99,99],p+7);
+      ram.fill(255,p+15,p+31);
+      ram.set([id,id===0x7a?254:1],p+15);
+    }
+    call(0x4038);
+    assert.deepEqual([ram[0xd50f],ram[0xd511]],[99,99]);
+    ram.set([16,39],0xd541);
+    for(let i=0;i<5;i++){
+      const p=0xd000+i*256;
+      ram.set([1,1],p);
+      ram.set([0,231,3,id,0,5,0],p+64);
+    }
+    ram.set([0,0,0,1,0,2,0,3,0,4,255],0xd803);
+    const snapshot=ram.slice(),regs=call.save(),counts={};
+    for(let seed=0;seed<256;seed++){
+      ram.set(snapshot);
+      call.restore(regs);
+      ram[0xc0a5]=seed;
+      hits.length=0;
+      assert.throws(()=>call(0x417b),e=>e===done);
+      assert.equal(hits.length,5);
+      if(seed===0)assert.deepEqual(hits.map(h=>h.damage),example);
+      let state={hp:10000,phase:0,totals:[0,0,0,0]};
+      for(const hit of hits){
+        state=defenseStep(state,hit.damage);
+        assert.deepEqual(state,hit.state);
+        assert.equal(hit.count,state.totals.filter(n=>n>1000).length);
+      }
+      const path=hits.map(h=>h.count).join('');
+      counts[path]=(counts[path]??0)+1;
+    }
+    assert.deepEqual(counts,expected[id]);
+  }
+});

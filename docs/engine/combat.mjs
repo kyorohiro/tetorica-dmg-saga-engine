@@ -145,7 +145,11 @@ export function fight(w,s,key,observeTurn){
         s.victory.ally={gain:s.allyXp-previous,from,to:companion(w,s).level};
       }
     }
-    if(!s.event) s.hint=b.foe.name+'を倒した！　'+(s.gold-gold)+' G 獲得';
+    if(w.combat?.reward){
+      s.victory??={};
+      s.victory.gold=s.gold-gold;
+    }
+    if(!s.event) s.hint=b.foe.name+'を倒した！';
     delete s.battle;
     return;
   }

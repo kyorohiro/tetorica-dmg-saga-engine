@@ -229,7 +229,8 @@ try {
   assert.match(await read('speech'),/第2ターン.*あなた 防御/s);
   await switchTo('wasm');
   for(const k of ['a','ArrowLeft','a','a']) await press(k);
-  assert.match(await read('speech'),/経験値 \+10.*Lv 1 → 2/);
+  assert.match(await read('speech'),/経験値 \+10.*Lv 1 → 2.*12 G 獲得/);
+  assert.notDeepEqual(await windowPixels(),ground);
   await press('a');
   assert.equal(await read('state-victory'),'ON');
   assert.equal(await read('state-light'),'点灯');
@@ -342,11 +343,15 @@ try {
   await press('a');
   assert.match(await read('party'),/経験値 3/);
   assert.match(await read('speech'),/3 G.*カニのこうら を入手/);
+  const rewardPicture=await fieldPicture();
+  await checkShades();
   await page.click('#checkpoint');
   await page.reload();
   await page.click('#resume');
   await switchTo('wasm');
   assert.match(await read('state-shell'),/所持/);
+  assert.equal(await fieldPicture(),rewardPicture);
+  assert.match(await page.locator('.screen canvas').getAttribute('aria-label'),/経験値 \+3.*3 G.*カニのこうら を入手/);
   await press('m');
   await press('ArrowLeft');
   assert.match(await read('speech'),/こうらを みせる/);

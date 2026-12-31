@@ -235,7 +235,8 @@ test('XP thresholds, multiple gains, cap and old flag growth agree after each ac
     action();
     assert.equal(s.battle.team.level,legacy?2:1);
     action();
-    if(!legacy) assert.deepEqual(s.victory,{gain:8,from:1,to:4});
+    if(legacy) assert.deepEqual(s.victory,{gold:12});
+    else assert.deepEqual(s.victory,{gain:8,from:1,to:4,gold:12});
     action();
     assert.deepEqual([s.battle.team.level,s.battle.team.hp,s.battle.team.attack],legacy?[2,12,4]:[4,18,6]);
     if(!legacy){
@@ -243,6 +244,7 @@ test('XP thresholds, multiple gains, cap and old flag growth agree after each ac
       for(let i=0;i<1250;i++){action();action();}
       assert.equal(s.xp,9999);
       assert.equal(s.victory.gain,0);
+      assert.equal(s.victory.gold,0);
     }
   }
 });

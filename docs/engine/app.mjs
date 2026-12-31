@@ -147,13 +147,15 @@ function render(previous=s){
   $('#speech').textContent=s.dialogue?speaker+(s.paused?' · Step で次へ':' · A で次へ'):
     s.event?'イベントを実行中。Step で次へ。':s.hint||goal;
   ctx.canvas.setAttribute('aria-label',s.dialogue?speaker+'「'+s.dialogue+'」':'黒い帽子が主人公、「！」の人物が話せる人。宝箱と扉は A で調べる');
-  if(s.victory){
+  if(s.victory?.gain!==undefined){
     const {gain,from,to}=s.victory;
     $('#speech').textContent='経験値 +'+gain+(to>from?' · レベルアップ！ Lv '+from+' → '+to:'')+' · '+$('#speech').textContent;
     const a=s.victory.ally;
     if(a) $('#speech').textContent+=' · '+world.combat.ally.name+' 経験値 +'+a.gain+(a.to>a.from?' · Lv '+a.from+' → '+a.to:'');
   }
+  if(s.victory?.gold!==undefined) $('#speech').textContent+=' · '+s.victory.gold+' G 獲得';
   if(s.loot) $('#speech').textContent+=' · '+world.state.items[s.loot]+' を入手';
+  if(s.victory||s.loot) ctx.canvas.setAttribute('aria-label',$('#speech').textContent+(s.dialogue?'「'+s.dialogue+'」':''));
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;

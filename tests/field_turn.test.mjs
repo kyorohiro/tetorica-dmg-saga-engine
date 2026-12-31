@@ -49,3 +49,26 @@ test('damage and enemy recovery remain visible in the same turn',()=>{
   const report=resolve(adventure,s);
   assert.match(report.summary(),/岩ガニ -3.*岩ガニ 回復 \+4/);
 });
+
+test('victory shows actual capped rewards and both level changes above dialogue',()=>{
+  const w=structuredClone(adventure),s=start(w);
+  s.flags.light=true;
+  s.gold=9998;
+  w.combat.enemies[2].xp=25;
+  s.battle=battle(w,s,2);
+  s.battle.enemy=1;
+  resolve(w,s);
+  assert.deepEqual(s.victory,{gain:25,from:1,to:3,gold:1,ally:{gain:25,from:1,to:3}});
+  assert.equal(s.loot,'shell');
+  for(const victory of [s.victory,{gold:0},{gain:255,from:8,to:9},undefined]){
+    let bottom=0;
+    scene({fillRect(x,y,width,height){
+      assert.ok(x>=0&&x+width<=160&&y>=0&&y+height<=100);
+      bottom=Math.max(bottom,y+height);
+    }},{victory,dialogue:'ありがとう'},null,null,'あいうえおかきく');
+    assert.ok(bottom>40);
+  }
+  input(w,s,'left');
+  assert.equal(s.victory,undefined);
+  assert.equal(s.loot,undefined);
+});

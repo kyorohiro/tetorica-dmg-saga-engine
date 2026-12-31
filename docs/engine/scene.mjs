@@ -82,16 +82,42 @@ export function scene(ctx,s,menu,offer,loot,report,elapsed){
     return;
   }
   if((s.victory||loot)&&!s.battle&&!s.cleared){
-    const a=s.victory?.ally;
-    const extra=a&&a.to>a.from?16:0;
-    rect(0,0,160,(loot&&s.victory?39:23)+extra);
-    if(extra) label(8,27,'なかま れべる '+a.to+'！',3);
-    if(s.victory){
-      const {gain,from,to}=s.victory;
-      label(8,11,'けいけん '+gain,3);
-      if(to>from) label(84,11,'れべる '+to+'！',3);
+    // Keep the dialogue window at y=100 visible during scripted victories.
+    const v=s.victory;
+    const members=v?.gain===undefined?[]:[['あなた',v]];
+    if(v?.ally) members.push(['なかま',v.ally]);
+    const end=23+(members.length?17+16*members.length:0);
+    const height=end+(loot?20:0)+4;
+    rect(2,1,156,height);
+    rect(4,3,152,height-4,3);
+    rect(6,5,148,18);
+    label(12,13,'しょうり！',3);
+    if(v?.gold!==undefined){
+      const gold='+'+v.gold+'G';
+      label(148-8*gold.length,13,gold,3);
     }
-    if(loot) label(8,s.victory?27+extra:11,loot+' をてにいれた！',3);
+    if(members.length){
+      label(48,31,'けいけん');
+      label(110,31,'れべる');
+      rect(10,40,140,1,2);
+      members.forEach(([name,{gain,from,to}],i)=>{
+        const y=48+16*i;
+        label(12,y,name);
+        const amount='+'+gain;
+        label(80-8*amount.length,y,amount);
+        if(to>from){
+          rect(96,y-5,52,15);
+          label(102,y,String(from),3);
+          for(let d=-3;d<=3;d++) rect(117,y+3+d,4-Math.abs(d),1,3);
+          label(130,y,to+'！',3);
+        }else label(118,y,String(to));
+      });
+    }
+    if(loot){
+      rect(8,end+1,144,18,2);
+      label(12,end+10,'にゅうしゅ');
+      label(148-loot.length*8,end+10,loot);
+    }
     return;
   }
   rect(0,0,160,144,3);

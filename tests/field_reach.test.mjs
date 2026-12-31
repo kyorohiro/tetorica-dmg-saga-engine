@@ -56,7 +56,8 @@ test('partial searches never report unvisited targets as impossible',()=>{
 test('a purchase can open a bridge and change a later HAS in the same event',()=>{
   const w=example('ferry');
   w.combat={hp:9,attack:3,reward:8,enemies:[{name:'敵',kana:'てき',hp:1,moves:[{cue:'つめ',damage:1,counter:false}]}]};
-  w.scripts.guard=[['BUY','pass',4],['HAS','pass',3],['SAY','またね'],['END']];
+  w.state.items.token='しるし';
+  w.scripts.guard=[['BUY','token',1],['GOODS','pass',4],['HAS','pass',4],['SAY','またね'],['END']];
   const report=analyze(parseProject(JSON.stringify(w)));
   assert.ok(report.complete);
   assert.ok(!report.issues.some(t=>t.kind==='map'||t.script==='guard'));

@@ -191,6 +191,11 @@ try {
   for(const k of [...Array(4).fill('ArrowLeft'),'ArrowDown','a']) await press(k);
   assert.match(await read('speech'),/武器屋.*剣.*攻撃 4 → 9.*12 G.*8 G.*いいえ/);
   await press('ArrowLeft');
+  await press('ArrowDown');
+  assert.match(await read('speech'),/銛.*攻撃 4 → 6.*3 G.*いいえ/);
+  await checkShades('.screen canvas',[0,170,255]);
+  await press('ArrowUp');
+  await press('ArrowLeft');
   await press('a');
   assert.match(await read('party'),/4 G.*装備 剣/);
   await page.click('#checkpoint');
@@ -325,6 +330,12 @@ try {
   await page.click('#drawNpc');
   await dots.click({position:{x:32,y:7}});
   await page.click('#acceptPaint');
+  await page.selectOption('#editScript','smith');
+  await page.locator('#commands button:has-text("＋ 商品")').first().click();
+  assert.equal(await page.inputValue('#commands [aria-label="PC 2 命令"]'),'GOODS');
+  await page.fill('#commands [aria-label="PC 2 料金"]','4');
+  await page.click('#commands .command:nth-child(3) button[title="この命令を削除"]');
+  assert.equal(await page.inputValue('#commands [aria-label="PC 2 命令"]'),'END');
   await page.selectOption('#editScript','keeper');
   const enemy=page.locator('#commands select[aria-label="PC 1 敵"]');
   assert.equal(await enemy.inputValue(),'0');

@@ -46,7 +46,10 @@ static void execute(const World *w, Field *s) {
     case HAS:     if (s->items & (1u<<i.a)) next=i.b; break;
     case IF_FLAG: if (s->flags & (1u<<i.a)) next=i.b; break;
     case GIVE: give(w,s,i.a); break;
-    case BUY: s->service=3+i.a; s->price=i.b; break;
+    case BUY:
+        while(w->scripts[s->script][next].op==GOODS) next++;
+        s->service=3+i.a; s->price=i.b; break;
+    case GOODS: break; /* data rows, never a branch target */
     case SET: s->flags |= 1u<<i.a; break;
     case SAY: s->dialogue=true; break;
     case WARP:
@@ -141,6 +144,19 @@ void field_input(const World *w, Field *s, enum Key key) {
     if(s->service){
         if(key==PAUSE) s->paused=!s->paused;
         if(s->paused) return;
+        if(!s->receipt && s->service>=3 && (key==UP || key==DOWN)){
+            int first=s->trace[0].pc, end=s->pc;
+            const Instruction *rows=w->scripts[s->script];
+            if(end-first==1) return;
+            for(int j=first;j<end;j++) if(rows[j].a==s->service-3){
+                int k=key==UP?(j==first?end-1:j-1):(j+1==end?first:j+1);
+                s->service=3+rows[k].a;
+                s->price=rows[k].b;
+                s->choice=0;
+                break;
+            }
+            return;
+        }
         if(!s->receipt && (key==LEFT || key==RIGHT)) s->choice=key==LEFT;
         if(key!=ACTION) return;
         if(!s->receipt && s->choice){

@@ -166,14 +166,14 @@ function render(previous=s){
     ctx.canvas.setAttribute('aria-label',status+(alive(b)?' · '+move(b).cue:''));
   }
   if(s.service){
+    const inn=s.service===1,offer=shopOffer(world,s),multiple=offer?.goods.length>1;
     for(const button of document.querySelectorAll('.pad button')){
-      button.disabled=s.paused||!!s.receipt||!['left','right'].includes(button.dataset.key);
+      button.disabled=s.paused||!!s.receipt||(!multiple&&!['left','right'].includes(button.dataset.key));
     }
     control('action').disabled=s.paused;
     control('action').textContent=s.receipt?'A　次へ':'A　決定';
     control('step').disabled=true;
-    const inn=s.service===1,offer=shopOffer(world,s);
-    const result=['← はい / → いいえ · '+(s.choice?'はい':'いいえ'),offer?'購入しました':inn?'HP 全回復':'薬草 +1',
+    const result=[(multiple?'↑↓ 商品 / ':'')+'← はい / → いいえ · '+(s.choice?'はい':'いいえ'),offer?'購入しました':inn?'HP 全回復':'薬草 +1',
       '所持金が足りません',offer?'すでに持っています':inn?'HP は満タンです':'薬草は持ちきれません'][s.receipt];
     const status=(s.paused?'Resume で再開 · ':'')+(offer?.detail??(inn?'宿屋':'薬屋'))+' · '+s.price+' G · '+result;
     $('#speech').textContent=status;

@@ -1,4 +1,4 @@
-import {advanceTown,hasWalkers,position,actors,bridgeOpen,directions,enabled,execute,exitFor,start,stateIds,tileAt} from './field.mjs';
+import {stock,advanceTown,hasWalkers,position,actors,bridgeOpen,directions,enabled,execute,exitFor,start,stateIds,tileAt} from './field.mjs';
 
 // Once inside a walkable area, all adjacent interactions are available.
 // Only the bridge can change the area boundaries.
@@ -97,9 +97,10 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
         while(path.event){
           if(steps>=maxSteps){complete=false;break search;}
           steps++;
-          const [op,id]=world.scripts[path.event.script][path.event.pc];
+          const [op]=world.scripts[path.event.script][path.event.pc];
           execute(world,path,branch);
-          if(op==='BUY'&&conditions.has(id)&&!path.items.includes(id)){
+          if(op==='BUY') for(const [,id] of stock(world,path)){
+            if(!conditions.has(id)||path.items.includes(id)) continue;
             const bought=structuredClone(path);
             bought.items.push(id);
             paths.push(bought);

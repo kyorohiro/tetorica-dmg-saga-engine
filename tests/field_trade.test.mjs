@@ -113,3 +113,44 @@ test('BUY verifies item and byte price',()=>{
     assert.throws(()=>parseProject(JSON.stringify(w)),/商品/);
   }
 });
+
+test('shop scrolls across several offers, resets confirmation and resumes after stock',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.smith.splice(2,0,['GOODS','shield',2],['GOODS','mail',6],['SAY','またね']);
+  const play=await run(parseProject(JSON.stringify(w)));
+  const s=play(win+'lllldalu');
+  assert.deepEqual([s.price,s.choice,s.event.pc],[6,0,4]);
+  play('pdlap');
+  assert.deepEqual([s.gold,s.price,s.choice],[12,6,0]);
+  play('dd');
+  assert.equal(s.price,3);
+  play('la');
+  assert.deepEqual([s.gold,s.equipped,s.receipt],[9,'spear',1]);
+  play('ua');
+  assert.equal(s.dialogue,'またね');
+  assert.equal(s.gold,9);
+});
+
+test('reject orphan, duplicate and directly targeted GOODS rows',()=>{
+  for(const rows of [
+    [['GOODS','mail',3]],
+    [['BUY','mail',6],['GOODS','mail',3]],
+    [['HAS','pass',2],['BUY','sword',8],['GOODS','mail',3]]
+  ]){
+    const w=structuredClone(adventure);
+    w.scripts.smith=[...rows,['END']];
+    assert.throws(()=>parseProject(JSON.stringify(w)),/商品|分岐先/);
+  }
+});
+
+test('consecutive BUY commands still open independent single-item shops',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.smith=[['BUY','sword',8],['BUY','shield',2],['END']];
+  const play=await run(w);
+  const s=play(win+'lllldald');
+  assert.deepEqual([s.price,s.choice],[8,1]);
+  play('aa');
+  assert.deepEqual([s.price,s.choice,s.gold],[2,0,4]);
+  play('laa');
+  assert.deepEqual([s.service,s.gold,s.equipped,s.armor],[0,2,'sword','shield']);
+});

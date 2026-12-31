@@ -56,10 +56,17 @@ export function scene(ctx,s,menu,offer){
     label(12,13,offer.title,3);
     const money=s.gold+'G';
     label(148-money.length*8,13,money,3);
-    label(12,37,offer.label);
-    const price=s.price+'G';
-    label(148-price.length*8,37,price);
-    if(offer.comparison) label(12,60,offer.comparison);
+    const {goods}=offer;
+    const index=goods.findIndex(item=>item.selected);
+    const first=Math.max(0,Math.min(index-1,goods.length-3));
+    if(goods.length>1) label(52,13,(index+1)+'/'+goods.length,3);
+    goods.slice(first,first+3).forEach((item,i)=>{
+      const y=33+16*i,price=item.price+'G';
+      if(item.selected&&goods.length>1) rect(7,y-3,146,14,2);
+      label(12,y,item.label);
+      label(148-price.length*8,y,price);
+    });
+    if(offer.comparison) label(12,84,offer.comparison);
     if(s.receipt) message(['','てにいれた！','おかねが たりない。','もう もっている。'][s.receipt]);
     else confirmUse(offer.owned?'もう もっている。':'かいますか？',s.choice);
     return;

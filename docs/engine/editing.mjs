@@ -42,7 +42,10 @@ export function spliceCommand(code,pc,insert){
     if(!insert&&row[2]>pc) row[2]--;
   }
   if(insert) code.splice(pc,0,['SAY','こんにちは。']);
-  else code.splice(pc,1);
+  else {
+    const [removed]=code.splice(pc,1);
+    if(removed[0]==='BUY'&&code[pc][0]==='GOODS') code[pc][0]='BUY';
+  }
 }
 
 export function addMap(w,source){
@@ -141,7 +144,7 @@ export function removeState(w,group,id){
   if(w.state.lamp===id) refs.push('灯台');
   w.hints?.forEach((h,i)=>{if(h.when===id) refs.push('案内文 '+(i+1));});
   for(const [name,code] of Object.entries(w.scripts)) code.forEach(([op,arg],pc)=>{
-    if(['HAS','GIVE','BUY','IF','SET'].includes(op)&&arg===id) refs.push(name+' PC '+pc+' ('+op+')');
+    if(['HAS','GIVE','BUY','GOODS','IF','SET'].includes(op)&&arg===id) refs.push(name+' PC '+pc+' ('+op+')');
   });
   if(refs.length) throw Error(id+' は使用中です。'+refs.join('、'));
   delete w.state[group][id];

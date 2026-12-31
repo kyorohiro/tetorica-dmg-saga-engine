@@ -1,5 +1,5 @@
 import {party,weapons,equipped} from './combat.mjs';
-import {saleItem} from './field.mjs';
+import {stock,saleItem} from './field.mjs';
 import {layout} from './kana.mjs';
 
 // The inspector keeps project labels even when the tile font cannot draw them.
@@ -24,7 +24,11 @@ export function shopOffer(w,s){
   const shop=weapon?'武器屋':armor?'防具屋':'道具屋';
   const stat=weapon?'攻撃':'防御';
   const owned=s.items.includes(id);
-  return {label,owned,title:weapon?'ぶきや':armor?'ぼうぐや':'どうぐや',
+  const goods=stock(w,s).map(([,item,price])=>({
+    label:shortName(w.state.items[item],'どうぐ '+(Object.keys(w.state.items).indexOf(item)+1)),
+    price,selected:item===id
+  }));
+  return {label,owned,goods,title:weapon?'ぶきや':armor?'ぼうぐや':'どうぐや',
     comparison:next===undefined?'':(weapon?'こうげき':'ぼうぎょ')+' '+current+' / '+next,
     detail:shop+' · '+name+(next===undefined?'':' · 装備時の'+stat+' '+current+' → '+next)+
       ' · 所持金 '+s.gold+' G'+(owned?' · 所持済み':'')};

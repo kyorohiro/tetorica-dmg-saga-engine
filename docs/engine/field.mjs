@@ -77,6 +77,11 @@ export function firstDifference(history) {
 
 // Services 1 and 2 are inn and herb shop. Higher IDs encode the item slot.
 export const saleItem=(w,s)=>s.service>=3?Object.keys(w.state.items)[s.service-3]:null;
+// A BUY and any following GOODS rows share a single confirmation.
+export function stock(w,s){
+  const {script,pc,next}=s.trace[0];
+  return w.scripts[script].slice(pc,next);
+}
 function give(world,s,id){
   if(s.items.includes(id)) return;
   s.items.push(id);
@@ -109,6 +114,7 @@ export function execute(world,s,onBranch) {
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
     case 'BUY':
+      while(world.scripts[script][next][0]==='GOODS') next++;
       s.service=3+Object.keys(world.state.items).indexOf(a);
       s.price=b;
       result=a+' · '+b+' G';
@@ -181,6 +187,16 @@ export function input(world,s,key) {
   if(s.service){
     if(key==='pause') s.paused=!s.paused;
     if(s.paused) return;
+    if(!s.receipt&&s.service>=3&&(key==='up'||key==='down')){
+      const rows=stock(world,s);
+      if(rows.length===1) return;
+      const index=rows.findIndex(row=>row[1]===saleItem(world,s));
+      const [,id,price]=rows[(index+rows.length+(key==='up'?-1:1))%rows.length];
+      s.service=3+Object.keys(world.state.items).indexOf(id);
+      s.price=price;
+      s.choice=0;
+      return;
+    }
     if(!s.receipt&&(key==='left'||key==='right')) s.choice=Number(key==='left');
     if(key!=='action') return;
     if(!s.receipt&&s.choice){

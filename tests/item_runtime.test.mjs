@@ -1,3 +1,4 @@
+import {fifthMember} from '../docs/viewer/party.mjs';
 import {enemyRecord} from "../docs/viewer/enemies.mjs";
 import {seedDialogueStack,bootSP,seedMenuStack} from './sm83_stack.mjs';
 import {reach67} from './travel_to67.mjs';
@@ -2356,6 +2357,27 @@ function checkReentry({ram,call,step,check,transfers}){
   }
 }
 
+function checkFifth(rom,ram,state){
+  const m=fifthMember(rom,state);
+  const hp=[m.hp&255,m.hp>>8];
+  assert.deepEqual([...ram.slice(0xc280,0xc29f)],[
+    ...rom.subarray(0x38000+m.namePC,0x38004+m.namePC),m.id,m.type,0,
+    ...hp,...hp,...m.stats,...m.slots.flatMap(s=>[s.item,s.uses])
+  ],m.name);
+}
+
+test('Local SM83: fifth member command 38 for all named records',local,async()=>{
+  const {rom,ram,call}=await machine(13);
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  for(let n=1;n<=11;n++){
+    ram.fill(0xa5,0xc280,0xc2a0);
+    ram[0xc2f6]=n<<4;
+    call(0x0f48);
+    checkFifth(rom,ram,n);
+    assert.equal(ram[0xc29f],0xa5);
+  }
+});
+
 test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occupied',local,async()=>{
   const events=[];
   let talking=false;
@@ -2684,6 +2706,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
         handoff.push([pc,...state(),r[0xd401],r[0xd441]+256*r[0xd442]]);
       if(bank===13 && pc===0x437e) return rom[0x3437e]; // keep party writeback
       if(pc===0xf10) handoff.push([pc,...state()]);
+      if(pc===0xf48) handoff.push([r[0xffa2]+256*r[0xffa3],...state(),r[0xc284]]);
       if(pc===0x65e){
         const next=r[0xffa2]+256*r[0xffa3];
         if((bank===11 && [0x6515,0x653e,0x6544,0x66c7].includes(next)) ||
@@ -2927,6 +2950,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,progress+4,0]);
     assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
     assert.equal(ram[0xc302],via?0xf0:0xe0);
+    if(apollo) checkFifth(rom,ram,11);
     apollo=false;
     if(south){
       assert.deepEqual(inventoryChanges,[
@@ -2975,7 +2999,8 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
   // PC or next event byte, state 00, state 0D, field HP, [battle active, battle HP].
   assert.deepEqual(handoff,[
     [0x4274,10,0,700,1,0],[0xf10,10,0,1],[0x6515,10,1,1],
-    [0x653e,0,1,1],[0x6544,0,2,1],[0x66c7,0,3,1],[0x728d,11,4,1]
+    [0x653e,0,1,1],[0x6544,0,2,1],[0x66c7,0,3,1],[0x728d,11,4,1],
+    [0x47cf,11,4,1,0xea]
   ]);
   assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat()]);
 });

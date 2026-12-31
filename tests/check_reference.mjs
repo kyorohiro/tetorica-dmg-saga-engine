@@ -129,6 +129,18 @@ try {
   assert.match(await resource.textContent(),/味方1　250 → 250.*味方5　950 → 0　勝利/);
   await resource.getByLabel(/CFC0/).uncheck();
   assert.equal(await resource.getByLabel('乱数位置 C0A5').isVisible(),false);
+  await page.click('[data-view=party]');
+  assert.match(await resource.textContent(),/せんせい.*HP 185/);
+  await page.click('[data-path="party/0A.json"]');
+  assert.match(await resource.textContent(),/ちちおや.*HP 700/);
+  await click('06 · ちちおや');
+  assert.match(await resource.textContent(),/加入時 HP 321/);
+  await page.click('[data-path="party/0B.json"]');
+  assert.match(await resource.textContent(),/めがみ.*HP 999.*枠 3.*残り 1 回/);
+  await resource.getByRole('button',{name:/^7C ·/}).click();
+  assert.equal(await page.textContent('#path'),'abilities/7C.json');
+  await click('0B · めがみ');
+  assert.equal(await page.textContent('#path'),'party/0B.json');
   await page.click('[data-view=sound]');
   assert.equal(await page.locator('#resource>div').count(),17);
   await page.click('[data-folder=banks] summary');

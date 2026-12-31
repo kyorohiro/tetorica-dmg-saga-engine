@@ -1,3 +1,4 @@
+import {fifthMember} from './party.mjs';
 import {enemyRecord,abilityRecord} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {dialogue} from './dialogue.mjs';
@@ -59,6 +60,15 @@ export function addBattles(files,rom,maps) {
     for(const n of new Set(enemy.abilities)) {
       if(!abilities.has(n)) abilities.set(n,abilityRecord(rom,n));
       abilities.get(n).enemies.push(id);
+    }
+  }
+  for(let state=1;state<=11;state++) {
+    const member=fifthMember(rom,state);
+    files.set('party/'+hex(state)+'.json',member);
+    for(const n of new Set(member.slots.map(slot=>slot.item))) {
+      if(n===255) continue;
+      if(!abilities.has(n)) abilities.set(n,abilityRecord(rom,n));
+      (abilities.get(n).members??=[]).push(state);
     }
   }
   for(const id of [...abilities.keys()].sort((a,b)=>a-b))

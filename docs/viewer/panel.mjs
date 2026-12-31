@@ -38,7 +38,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       if(!groups.has(folder)) groups.set(folder,[]);
       groups.get(folder).push(name);
     }
-    for(const folder of ['maps','npc','events','battles','formations','enemies','abilities','sound','banks']) {
+    for(const folder of ['maps','npc','events','battles','formations','party','enemies','abilities','sound','banks']) {
       const names=groups.get(folder);
       if(!names) continue;
       const group=document.createElement('details');
@@ -57,7 +57,7 @@ export function projectPanel({selectMap,current,previewScript}) {
             show(folder,folder+'/'+name);
           });
           b.dataset.path=folder+'/'+name;
-          if(folder==='enemies'||folder==='abilities') b.append(' · '+next.files.get(b.dataset.path).name);
+          if(['enemies','abilities','party'].includes(folder)) b.append(' · '+next.files.get(b.dataset.path).name);
           group.append(b);
         }
       }
@@ -131,17 +131,22 @@ export function projectPanel({selectMap,current,previewScript}) {
       return input;
     });
     panel.append(element('h2','FC · 行動直後の予測'),inputs,result);
+    const links=element('div','5人目の加入データ　');
+    links.append(memberLink(10),' → ',memberLink(11));
+    panel.append(links);
     function update() {
       panel.hidden=!options.cfc0;
       if(panel.hidden) return;
       life.forEach((input,i)=>{input.disabled=!(options.party&(1<<i));});
       if([seed,...life].some(input=>!input.disabled && (!input.value || !input.validity.valid))) {
+        links.hidden=true;
         result.textContent='乱数位置は 0〜255、対象の HP は 1〜65535 で指定してください。';
         return;
       }
       const hp=life.map(input=>input.disabled?0:input.valueAsNumber);
       const t=apolloFC(project.rom,hp,seed.valueAsNumber);
       const changes=hp.map((h,i)=>h?'味方'+(i+1)+'　'+h+' → '+t.remaining[i]:'').filter(Boolean);
+      links.hidden=!t.protectedParty;
       result.textContent=changes.join('　／　')+'　'+(t.victory?'勝利':'敗北')+
         '（アポロン単独）　次の C0A5 $'+hex(t.seed)+
         (t.protectedParty?'　味方5 は HP 0 でも D401 は 1 のまま。戦闘 80 の確認例では勝利処理で HP 1 に戻り、復帰後の会話（0B:653B · 14 00 00）で離脱。':'');
@@ -260,12 +265,36 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.append(element('h2','出現できる編成 · '+data.formations.length));
     for(const n of data.formations) out.append(formationLink(n));
   }
+  function memberLink(state) {
+    const path='party/'+hex(state)+'.json';
+    return button(hex(state)+' · '+project.files.get(path).name,()=>show('party',path));
+  }
+  function partyView(data) {
+    out.append(element('h2','5人目 · '+data.name+'　加入時 HP '+data.hp),
+      element('p','命令 38 が状態 00 の値 $'+hex(data.state)+' から ID $'+hex(data.id)+' を選択。加入時の初期値を表示しています。'),
+      element('pre','名前 0F:'+hex(data.namePC)+'　能力 0D:'+hex(data.pc)),
+      element('p','能力値（C28B〜C28E）　'+data.stats.join(' / ')),
+      element('h2','初期装備 · 0D:'+hex(data.equipmentPC)));
+    data.slots.forEach(({item,uses,countPC},i)=>{
+      const path='abilities/'+hex(item)+'.json';
+      const slot='枠 '+(i+1);
+      if(item===255) return row(slot,'空欄');
+      row(slot,button(hex(item)+' · '+project.files.get(path).name,()=>show('abilities',path)),
+        uses===254?'回数 $FE':'残り '+uses+' 回','0C:'+hex(countPC));
+    });
+    const others=[...project.files.values()].filter(m=>m.name===data.name && m.slots && m.state!==data.state);
+    for(const m of others) row('同名の加入データ',memberLink(m.state),'HP '+m.hp);
+  }
   function abilityView(data) {
     out.append(element('h2','能力 '+hex(data.id)+' · '+data.name),
       element('pre','名前 0F:'+hex(data.namePC)+'　定義 0C:'+hex(data.pc)+'　'+data.bytes.map(hex).join(' ')),
       element('p','敵の行動選択処理 02 · 先頭バイトの bit 0 が '+(data.script02Candidate?'1 なので候補に含む':'0 なので次の枠へ進む')),
       element('h2','この能力を持つ敵 · '+data.enemies.length));
     for(const n of data.enemies) out.append(enemyLink(n));
+    if(data.members) {
+      out.append(element('h2','5人目の初期装備'));
+      for(const state of data.members) out.append(memberLink(state));
+    }
   }
 
   function show(folder,path,focusIndex,replay) {
@@ -279,6 +308,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     const view=({formations:'battles',abilities:'enemies'})[folder]??folder;
     for(const b of tabs.children) b.setAttribute('aria-pressed',b.dataset.view===view);
     for(const group of $('#folders').children) group.open=group.dataset.folder===folder;
+    if(folder==='party' && !path) path='party/01.json';
     if(folder==='enemies' && !path) path=[...project.files.keys()].find(p=>p.startsWith('enemies/'));
     path??=folder==='sound'?'sound/music-menu.json':pathFor(folder);
     const data=project.files.get(path);
@@ -316,6 +346,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     if(folder!=='formations' && view!=='enemies')
       out.append(button('← 07:'+id()+' の地図',()=>show('maps')));
     if(folder==='formations') formationView(data);
+    else if(folder==='party') partyView(data);
     else if(folder==='enemies') enemyView(data);
     else if(folder==='abilities') abilityView(data);
     else if(folder==='battles') battleView(data);

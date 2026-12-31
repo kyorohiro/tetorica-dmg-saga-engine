@@ -296,3 +296,29 @@ test('Local SM83: packed states 10 and 11 survive each save slot, not a reset',l
     assert.equal(ram[address],packed);
   }
 });
+
+test('Local SM83: Start saves state 11 if field input is reached with it set',local,async()=>{
+  const keys=[];
+  const {ram,rom,run,visits}=await machine(keys,true);
+  // Direct CALL signature across the entire ROM, including bank 1's confirmation branch.
+  const sites=[];
+  for(let i=0;i+2<rom.length;i++)
+    if(rom[i]===0xcd && rom.readUInt16LE(i+1)===0x67b6)sites.push(i);
+  assert.deepEqual(sites,[0x54f2]);
+  for(const map of [0x5ff9,0x6233])for(const state of [0,1,2])for(const slot of [0,1,2]){
+    ram.fill(0);
+    ram[0xff88]=ram[0x2100]=1;
+    ram[0xc2fe]=0xa0|state;
+    ram[0xc2a0]=0xe4;
+    for(const addr of [0xc2a5,0xc44b])ram.set([map&255,map>>8],addr);
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set([0x3e,0,0xc3],0xc0e4);
+    ram[0xff89]=8;
+    keys.push(...Array(5).fill(128),1,...Array(slot).fill(128),1,1,2);
+    run(0x3039);
+    assert.deepEqual(keys,[]);
+    assert.deepEqual(visits,[0x5471,0x6686,0x67b6]);
+    assert.equal(ram[0xa0fe+slot*0x180],0xa0|state);
+    assert.equal(ram[0xc2fe],0xa0|state);
+  }
+});

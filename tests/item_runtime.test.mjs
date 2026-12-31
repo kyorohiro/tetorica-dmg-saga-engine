@@ -2834,6 +2834,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
   const handoff=[], changes=[], speakers=[], reloads=[];
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    if((r[0xc2fe]&15)!==initialState11) checkNoFieldMenu(pc,bank);
     if(pc===0x65e && (stage11.at(-1)?.[2]??initialState11)!==(r[0xc2fe]&15))
       stage11.push([bank,r[0xffa2]+256*r[0xffa3],r[0xc2fe]&15]);
     if(pc===0x3077 && r[0xc2a5]===0x33 && r[0xc2a6]===0x62){
@@ -3507,13 +3508,23 @@ test('Local SM83: departure entrances with every fifth member and an empty slot'
   assert.equal(seen.size,21);
 });
 
+// Field input dispatch, Start branch, and bank 1 menu / save paths.
+function checkNoFieldMenu(pc,bank){
+  if(pc===0x3039 || pc===0x31e1 || (bank===1 && (pc===0x5471 || pc===0x6686 || pc===0x67b6)))
+    assert.fail('Unexpected field/menu access at '+pc.toString(16));
+}
+
 test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()=>{
   const stop=Symbol('boundary'),trace=[],changes=[];
-  let outcome,attempt,answer,last;
+  let outcome,attempt,answer,last,start;
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,
     0x2d00,0x190f,0x28fd,0x2fb1,0x2cbe,0x28a1,0x14e3,0x4a6,0x1518]);
   const {rom,ram:r,call}=await routeMachine((pc,r,bank)=>{
     const state=r[0xc2fe]&15;
+    if(state===1){
+      checkNoFieldMenu(pc,bank);
+      if(last===0 && start)r[0xff89]=8; // Start when 00:85 raises state 11
+    }
     if(last!==state){changes.push([pc,state]);last=state;}
     if(pc===0xf10 || pc===0x1490 || pc===0x200 || pc===0x26a)trace.push([pc,state,r[0xc763]]);
     if(pc===0x26a)throw stop;
@@ -3541,7 +3552,7 @@ test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()
     }
   },3000000,true);
   const base=call.save();
-  for(let gate=0;gate<16;gate++)for(outcome of ['win','loss'])for(answer of [0,1]){
+  for(start of [false,true])for(let gate=0;gate<16;gate++)for(outcome of ['win','loss'])for(answer of [0,1]){
     call.restore(base);r.fill(0,0xc000);
     r[0xff88]=r[0x2100]=7;
     r.set([0xcb,0,0xc9],0xc0e9);

@@ -89,3 +89,15 @@
 ```sh
 node --test --test-name-pattern='00:85 state 11|packed states|状態書込' tests/item_runtime.test.mjs tests/travel_lock.test.mjs tests/travel_alternate.test.mjs
 ```
+
+### 状態 11 と Start メニュー
+
+**00:85 と 01:E6 の調査経路では、状態 11 の加算から減算までにフィールドのメニューを開く機会を確認できなかった。** 一方、フィールドに 1 を持ち込んだ対照試験では、そのまま保存できた。
+
+- [フィールド側の対照試験](../tests/travel_lock.test.mjs)では 07:5FF9 と 07:6233、状態 11 が 0・1・2（上位の状態 10 は A）、保存先 3 枠の計 18 条件で 00:3039 に Start を入力。[通常メニューの操作手順](TRAVEL-LOCK.md#移動禁止中にstartから保存できるか)で 01:5471 → 6686 → 67B6 に到達し、保存先とメニュー終了後の C2FE が元の値と一致した。ROM 全体で 67B6 への直接 CALL は 01:54F2 のみ。間接呼出の網羅はしていない。
+- [会話・戦闘の試験](../tests/item_runtime.test.mjs)では 00:85 の上記 64 条件それぞれに、加算直後に FF89 に Start（08）を一度入れる条件を追加した。計 128 試行で、11 が 1 の間に 00:3039、31E1、01:5471、6686、67B6 のいずれも通らず、復帰先も同じだった。5FF9 からの連続試験でも、01:E6 を含め、11 が初期値と異なる間にこれらの入口を通らなかった。
+- フィールドでは 00:1A5D から 3039、同じ周回の 1A6C から会話処理 391D を呼ぶ。3039 では入力の bit 2 を先に調べ、bit 3 が Start 分岐 31E1。試験は戦闘準備・描画等を省略しており、全フレームの実入力やほかのイベントまで保証しない。
+
+```sh
+node --test --test-name-pattern='5FF9 paths|00:85 state|Start saves' tests/item_runtime.test.mjs tests/travel_lock.test.mjs
+```

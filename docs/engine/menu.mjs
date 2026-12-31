@@ -3,7 +3,7 @@ import {stock,saleItem,enabled,hintText} from './field.mjs';
 import {layout} from './kana.mjs';
 
 // The inspector keeps project labels even when the tile font cannot draw them.
-const readings=new Map([['通行証','つうこうしょう'],['銛','もり'],['斧','おの'],['盾','たて'],['カニのこうら','かにのこうら'],['剣','けん'],['鎧','よろい'],['灯台守','とうだいもり']]);
+const readings=new Map([['森の鍵','もりのかぎ'],['通行証','つうこうしょう'],['銛','もり'],['斧','おの'],['盾','たて'],['カニのこうら','かにのこうら'],['剣','けん'],['鎧','よろい'],['灯台守','とうだいもり']]);
 export function shortName(name,fallback){
   const text=readings.get(name)??name;
   if(text.length<=8&&!/\s/.test(text)){

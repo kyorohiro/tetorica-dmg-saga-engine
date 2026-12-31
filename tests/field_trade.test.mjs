@@ -31,7 +31,9 @@ test('rewards, cancellation, pause, full HP, herb purchase and insufficient fund
   assert.deepEqual([s.paused,s.gold,s.wounds],[true,12,4]);
   play('pa');
   assert.deepEqual([s.receipt,s.gold,s.wounds],[1,4,0]);
+  assert.equal(s.restoredHp,4);
   play('aala');
+  assert.equal(s.restoredHp,undefined);
   assert.deepEqual([s.receipt,s.gold],[3,4]);
   play('aldala');
   assert.deepEqual([s.receipt,s.gold,s.medicine],[1,0,3]);

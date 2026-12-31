@@ -280,7 +280,7 @@ try {
   await page.reload();
   await page.click('#resume');
   await switchTo('wasm');
-  assert.match(await read('speech'),/購入しました/);
+  assert.match(await read('speech'),/購入しました.*残金 4 G/);
   for(const k of ['a','ArrowLeft','ArrowDown','a','ArrowLeft','a']) await press(k);
   assert.match(await read('speech'),/防具屋.*鎧.*所持金が足りません/);
   // Restore the injured party for the independent inn route.
@@ -296,6 +296,7 @@ try {
   await page.click('#resume');
   await switchTo('wasm');
   await press('a');
+  assert.match(await read('speech'),/HP 全回復 \+4.*残金 4 G/);
   assert.match(await read('party'),/HP 12\/12.*4 G/);
   await press('a');
   for(let i=0;i<18;i++) await press('ArrowLeft');
@@ -875,12 +876,16 @@ try {
   await page.click('#applyEdit');
   await press('a');
   assert.match(await page.getAttribute('.screen canvas','aria-label'),/かかっている/);
+  await page.evaluate(()=>document.querySelector('#motion').checked=true);
   for(const k of ['a','ArrowLeft','ArrowLeft','ArrowUp','a']) await press(k);
+  assert.match(await read('speech'),/森の鍵 を入手/);
   assert.equal(await read('state-key'),'所持 × 1');
   assert.equal(await read('state-unlocked'),'OFF');
   await press('a');
   await press('a');
   assert.match(await page.getAttribute('.screen canvas','aria-label'),/からっぽ/);
+  assert.doesNotMatch(await read('speech'),/を入手/);
+  await page.evaluate(()=>document.querySelector('#motion').checked=false);
   for(const k of ['a','ArrowRight','ArrowRight','ArrowUp','a']) await press(k);
   assert.equal(await read('state-unlocked'),'ON');
   await press('a');

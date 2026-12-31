@@ -19,7 +19,11 @@ test('generated key and door keep shared events and reject blocked destinations'
   const s=start(w);
   for(const k of ['action','action']) input(w,s,k);
   assert.equal(s.map,'wood');
-  for(const k of ['left','left','up','action','action','action']) input(w,s,k);
+  for(const k of ['left','left','up','action']) input(w,s,k);
+  assert.equal(s.chestLoot,'key');
+  input(w,s,'action');
+  input(w,s,'action');
+  assert.equal(s.chestLoot,undefined);
   assert.match(s.dialogue,/からっぽ/);
   for(const k of ['action','right','right','up','action']) input(w,s,k);
   assert.equal(s.map,'spring');

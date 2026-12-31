@@ -101,6 +101,7 @@ export function execute(world,s,onBranch) {
     }
     case 'SAY': s.dialogue=a; result=a; break;
     case 'GIVE':
+      if(s.event.actor && s.lastActor?.kind==='chest' && !s.items.includes(a)) s.chestLoot=a;
       give(world,s,a);
       result=a; break;
     case 'SET': s.flags[a]=true; result=a+' = 1'; break;
@@ -169,6 +170,8 @@ function interact(world,s,key) {
 // One input per call. A paused event advances only with Step.
 export function input(world,s,key,observeTurn) {
   if(!s.paused&&(key==='action'||Object.hasOwn(directions,key))) {delete s.victory; delete s.loot;}
+  if((!s.paused&&(key==='action'||(!s.dialogue&&Object.hasOwn(directions,key))))||
+     (s.paused&&key==='step'&&s.dialogue)) delete s.chestLoot;
   s.moved=0;
   if(s.cleared) return;
   if(key==='removeArmor'||key==='unequip'||key.startsWith('equip:')){
@@ -209,13 +212,14 @@ export function input(world,s,key,observeTurn) {
       else if(s.gold<s.price) s.receipt=2;
       else {
         s.gold-=s.price;
-        if(inn) s.wounds=0;
+        if(inn){s.restoredHp=s.wounds; s.wounds=0;}
         else if(item) give(world,s,item);
         else s.medicine++;
         s.receipt=1;
       }
       return;
     }
+    delete s.restoredHp;
     s.service=s.price=s.choice=s.receipt=0;
   } else if(s.battle){
     if(key==='pause') s.paused=!s.paused;

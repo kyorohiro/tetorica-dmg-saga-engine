@@ -49,6 +49,7 @@ export function scene(ctx,s,menu,offer,loot,report,elapsed){
     return;
   }
   function message(text){dialogue((x,y,w,h,c)=>rect(x,y+100,w,Math.min(h,44-y),c),text);}
+  const paid='-'+s.price+'G のこり '+s.gold+'G';
   if(offer){
     rect(0,0,160,144);
     rect(2,2,156,140,3);
@@ -67,18 +68,25 @@ export function scene(ctx,s,menu,offer,loot,report,elapsed){
       label(148-price.length*8,y,price);
     });
     if(offer.comparison) label(12,84,offer.comparison);
-    if(s.receipt) message(['','てにいれた！','おかねが たりない。','もう もっている。'][s.receipt]);
+    if(s.receipt) message(['',offer.label+' をてにいれた！\n'+paid,'おかねが たりない。','もう もっている。'][s.receipt]);
     else confirmUse(offer.owned?'もう もっている。':'かいますか？',s.choice);
     return;
   }
   if(s.service){
     const inn=s.service===1;
     if(s.receipt){
-      message(['',inn?'げんきに なった！':'くすりを てにいれた！',
+      message(['',(inn?'たいりょく +'+s.restoredHp:'くすり +1')+'\n'+paid,
         'おかねが たりない。',inn?'げんき いっぱい！':'もちきれない。'][s.receipt]);
     } else {
       confirmUse((inn?'とまる？ ':'くすりを かう？ ')+s.price+'G',s.choice);
     }
+    return;
+  }
+  if(s.chestLoot&&!s.battle&&!s.cleared&&!s.victory){
+    rect(2,4,156,26);
+    rect(4,6,152,22,3);
+    label(25,16,loot+' をてにいれた！');
+    rect(11,17,7,1); rect(14,14,1,7); rect(13,16,3,3);
     return;
   }
   if((s.victory||loot)&&!s.battle&&!s.cleared){

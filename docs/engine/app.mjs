@@ -57,8 +57,9 @@ async function load(){
 }
 function draw(previous,progress=16){
   drawField(previous,progress);
-  if(menu||s.service||s.battle||s.cleared||s.victory||s.loot)
-    scene(ctx,s,menu,shopOffer(world,s),s.loot&&shortName(world.state.items[s.loot],'どうぐ'));
+  const item=s.loot??s.chestLoot;
+  if(menu||s.service||s.battle||s.cleared||s.victory||item)
+    scene(ctx,s,menu,shopOffer(world,s),item&&shortName(world.state.items[item],'どうぐ'));
 }
 function drawField(previous,progress){
   if(!active){
@@ -78,6 +79,23 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let frame,foot=0;
 function paint(previous){
   cancelAnimationFrame(frame);
+  // Sweep a highlight along the result window without redrawing field VRAM.
+  const purchase=s.receipt===1&&previous.receipt!==1;
+  const opened=s.chestLoot&&previous.chestLoot!==s.chestLoot;
+  if((purchase||opened)&&!menu&&!s.battle&&!s.cleared&&!s.victory&&$('#motion').checked){
+    draw(s);
+    const started=performance.now(),y=purchase?102:4;
+    function shine(now){
+      const t=Math.max(0,(now-started)/320);
+      ctx.fillStyle='#000';
+      ctx.fillRect(2,y,156,2);
+      if(t>=1) return;
+      ctx.fillStyle='#fff';
+      ctx.fillRect(2+Math.floor(136*t),y,20,1);
+      frame=requestAnimationFrame(shine);
+    }
+    return shine(started);
+  }
   const report=previous.report;
   if(report&&$('#motion').checked){
     const started=performance.now();
@@ -155,7 +173,8 @@ function render(previous=s){
   }
   if(s.victory?.gold!==undefined) $('#speech').textContent+=' · '+s.victory.gold+' G 獲得';
   if(s.loot) $('#speech').textContent+=' · '+world.state.items[s.loot]+' を入手';
-  if(s.victory||s.loot) ctx.canvas.setAttribute('aria-label',$('#speech').textContent+(s.dialogue?'「'+s.dialogue+'」':''));
+  if(s.chestLoot) $('#speech').textContent+=' · '+world.state.items[s.chestLoot]+' を入手';
+  if(s.victory||s.loot||s.chestLoot) ctx.canvas.setAttribute('aria-label',$('#speech').textContent+(s.dialogue?'「'+s.dialogue+'」':''));
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;
@@ -222,9 +241,10 @@ function render(previous=s){
     control('action').disabled=s.paused;
     control('action').textContent=s.receipt?'A　次へ':'A　決定';
     control('step').disabled=true;
-    const result=[(multiple?'↑↓ 商品 / ':'')+'← はい / → いいえ · '+(s.choice?'はい':'いいえ'),offer?'購入しました':inn?'HP 全回復':'薬草 +1',
+    const result=[(multiple?'↑↓ 商品 / ':'')+'← はい / → いいえ · '+(s.choice?'はい':'いいえ'),offer?'購入しました':inn?'HP 全回復 +'+s.restoredHp:'薬草 +1',
       '所持金が足りません',offer?'すでに持っています':inn?'HP は満タンです':'薬草は持ちきれません'][s.receipt];
-    const status=(s.paused?'Resume で再開 · ':'')+(offer?.detail??(inn?'宿屋':'薬屋'))+' · '+s.price+' G · '+result;
+    const status=(s.paused?'Resume で再開 · ':'')+(offer?.detail??(inn?'宿屋':'薬屋'))+' · '+s.price+' G · '+result+
+      (s.receipt===1?' · 残金 '+s.gold+' G':'');
     $('#speech').textContent=status;
     ctx.canvas.setAttribute('aria-label',status);
   }
@@ -318,7 +338,7 @@ function send(key){
   else if(historyKeys.length<=limit) historyKeys.push(key);
   $('#saved').textContent=historyKeys.length>limit?'保存可能な操作数を超えました':'';
 
-  const previous={map:s.map,x:s.x,y:s.y};
+  const previous={map:s.map,x:s.x,y:s.y,receipt:s.receipt,chestLoot:s.chestLoot};
   if(key==='reset'){s=start(world);foot=0;}
   else {
     if(key==='action'&&!s.paused&&alive(s.battle))

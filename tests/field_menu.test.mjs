@@ -37,3 +37,30 @@ test('non-combat projects show the bag, paginate and retain custom names outside
     assert.ok(x>=0&&y>=0&&x+width<=160&&y+height<=144);
   }},s,{...p,page,total:pages.length}));
 });
+
+test('quest directions follow map and progress without treating the shield as proof',()=>{
+  const s=start(adventure);
+  const page=()=>menuPages(adventure,s).at(-1);
+  assert.match(page().description,/わたしもりに はなす.*はなばたけ/);
+  s.items.push('shield','shell','pass');
+  assert.match(page().description,/はしを わたり.*こうらを みせる/);
+  s.map='cape';
+  assert.match(page().description,/とうだいもり.*にしの わたしば/);
+  s.flags.light=s.flags.shown=true;
+  assert.match(page().description,/ほうこく.*つりびと · たっせい！/);
+  const w=structuredClone(adventure);
+  w.quests.push(...w.quests);
+  assert.deepEqual(menuPages(w,s).filter(p=>p.name==='いらい').map(p=>p.rows.length),[6,2]);
+});
+
+test('quest references and tile labels are checked on import and editing',async()=>{
+  const {parseProject}=await import('../docs/engine/project.mjs');
+  const {removeState,checkRemoval}=await import('../docs/engine/editing.mjs');
+  const w=structuredClone(adventure);
+  assert.throws(()=>removeState(w,'flags','shown'),/依頼/);
+  assert.throws(()=>checkRemoval(w,'cape'),/依頼/);
+  for(const patch of [{done:'unknown'},{name:'灯台'},{steps:[]},{steps:[{when:'pass',text:'あ'}]},
+    {steps:[{text:'あ'.repeat(18)}]}]){
+    assert.throws(()=>parseProject(JSON.stringify({...w,quests:[{...w.quests[0],...patch}]})));
+  }
+});

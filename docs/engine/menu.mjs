@@ -1,5 +1,5 @@
 import {party,weapons,equipped} from './combat.mjs';
-import {stock,saleItem} from './field.mjs';
+import {stock,saleItem,enabled,hintText} from './field.mjs';
 import {layout} from './kana.mjs';
 
 // The inspector keeps project labels even when the tile font cannot draw them.
@@ -84,5 +84,15 @@ export function menuPages(w,s){
   }
   equipment(weapons(w),'equipped','attack',team.attack-(weapon?.attack??0),'ぶき','攻撃','素手','unequip');
   equipment(c?.armor??[],'armor','defense',0,'ぼうぐ','防御','防具なし','removeArmor');
+  for(let i=0;i<(w.quests?.length??0);i+=3){
+    const rows=[],details=[];
+    for(const q of w.quests.slice(i,i+3)){
+      const done=enabled(s,q.done);
+      const next=done?'たっせい！':hintText(q.steps,s);
+      rows.push([q.name,q.optional?'よりみち':'ほんぺん'],[next,'']);
+      details.push((q.optional?'寄り道':'本編')+' · '+q.name+' · '+next);
+    }
+    pages.push({name:'いらい',rows,description:details.join(' ／ ')});
+  }
   return pages;
 }

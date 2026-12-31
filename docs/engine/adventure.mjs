@@ -38,11 +38,25 @@ river.npcs=[river.npc,{kind:'chest',name:'宝箱',script:'weapon',openWhen:'spea
 delete river.npc;
 river.npcs.push({kind:'chest',name:'盾の宝箱',script:'shield',openWhen:'shield',x:7,y:6});
 river.npcs.push({name:'釣り人',script:'angler',x:2,y:6,walk:'down'});
+story.state.flags.shown='釣り人にこうらを見せた';
+story.quests=[
+  {name:'とうだい',done:'report',steps:[
+    {when:'light',text:'にしの わたしもりに ほうこく'},
+    {map:'cape',text:'とうだいもりに はなす'},
+    {when:'pass',text:'はしを わたり ひがしへ'},
+    {text:'わたしもりに はなす'}
+  ]},
+  {name:'つりびと',optional:true,done:'shown',steps:[
+    {map:'cape',text:'にしの わたしばへ もどる'},
+    {when:'shell',text:'つりびとに こうらを みせる'},
+    {text:'はなばたけで こがにを たおす'}
+  ]}
+];
 story.scripts.angler=[
   ['HAS','shell',6],
   ['IF','light',4],['SAY','ひがしの とうだいが くらいよ。\nこがにの こうらを みせてね。'],['END'],
   ['SAY','あかりが みえる！\nこがにの こうらを みせてね。'],['END'],
-  ['HAS','shield',10],['GIVE','shield'],['SAY','いい こうらだ！\nおれいに たてを あげよう。'],['END'],
+  ['SET','shown'],['HAS','shield',11],['GIVE','shield'],['SAY','いい こうらだ！\nおれいに たてを あげよう。'],['END'],
   ['SAY','その たてを だいじにね。'],['END']
 ];
 story.scripts.weapon=[

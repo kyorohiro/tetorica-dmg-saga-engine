@@ -65,6 +65,7 @@ export function checkRemoval(w,id){
   for(const [script,code] of Object.entries(w.scripts)) code.forEach(([op,target],pc)=>{
     if(op==='WARP'&&target===id) refs.push(script+' PC '+pc+' (WARP)');
   });
+  for(const q of w.quests??[]) if(q.steps.some(h=>h.map===id)) refs.push('依頼 '+q.name);
   w.hints?.forEach((h,i)=>{if(h.map===id) refs.push('案内文 hints['+i+']');});
   if(refs.length) throw Error(id+' を削除できません。参照先を変更してください。 '+refs.join('、'));
 }
@@ -143,6 +144,7 @@ export function removeState(w,group,id){
   if(w.combat?.growth?.flag===id) refs.push('成長');
   if(w.state.bridge===id) refs.push('橋');
   if(w.state.lamp===id) refs.push('灯台');
+  for(const q of w.quests??[]) if(q.done===id||q.steps.some(h=>h.when===id)) refs.push('依頼 '+q.name);
   w.hints?.forEach((h,i)=>{if(h.when===id) refs.push('案内文 '+(i+1));});
   for(const [name,code] of Object.entries(w.scripts)) code.forEach(([op,arg],pc)=>{
     if(['HAS','GIVE','BUY','GOODS','IF','SET'].includes(op)&&arg===id) refs.push(name+' PC '+pc+' ('+op+')');

@@ -32,7 +32,7 @@ function check(ok,where){
 export function parseProject(text){
   check(new TextEncoder().encode(text).length<=maxBytes,'容量（128 KiB 以下）');
   const w=JSON.parse(text);
-  check(fields(w,['format','title','state','hints','combat','sprites','terrain','buildings','start','maps','scripts']) && w.format==='tetorica-field-1' &&
+  check(fields(w,['format','title','state','hints','quests','combat','sprites','terrain','buildings','start','maps','scripts']) && w.format==='tetorica-field-1' &&
     fields(w.start,['map','x','y','facing']) && record(w.maps) && record(w.scripts),'形式');
   if(!('state' in w)) w.state=legacyState();
   check(fields(w.state,['items','flags','bridge','lamp']),'state');
@@ -95,6 +95,17 @@ export function parseProject(text){
   check(names.length<=16 && names.every(validId),'scripts');
   const ids=Object.keys(w.maps);
   check(ids.length>=1 && ids.length<=maxMaps && ids.every(validId),'maps');
+  if('quests' in w){
+    check(Array.isArray(w.quests)&&w.quests.length<=16,'quests');
+    const line=(v,n)=>label(v)&&v.length<=n&&!v.includes('\n')&&layout(v);
+    for(const q of w.quests){
+      check(fields(q,['name','done','optional','steps'])&&line(q.name,8)&&bits.includes(q.done)&&
+        (!('optional' in q)||typeof q.optional==='boolean')&&Array.isArray(q.steps)&&
+        q.steps.length>0&&q.steps.length<=32&&q.steps.every(h=>fields(h,['when','map','text'])&&
+          line(h.text,17)&&(!('when' in h)||bits.includes(h.when))&&(!('map' in h)||ids.includes(h.map)))&&
+        !q.steps.at(-1).when&&!q.steps.at(-1).map,'依頼 quests');
+    }
+  }
   if('hints' in w) check(Array.isArray(w.hints)&&w.hints.length<=32&&w.hints.every(h=>
     fields(h,['when','map','text'])&&label(h.text)&&(!('when' in h)||bits.includes(h.when))&&
     (!('map' in h)||ids.includes(h.map))),'hints');

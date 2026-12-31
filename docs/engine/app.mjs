@@ -211,7 +211,7 @@ function render(previous=s){
       '薬草を1個使って HP を '+menu.heal+' 回復しますか？　← はい / → いいえ · '+(menu.yes?'はい':'いいえ'):
       menu.description;
     $('#speech').textContent=description;
-    $('#next').textContent='メニュー · '+(!menu.confirm&&menu.total>1?'矢印で切り替え · ':'')+'M で戻る';
+    $('#next').textContent='メニュー · '+(!menu.confirm&&menu.total>1?'矢印で切り替え · ':'')+(menu.page===0&&world.quests?.length?'← 依頼 · ':'')+'M で戻る';
     ctx.canvas.setAttribute('aria-label',menu.name+' '+(menu.page+1)+'/'+menu.total+' '+description);
   }
   $('#events tbody').replaceChildren(...s.trace.map(({script,pc,op,result})=>{

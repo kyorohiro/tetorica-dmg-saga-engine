@@ -41,8 +41,11 @@ export const stateIds=w=>[...Object.keys(w.state.items),...Object.keys(w.state.f
 export const enabled=(s,id)=>s.items.includes(id)||s.flags[id]===true;
 export const bridgeOpen=(w,s)=>!w.state.bridge || enabled(s,w.state.bridge);
 export const lampLit=(w,s)=>!!w.state.lamp && enabled(s,w.state.lamp);
+export function hintText(hints,s){
+  return hints?.find(h=>(!h.map||h.map===s.map)&&(!h.when||enabled(s,h.when)))?.text;
+}
 export function objective(w,s){
-  return w.hints?.find(h=>(!h.map||h.map===s.map)&&(!h.when||enabled(s,h.when)))?.text;
+  return hintText(w.hints,s);
 }
 
 export function start(world) {

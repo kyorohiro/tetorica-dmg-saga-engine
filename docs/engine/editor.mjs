@@ -1,3 +1,4 @@
+import {layout} from './kana.mjs';
 import {skills,weapons} from './combat.mjs';
 import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
@@ -137,29 +138,66 @@ export function editProject(world,map,apply){
     condition($('bridgeCondition'),draft.state,'bridge','常に渡れる');
     condition($('lampCondition'),draft.state,'lamp','常に消灯');
     $('addHint').disabled=hints.length>=32;
-    $('hints').replaceChildren(...hints.map((h,i)=>{
-      const row=line(),num=i+1;
-      function choice(key,label,none){
-        const el=document.createElement('select');
-        el.setAttribute('aria-label','案内文 '+num+' '+label);
-        if(key==='map') el.className='mapChoice';
-        return condition(el,h,key,none);
-      }
-      row.append(String(num),choice('map','地図','全地図'),choice('when','条件','条件なし'),text(h,'text','案内文 '+num));
-      for(const delta of [-1,1]){
-        const b=button(delta<0?'↑':'↓',()=>{
-          hints.splice(i,1);
-          hints.splice(i+delta,0,h);
-          story();
-        });
-        b.disabled=!hints[i+delta];
-        b.title=delta<0?'優先度を上げる':'優先度を下げる';
-        row.append(b);
-      }
-      row.append(button('削除',()=>{hints.splice(i,1);story();}));
-      return row;
+    function hintRows(list,prefix,quest=false){
+      return list.map((h,i)=>{
+        const row=line(),title=prefix+' '+(i+1);
+        const fixed=quest&&i===list.length-1;
+        function choice(key,label,none){
+          const el=document.createElement('select');
+          el.setAttribute('aria-label',title+' '+label);
+          if(key==='map') el.className='mapChoice';
+          return condition(el,h,key,none);
+        }
+        const input=text(h,'text',title);
+        if(quest) input.maxLength=17;
+        if(fixed) row.append('その他',input);
+        else {
+          row.append(String(i+1),choice('map','地図','全地図'),choice('when','条件','条件なし'),input);
+          for(const delta of [-1,1]){
+            const b=button(delta<0?'↑':'↓',()=>{
+              list.splice(i,1);
+              list.splice(i+delta,0,h);
+              story();
+            });
+            b.disabled=!list[i+delta]||(quest&&i+delta===list.length-1);
+            b.title=delta<0?'優先度を上げる':'優先度を下げる';
+            row.append(b);
+          }
+          row.append(button('削除',()=>{list.splice(i,1);story();}));
+        }
+        return row;
+      });
+    }
+    $('hints').replaceChildren(...hintRows(hints,'案内文'));
+    const quests=draft.quests??[];
+    $('addQuest').disabled=!ids.length||quests.length>=16;
+    $('quests').replaceChildren(...quests.map((q,i)=>{
+      const box=document.createElement('fieldset'),row=line(),prefix='依頼 '+(i+1);
+      const name=text(q,'name',prefix+' 名前');
+      name.maxLength=8;
+      const done=condition(document.createElement('select'),q,'done','選択');
+      done.options[0].disabled=true;
+      done.setAttribute('aria-label',prefix+' 達成条件');
+      const optional=document.createElement('input'),label=document.createElement('label');
+      optional.type='checkbox';
+      optional.checked=!!q.optional;
+      optional.onchange=()=>q.optional=optional.checked;
+      label.append(optional,'寄り道');
+      const add=button('＋ 行き先',()=>{
+        q.steps.splice(-1,0,{map,text:'つぎの ばしょ'});
+        story();
+      });
+      add.disabled=q.steps.length>=32;
+      row.append(prefix,name,label,'達成条件',done,add,button('依頼を削除',()=>{quests.splice(i,1);story();}));
+      box.append(row,...hintRows(q.steps,prefix+' 行き先',true));
+      return box;
     }));
   }
+  $('addQuest').onclick=()=>{
+    (draft.quests??=[]).push({name:'いらい',done:stateIds(draft)[0],steps:[{text:'はなしを きく'}]});
+    story();
+    $('quests').querySelector('fieldset:last-child input').select();
+  };
   for(const [key,group] of [['addItem','items'],['addFlag','flags']]){
     $(key).onclick=()=>{
       addState(draft,group);
@@ -175,7 +213,17 @@ export function editProject(world,map,apply){
   $('storyEdit').onclick=()=>{story();$('story').showModal();};
   function validStory(){
     const blank=[...$('story').querySelectorAll('input:enabled')].find(el=>!el.value.trim()||!el.validity.valid);
-    if(!blank) return true;
+    if(!blank){
+      for(const el of $('quests').querySelectorAll('input:not([type=checkbox])')){
+        try {layout(el.value);} catch {
+          if(!$('story').open) $('story').showModal();
+          $('storyStatus').textContent=el.getAttribute('aria-label')+' はひらがなで入力してください。';
+          el.focus();
+          return false;
+        }
+      }
+      return true;
+    }
     if(!$('story').open) $('story').showModal();
     $('storyStatus').textContent=blank.getAttribute('aria-label')+(blank.type==='number'?' は1〜255の整数で指定してください。':' を入力してください。');
     blank.focus();

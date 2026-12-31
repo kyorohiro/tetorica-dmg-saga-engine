@@ -109,7 +109,7 @@
 <button>戻る</button></form>
 </dialog>
 <dialog id="editor" aria-labelledby="editHeading">
-<div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="terrainEdit">地形の絵</button><button id="buildingEdit">建物の絵</button><button id="peopleEdit">人物の絵</button><button id="enemyEdit">敵・行動</button><button id="storyEdit">アイテム・装備・フラグ・案内文</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
+<div class="bar"><h2 id="editHeading">フィールド編集</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="terrainEdit">地形の絵</button><button id="buildingEdit">建物の絵</button><button id="peopleEdit">人物の絵</button><button id="enemyEdit">敵・行動</button><button id="storyEdit">アイテム・装備・フラグ・案内文・依頼</button><button id="cancelEdit">キャンセル</button><button id="applyEdit">反映して試す</button></div>
 <p id="editStatus" role="status"></p>
 <div class="editGrid">
 <section>
@@ -167,7 +167,7 @@
 <p id="foeError" role="alert"></p>
 </dialog>
 <dialog id="story" aria-labelledby="storyTitle">
-<div class="bar"><h2 id="storyTitle">アイテム・装備・フラグ・案内文</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="storyDone">編集に戻る</button></div>
+<div class="bar"><h2 id="storyTitle">アイテム・装備・フラグ・案内文・依頼</h2><button data-history="undo" title="Ctrl / ⌘ Z">取り消す</button><button data-history="redo" title="Ctrl / ⌘ Shift Z">やり直す</button><button id="storyDone">編集に戻る</button></div>
 <p id="storyStatus" role="status"></p>
 <div class="bar"><button id="addItem">＋ アイテム</button><button id="addFlag">＋ フラグ</button><small id="bitCount"></small></div>
 <div class="editGrid"><section><h2>アイテム</h2><div id="items"></div></section><section><h2>フラグ</h2><div id="flags"></div></section></div>
@@ -175,6 +175,9 @@
 <div class="bar"><h2>案内文</h2><button id="addHint">＋ 案内文</button></div>
 <p>地図と所持・進行条件の両方に合う最初の一行を表示します。共通の案内は最後に置いてください。</p>
 <div id="hints"></div>
+<div class="bar"><h2>メニューの依頼</h2><button id="addQuest">＋ 依頼</button></div>
+<p>名前は8文字、行き先は17文字までのひらがなで入力。上から最初に条件が合う行を表示します。達成条件を満たすと行き先が「たっせい！」に変わります。</p>
+<div id="quests"></div>
 </dialog>
 <dialog id="target" aria-labelledby="targetTitle">
 <div class="bar"><h2 id="targetTitle">移動先のマスを選択</h2><button id="cancelTarget">戻る</button></div>

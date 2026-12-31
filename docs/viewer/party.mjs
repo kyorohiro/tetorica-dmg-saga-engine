@@ -1,4 +1,4 @@
-import {dialogue} from './dialogue.mjs';
+import {dialogue,eventRoutes} from './dialogue.mjs';
 import {drawTiles} from './terrain.mjs';
 import {attributeExits,evaluate,exits,hex} from './maps.mjs';
 import {textRun} from './text.mjs';
@@ -31,17 +31,9 @@ export function indexRecruitments(files,rom) {
       const found=new Set();
       // Try one observed range boundary at a time. Never assume a member
       // was recruited just because a preview started with state 00 set.
-      const tried=new Set();
-      const queue=[{initial:{},answers:[],inputs:[]}];
-      for(const {initial,answers,inputs} of queue){
-        const {steps,end}=dialogue(rom,entry,Object.assign(new Uint8Array(32),initial),answers);
+      for(const {initial,answers,inputs,steps} of eventRoutes(rom,entry)){
         let selection=[];
         for(const s of steps) {
-          if(s.op===0x15 && !s.pass && !Object.keys(initial).length && s.min<=s.max) {
-            const key=s.id+':'+s.min;
-            if(!tried.has(key)) queue.push({initial:{[s.id]:s.min},answers:[],inputs:[]});
-            tried.add(key);
-          }
           if(s.id===0 && s.after!=null) {
             if(s.op===0x14) selection=[];
             if(s.op===0x14 || selection.length) selection.push({bank:s.bank,pc:s.pc,state:s.after});
@@ -53,9 +45,6 @@ export function indexRecruitments(files,rom) {
             initial,answers,inputs,changes,selection:selection.slice(),bank:s.bank,pc:s.pc});
           found.add(s.member);
         }
-        if(answers.length>=6) continue;
-        const options={choice:[0,1],search:[0,1],battle:[0],creation:[0]}[end];
-        for(const value of options??[]) queue.push({initial,answers:[...answers,value],inputs:[...inputs,end]});
       }
     });
   }

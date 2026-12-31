@@ -590,7 +590,7 @@ function previewScript(out,result,player,talk,replay) {
       out.append(block);
     }
     const trace=document.createElement('details');
-    trace.open=!!replay?.selection || !blocks.length;
+    trace.open=!!replay || !blocks.length;
     const summary=document.createElement('summary');
     summary.textContent='命令の流れ（'+steps.length+'件）';
     const list=document.createElement('ol');
@@ -641,7 +641,7 @@ function previewScript(out,result,player,talk,replay) {
       if (s.op===0x34) action+=' · 仲間の作成（01:5006、枠1〜3）'+
         (s.creationComplete ? ' · 作成完了と仮定して復帰（メンバー情報は未反映）' : '');
       if (s.op===0x4d) action+=' · 入力待ち後に 00:0200 へ';
-      if(replay?.selection && [...replay.selection,replay].some(p=>p.bank===s.bank && p.pc===s.pc)) {
+      if(replay && [...(replay.selection??[]),replay].some(p=>p.bank===s.bank && p.pc===s.pc)) {
         const mark=document.createElement('mark');
         mark.textContent=label+action;
         item.append(mark);

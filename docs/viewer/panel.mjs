@@ -80,12 +80,11 @@ export function projectPanel({selectMap,current,previewScript}) {
   }
   function battleView(data) {
     out.append(element('h2','イベントからの戦闘 · '+data.events.length+' 経路'),
-      element('p','状態をすべて 0 とし、はい／いいえを最大 4 回まで辿った最初の戦闘。未探索の分岐があります。'));
+      element('p','入口ごとに命令 09 に届く仮入力を1例ずつ表示します。配置条件や移動の可否は含みません。'));
     for(const call of data.events) {
       const {source,index}=events()[call.eventIndex];
-      const answers=call.answers.map(a=>a?'いいえ':'はい').join(' → ');
-      row(button(source+' '+index+' → Event',()=>show('events',null,call.eventIndex,call.answers)),
-        answers,hex(call.bank)+':'+hex(call.pc)+'　09 '+hex(call.argument),
+      row(button(source+' '+index+' → Event',()=>show('events',null,call.eventIndex,call)),
+        assumptions(call),hex(call.bank)+':'+hex(call.pc)+'　09 '+hex(call.argument),
         call.argument===255?'抽選（FF）':formationLink(call.argument));
     }
     out.append(element('h2','遭遇時の編成抽選'));
@@ -277,7 +276,7 @@ export function projectPanel({selectMap,current,previewScript}) {
   function assumptions(route) {
     const labels={battle:['戦闘復帰 C763 = 0'],choice:['はい','いいえ'],search:['不一致','一致'],creation:['作成完了']};
     const state=Object.entries(route.initial).map(([id,n])=>'状態 '+hex(Number(id))+' = '+n);
-    return [...(state.length?state:['全状態 0']),...route.inputs.map((key,i)=>labels[key][route.answers[i]])].join(' · ');
+    return [...(state.length?state:['全状態 0']),...route.inputs.map((key,i)=>labels[key]?.[route.answers[i]]??(key==='C2A1'?'再戦回数':key)+' = '+route.answers[i])].join(' · ');
   }
   function entranceText(route,index) {
     const {cells,x,y,condition,slot}=departureEntrance(project.files,project.rom,route);
@@ -477,7 +476,7 @@ export function projectPanel({selectMap,current,previewScript}) {
           const b=button(title,()=>{
             list.querySelector('.active')?.classList.remove('active');
             b.classList.add('active');
-            preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?' · Battle の状態 0 で再現。再選択で Map の状態を使用。':'');
+            preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?' · Battle · '+assumptions(replay)+'。再選択で Map の状態を使用。':'');
             previewScript(preview,entry,undefined,undefined,replay);
             if(replay?.selection) preview.prepend(memberLink(replay.returnState??replay.selection.at(-1).state),' ← Party　');
             replay=undefined;

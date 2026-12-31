@@ -1,25 +1,22 @@
 import {fifthMember} from './party.mjs';
 import {enemyRecord,abilityRecord} from './enemies.mjs';
 import {hex} from './maps.mjs';
-import {dialogue} from './dialogue.mjs';
+import {eventRoutes} from './dialogue.mjs';
 
-// Inspect the first battle reachable from each direct entry with zero state.
-// Stop at other unresolved inputs. Keep the answers so the path can be replayed.
+// Keep one replay per entry and battle instruction, preferring zero state.
 function calls(rom, events) {
   const result=[];
   events.forEach(({entry},eventIndex)=>{
     if(entry.kind!=='script') return;
-    function walk(answers) {
-      const {steps,end}=dialogue(rom,entry,new Uint8Array(32),answers);
-      if(end==='choice' && answers.length<4) {
-        walk([...answers,0]);
-        walk([...answers,1]);
-      } else if(end==='battle') {
-        const {bank,pc,encounter}=steps.at(-1);
-        result.push({eventIndex,bank,pc,answers,argument:encounter});
-      }
+    const found=new Map();
+    for(const {initial,answers,inputs,steps,end} of eventRoutes(rom,entry,{battleIndex:true})){
+      if(end!=='battle') continue;
+      const {bank,pc,encounter}=steps.at(-1);
+      const key=bank+':'+pc;
+      if(found.has(key) && (Object.keys(initial).length || !Object.keys(found.get(key).initial).length)) continue;
+      found.set(key,{eventIndex,bank,pc,initial,answers,inputs,argument:encounter});
     }
-    walk([]);
+    result.push(...found.values());
   });
   return result;
 }

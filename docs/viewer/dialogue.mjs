@@ -455,3 +455,29 @@ export function terrainBranch(rom,entry,values) {
   const target=event.saved ? undefined : rom[0x18000+event.destination]+256*rom[0x18001+event.destination];
   return {check,call,event:{...event,target}};
 }
+
+// Replay each entry with at most one nonzero starting state and six responses.
+export function* eventRoutes(rom,entry,{battleIndex=false}={}) {
+  const tried=new Set();
+  const queue=[{initial:{},answers:[],inputs:[]}];
+  for(const route of queue){
+    const {initial,answers,inputs}=route;
+    const {steps,end}=dialogue(rom,entry,Object.assign(new Uint8Array(32),initial),answers);
+    yield {...route,steps,end};
+    if(!Object.keys(initial).length) for(const s of steps){
+      if(s.op!==0x15 || s.min>s.max) continue;
+      // A battle can sit outside the accepted range (e.g. state 1F).
+      const value=s.pass?s.max+1:s.min;
+      if(s.pass && !battleIndex || value>15) continue;
+      const key=s.id+':'+value;
+      if(!tried.has(key)) queue.push({initial:{[s.id]:value},answers:[],inputs:[]});
+      tried.add(key);
+    }
+    if(answers.length>=6) continue;
+    const last=steps.at(-1);
+    const counter=battleIndex && end==='counter';
+    const options=counter ? [last.threshold,last.op===0x44?last.threshold^1:last.threshold-1]
+      : {choice:[0,1],search:[0,1],battle:[0],creation:[0]}[end];
+    for(const value of options??[]) queue.push({initial,answers:[...answers,value],inputs:[...inputs,counter?last.field:end]});
+  }
+}

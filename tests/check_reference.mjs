@@ -40,7 +40,12 @@ for(const m of partyRows) for(const route of m.departures) {
 }
 const battles=project.ids.map(id=>project.files.get('battles/'+id+'.json'));
 assert.equal(battles.filter(b=>b.slots.length).length,136);
-assert.equal(battles.flatMap(b=>b.events).length,67);
+const routes=battles.flatMap(b=>b.events);
+assert.equal(routes.length,92);
+assert.equal(routes.filter(r=>r.argument===255).length,22);
+assert.equal(routes.filter(r=>r.initial[31]===1).length,20);
+assert.equal(routes.filter(r=>r.initial[0]===9).length,2);
+assert.equal(routes.filter(r=>r.inputs.includes('C2A1')).length,3);
 for(const {slots} of battles) if(slots.length)
   assert.deepEqual(slots.map(s=>s.weight),[10,17,34,68,68,34,17,8]);
 assert.deepEqual(project.files.get('formations/FF.json').maps,[0x62bc,0x62d3,0x62ea]);
@@ -102,6 +107,15 @@ try {
   await page.click('[data-path="battles/634C.json"]');
   const resource=page.locator('#resource');
   const click=text=>resource.getByRole('button',{name:text,exact:true}).first().click();
+  for(const [map,condition,formation] of [['5B4B','状態 00 = 9','DC'],['5A5E','状態 1F = 1','06'],['5FC9','再戦回数 = 1','02']]){
+    await page.click('[data-path="battles/'+map+'.json"]');
+    await resource.locator('.fileRow').filter({hasText:condition}).first().locator('button').first().click();
+    assert.ok((await resource.textContent()).includes(condition));
+    assert.ok((await resource.locator('article details[open] mark').textContent()).includes('戦闘 $'+formation));
+    await click('編成 '+formation);
+    await click('07:'+map);
+  }
+  await page.click('[data-path="battles/634C.json"]');
   await resource.locator('.fileRow button').first().click();
   assert.equal(await page.textContent('#path'),'events/634C.json');
   await click('編成 00');

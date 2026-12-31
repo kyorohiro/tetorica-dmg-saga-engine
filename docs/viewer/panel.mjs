@@ -269,6 +269,11 @@ export function projectPanel({selectMap,current,previewScript}) {
     const path='party/'+hex(state)+'.json';
     return button(hex(state)+' · '+project.files.get(path).name,()=>show('party',path));
   }
+  function assumptions(route) {
+    const labels={battle:['戦闘復帰 C763 = 0'],choice:['はい','いいえ'],search:['不一致','一致'],creation:['作成完了']};
+    const state=Object.entries(route.initial).map(([id,n])=>'状態 '+hex(Number(id))+' = '+n);
+    return [...(state.length?state:['全状態 0']),...route.inputs.map((key,i)=>labels[key][route.answers[i]])].join(' · ');
+  }
   function partyView(data) {
     out.append(element('h2','5人目 · '+data.name+'　加入時 HP '+data.hp),
       element('p','命令 38 が状態 00 の値 $'+hex(data.state)+' から ID $'+hex(data.id)+' を選択。加入時の初期値を表示しています。'),
@@ -284,6 +289,17 @@ export function projectPanel({selectMap,current,previewScript}) {
     });
     const others=[...project.files.values()].filter(m=>m.name===data.name && m.slots && m.state!==data.state);
     for(const m of others) row('同名の加入データ',memberLink(m.state),'HP '+m.hp);
+    out.append(element('h2','加入・再設定の参照元 · '+data.recruitments.length),
+      element('p','入口を選ぶと、下記の仮定で状態 00 の変更と命令 38 を表示します。実際の到達条件は未確認です。'));
+    const address=s=>hex(s.bank)+':'+hex(s.pc);
+    for(const route of data.recruitments) {
+      const {source,index}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
+      row(button('07:'+route.map+' · '+source+' '+index+' → '+route.event,()=>{
+        $('#filter').value='';
+        selectMap(mapWithId(route.map));
+        show('events',null,route.eventIndex,route);
+      }),assumptions(route),[...route.selection,route].map(address).join(' → '));
+    }
   }
   function abilityView(data) {
     out.append(element('h2','能力 '+hex(data.id)+' · '+data.name),
@@ -389,8 +405,9 @@ export function projectPanel({selectMap,current,previewScript}) {
           const b=button(title,()=>{
             list.querySelector('.active')?.classList.remove('active');
             b.classList.add('active');
-            preview.textContent=title+(replay?' · Battle の状態 0 で再現。再選択で Map の状態を使用。':'');
+            preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?' · Battle の状態 0 で再現。再選択で Map の状態を使用。':'');
             previewScript(preview,entry,undefined,undefined,replay);
+            if(replay?.selection) preview.prepend(memberLink(replay.selection.at(-1).state),' ← Party　');
             replay=undefined;
           });
           list.append(b);

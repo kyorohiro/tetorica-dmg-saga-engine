@@ -1,3 +1,4 @@
+import {dialogue} from '../docs/viewer/dialogue.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -15,6 +16,18 @@ assert.equal(events.length,218);
 const refs=events.flatMap(([,v])=>v);
 assert.equal(refs.length,1505);
 assert.equal(refs.filter(r=>r.entry.kind==='script').length,614);
+const partyRows=[...project.files].filter(([key])=>key.startsWith('party/')).map(([,m])=>m);
+assert.deepEqual(partyRows.map(m=>m.recruitments.length),[2,1,1,1,1,1,2,3,1,8,3]);
+assert.deepEqual(partyRows[0].recruitments[0].selection.map(s=>s.state),[2,1]);
+assert.deepEqual(partyRows[3].recruitments[0].initial,{2:2});
+for(const m of partyRows) for(const route of m.recruitments) {
+  const {entry}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
+  const {steps}=dialogue(rom,entry,Object.assign(new Uint8Array(32),route.initial),route.answers);
+  const at=steps.findIndex(s=>s.bank===route.bank && s.pc===route.pc && s.member===m.id);
+  assert.ok(at>0);
+  assert.equal(steps[at].op,0x38);
+  assert.equal(steps.slice(0,at).findLast(s=>s.id===0 && s.after!=null).after,m.state);
+}
 const battles=project.ids.map(id=>project.files.get('battles/'+id+'.json'));
 assert.equal(battles.filter(b=>b.slots.length).length,136);
 assert.equal(battles.flatMap(b=>b.events).length,67);
@@ -141,6 +154,15 @@ try {
   assert.equal(await page.textContent('#path'),'abilities/7C.json');
   await click('0B · めがみ');
   assert.equal(await page.textContent('#path'),'party/0B.json');
+  await resource.getByRole('button',{name:/^07:6233 .*01:E6/}).first().click();
+  assert.equal(await page.textContent('#path'),'events/6233.json');
+  assert.match(await resource.locator('details[open] mark').first().textContent(),/0A:728A/);
+  assert.match(await resource.locator('details[open] mark').last().textContent(),/0B:47CE.*EB/);
+  await click('0B · めがみ');
+  await page.click('[data-path="party/04.json"]');
+  await resource.getByRole('button',{name:/^07:4DAD .*00:1A/}).click();
+  assert.match(await resource.textContent(),/状態 02 = 2/);
+  assert.match(await resource.locator('mark').last().textContent(),/0A:4C8E.*E4/);
   await page.click('[data-view=sound]');
   assert.equal(await page.locator('#resource>div').count(),17);
   await page.click('[data-folder=banks] summary');

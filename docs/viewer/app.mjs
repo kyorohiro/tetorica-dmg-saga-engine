@@ -578,8 +578,8 @@ function defeatView(steps,player) {
 
 function previewScript(out,result,player,talk,replay) {
   const heading=out.textContent;
-  const state=replay ? new Uint8Array(32) : values;
-  show(replay??[]);
+  const state=replay ? Object.assign(new Uint8Array(32),replay.initial) : values;
+  show(replay?.answers??replay??[]);
   function show(answers) {
     out.textContent=heading;
     const {steps,end}=dialogue(rom,result,state,answers);
@@ -590,7 +590,7 @@ function previewScript(out,result,player,talk,replay) {
       out.append(block);
     }
     const trace=document.createElement('details');
-    trace.open=!blocks.length;
+    trace.open=!!replay?.selection || !blocks.length;
     const summary=document.createElement('summary');
     summary.textContent='命令の流れ（'+steps.length+'件）';
     const list=document.createElement('ol');
@@ -641,7 +641,11 @@ function previewScript(out,result,player,talk,replay) {
       if (s.op===0x34) action+=' · 仲間の作成（01:5006、枠1〜3）'+
         (s.creationComplete ? ' · 作成完了と仮定して復帰（メンバー情報は未反映）' : '');
       if (s.op===0x4d) action+=' · 入力待ち後に 00:0200 へ';
-      item.textContent=label+action;
+      if(replay?.selection && [...replay.selection,replay].some(p=>p.bank===s.bank && p.pc===s.pc)) {
+        const mark=document.createElement('mark');
+        mark.textContent=label+action;
+        item.append(mark);
+      } else item.textContent=label+action;
       if (s.events) {
         for (const event of s.events) {
           const line=document.createElement('div');

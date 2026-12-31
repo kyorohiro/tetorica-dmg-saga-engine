@@ -84,4 +84,5 @@ story.scripts.guard.splice(8,3,
 story.hints[0].text='渡し守への報告を終えました。';
 story.hints[1].text='灯台の南西に宿・薬・斧・武器屋・防具屋。M で装備。西岸の渡し守へ。';
 story.hints[3].text='橋の手前の宝箱に銛。小ガニのこうらは釣り人へ。橋を渡って東の灯台へ。';
+story.hints.at(-1).text='東の灯台に明かりを取り戻そう。まずは目の前の渡し守に A で話しかけよう。';
 export const adventure=parseProject(JSON.stringify(story));

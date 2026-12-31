@@ -3,14 +3,14 @@ import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer,shortName} from './menu.mjs';
 import {turnReport} from './turn.mjs';
 import {scene} from './scene.mjs';
-import {drawTitle} from './title.mjs';
+import {drawTitle,drawHomecoming} from './title.mjs';
 import {editProject} from './editor.mjs';
 import {analyze} from './reach.mjs';
 import {createFerry} from './wasm.mjs';
 import {inspector} from './inspect.mjs';
 import {ferry} from './ferry.mjs';
 import {maxBytes,parseProject} from './project.mjs';
-import {fieldKeys,start,input,firstDifference,actors,actorKey,facingActor,bridgeOpen,objective} from './field.mjs';
+import {fieldKeys,start,input,firstDifference,actors,actorKey,facingActor,bridgeOpen,lampLit,objective} from './field.mjs';
 import {display,walkPose} from './draw.mjs';
 
 let menu=null;
@@ -55,8 +55,12 @@ async function load(){
   $('#wasm').textContent='C / WASM';
   $('#wasm').disabled=false;
 }
+function homecoming(){
+  return s.cleared&&lampLit(world,s);
+}
 function draw(previous,progress=16){
   drawField(previous,progress);
+  if(homecoming()) return drawHomecoming(ctx);
   const item=s.loot??s.chestLoot;
   if(menu||s.service||s.battle||s.cleared||s.victory||item)
     scene(ctx,s,menu,shopOffer(world,s),item&&shortName(world.state.items[item],'どうぐ'));
@@ -79,6 +83,16 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let frame,foot=0;
 function paint(previous){
   cancelAnimationFrame(frame);
+  if(homecoming()&&!previous.cleared&&$('#motion').checked){
+    drawField(s,16);
+    const start=performance.now();
+    function sail(now){
+      const progress=Math.max(0,Math.min(1,(now-start)/1800));
+      drawHomecoming(ctx,progress);
+      if(progress<1) frame=requestAnimationFrame(sail);
+    }
+    return sail(start);
+  }
   // Sweep a highlight along the result window without redrawing field VRAM.
   const purchase=s.receipt===1&&previous.receipt!==1;
   const opened=s.chestLoot&&previous.chestLoot!==s.chestLoot;
@@ -223,7 +237,7 @@ function render(previous=s){
       return side+foe.name+' '+hp+'/'+foe.hp+' → '+(targetsAlly(b,foe)?c.ally.name:'あなた')+
         (b.partner?' '+move(b,foe).cue:'')+(move(b,foe).poison?'【毒】':'');
     }
-    const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
+    const status=s.cleared?(homecoming()?'クリア · 灯台の明かりを頼りに船が帰ってきた！ · A でタイトルへ':'クリア · A でタイトルへ'):!alive(b)?'敗北 · A で再挑戦':
       (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+[forecast(b.foe,b.enemy,false),forecast(b.partner,b.partnerHp,true)].filter(Boolean).join(' / ')+
       (b.partner&&b.allyMax?' · '+[b.hp&&('あなた→'+(b.target?'右':'左')),b.allyHp&&(c.ally.name+'→'+(b.allySelected?'全体':b.allyTarget?'右':'左'))].filter(Boolean).join(' / '):'')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
@@ -338,7 +352,7 @@ function send(key){
   else if(historyKeys.length<=limit) historyKeys.push(key);
   $('#saved').textContent=historyKeys.length>limit?'保存可能な操作数を超えました':'';
 
-  const previous={map:s.map,x:s.x,y:s.y,receipt:s.receipt,chestLoot:s.chestLoot};
+  const previous={map:s.map,x:s.x,y:s.y,receipt:s.receipt,chestLoot:s.chestLoot,cleared:s.cleared};
   if(key==='reset'){s=start(world);foot=0;}
   else {
     if(key==='action'&&!s.paused&&alive(s.battle))

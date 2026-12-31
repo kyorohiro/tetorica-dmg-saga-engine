@@ -116,7 +116,8 @@ export function scene(ctx,s,menu,offer,loot){
   function member(y,ally,hp,max,guard){
     const chosen=b.selectAlly===ally&&hp;
     const target=targetsAlly(b)===ally&&hp;
-    label(9,y,ally?'なかま':'あなた');
+    const poison=ally?b.allyPoison:b.poison;
+    label(9,y,poison?'どく'+poison:ally?'なかま':'あなた');
     rect(36,y,48,7);
     rect(37,y+1,46,5,3);
     rect(38,y+2,Math.round(44*hp/max),3,1);

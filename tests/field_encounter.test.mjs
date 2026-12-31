@@ -189,3 +189,57 @@ test('split attacks can end both foes in one turn, passive assists follow the he
   const b=(await run(w))('adta').battle;
   assert.deepEqual([b.enemy,b.partnerHp,b.target,b.allyTarget],[3,0,false,false]);
 });
+
+function venom({pair=false,ally=false}={}){
+  const w=structuredClone(adventure);
+  w.scripts.guard=ally?[['SET','light'],['END']]:[['GIVE','spear'],['END']];
+  w.maps.river.encounter={enemy:0,chance:100,...(pair?{partner:2}:{})};
+  for(const i of [0,2]){
+    const e=w.combat.enemies[i];
+    e.hp=50;
+    e.moves=Array.from({length:4},(_,j)=>({
+      cue:'つめ！',damage:1,counter:false,target:ally?'ally':'hero',poison:j===0
+    }));
+  }
+  return parseProject(JSON.stringify(w));
+}
+
+test('poison starts next turn, ignores subsequent guarding and expires after two ticks',async()=>{
+  const go=await run(venom());
+  const b=go('ada').battle;
+  assert.deepEqual([b.hp,b.poison],[8,2]);
+  go('ra');
+  assert.deepEqual([b.hp,b.poison],[7,1]);
+  go('aa');
+  assert.deepEqual([b.hp,b.poison],[6,0]);
+  go('a');
+  assert.deepEqual([b.hp,b.poison],[6,0]);
+});
+
+test('guard and parry prevent poison, medicine clears it before the next tick',async()=>{
+  for(const key of ['r','b']){
+    const go=await run(venom());
+    const b=go('ad'+key+'a').battle;
+    assert.deepEqual([b.hp,b.poison],[9,0]);
+  }
+  const go=await run(venom({ally:true}));
+  const b=go('ada').battle;
+  assert.deepEqual([b.hp,b.poison,b.allyHp,b.allyPoison],[9,0,7,2]);
+  go('uda');
+  assert.deepEqual([b.allyHp,b.allyPoison],[7,0]);
+});
+
+test('two doses refresh once, poison can defeat the party and retry clears it',async()=>{
+  const w=venom({pair:true});
+  w.combat.hp=6;
+  w.combat.enemies[0].moves[1].poison=true;
+  const go=await run(w);
+  const s=go('adaa');
+  assert.deepEqual([s.battle.hp,s.battle.poison],[1,2]);
+  go('ra');
+  assert.equal(s.battle.hp,0);
+  go('a');
+  assert.deepEqual([s.battle.hp,s.battle.poison],[6,0]);
+  w.combat.enemies[0].moves[0].poison=1;
+  assert.throws(()=>parseProject(JSON.stringify(w)),/行動/);
+});

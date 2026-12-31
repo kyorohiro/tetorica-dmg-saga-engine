@@ -28,6 +28,7 @@ typedef struct {
     bool paused,dialogue,guard,cleared;
     int hp,enemy,turn,foe,partner,partner_hp; /* partner is a one-based enemy slot */
     bool target,ally_target;
+    int poison,ally_poison;
     int ally_hp,medicine,stock,heal; /* heal: 0 none, 1 hero, 2 ally */
     bool ally_guard,select_ally,skill_selected,skill_spent;
     int equipped,armor,gold,xp,wounds,service,price,choice,receipt;

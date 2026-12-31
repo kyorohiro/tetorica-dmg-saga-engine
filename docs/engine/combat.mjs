@@ -34,7 +34,7 @@ export function battle(w,s,index=0,partnerIndex){
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=team.assist?rules(w).ally.hp??0:0;
   return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,allyTarget:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
-    allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
+    poison:0,allyPoison:0,allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
 export const targetsAlly=(b,foe=focus(b))=>!b.hp||!!(b.allyHp&&move(b,foe).target==='ally');
@@ -83,6 +83,7 @@ export function fight(w,s,key){
     const heal=w.combat.medicine.heal;
     if(b.heal) b.allyHp=Math.min(b.allyMax,b.allyHp+heal);
     else b.hp=Math.min(b.team.hp,b.hp+heal);
+    b[b.heal?'allyPoison':'poison']=0;
     s.medicine--;
   }
   const skill=b.selected?b.skill:null;
@@ -118,17 +119,28 @@ export function fight(w,s,key){
     return;
   }
   if(!b.enemy||!b.partnerHp) b.target=b.allyTarget=!b.enemy;
-  let parry=skill==='parry';
+  let parry=skill==='parry',poison=false,allyPoison=false;
   for(const foe of [b.enemy&&b.foe,b.partnerHp&&b.partner]){
     if(!foe||!alive(b)) continue;
-    const damage=move(b,foe).damage;
+    const strike=move(b,foe);
     if(targetsAlly(b,foe)){
-      if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-damage);
-    }else if(!b.guard){
-      if(parry) parry=false;
-      else b.hp=Math.max(0,b.hp-Math.max(1,damage-b.team.defense));
+      if(b.allyGuard) continue;
+      b.allyHp=Math.max(0,b.allyHp-strike.damage);
+      allyPoison ||= !!strike.poison;
+    }else{
+      if(b.guard) continue;
+      if(parry){parry=false;continue;}
+      b.hp=Math.max(0,b.hp-Math.max(1,strike.damage-b.team.defense));
+      poison ||= !!strike.poison;
     }
   }
+  // Resolve the previous dose once per turn before refreshing it.
+  function tick(hp,status,hit){
+    if(b[status]&&b[hp]) b[hp]--;
+    b[status]=!b[hp]?0:hit?2:Math.max(0,b[status]-1);
+  }
+  tick('hp','poison',poison);
+  tick('allyHp','allyPoison',allyPoison);
   b.heal=null;
   if(!b.hp||!b.allyHp) b.selectAlly=!!b.allyHp;
   b.turn++;
@@ -163,6 +175,6 @@ export function combatBytes(w,bits){
   }
   bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,0,0,
     slot(growth?.flag),growth?.hp??0,growth?.attack??0,ally?.hp??0,w.combat?.medicine?.count??0,w.combat?.medicine?.heal??0]);
-  enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,(+m.counter)|(m.target==='ally'?2:0)])],12+i*18));
+  enemies.forEach((e,i)=>bytes.set([e.hp,e.moves.length,...e.moves.flatMap(m=>[m.damage,(+m.counter)|(m.target==='ally'?2:0)|(m.poison?4:0)])],12+i*18));
   return bytes;
 }

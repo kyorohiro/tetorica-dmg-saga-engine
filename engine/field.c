@@ -24,6 +24,12 @@ static bool counters(const World *w,const Field *s,bool right,bool ally){
     bool hit_ally=!s->hp || (s->ally_hp && (flags&2));
     return (flags&1) && hit_ally==ally;
 }
+static void tick_poison(int *hp,int *remaining,bool hit){
+    if(*remaining && *hp) --*hp;
+    if(!*hp) *remaining=0;
+    else if(hit) *remaining=2;
+    else if(*remaining) --*remaining;
+}
 static int gains(const unsigned char *c,const Field *s){
     if(!c[XP_OFFSET]) return field_enabled(s,c[6])?1:0;
     int n=0;
@@ -33,6 +39,7 @@ static int gains(const unsigned char *c,const Field *s){
 static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
     s->foe=id;
+    s->poison=s->ally_poison=0;
     s->target=s->ally_target=false;
     s->partner=s->script==NO_SCRIPT?c[PARTNER_OFFSET+s->map]:0;
     s->partner_hp=s->partner?enemy(w,s->partner-1)[0]:0;
@@ -247,6 +254,8 @@ void field_input(const World *w, Field *s, enum Key key) {
             int cap=s->heal==2?c[9]:max_hp;
             *hp+=c[11];
             if(*hp>cap) *hp=cap;
+            if(s->heal==2) s->ally_poison=0;
+            else s->poison=0;
             s->medicine--;
         }
         if(field_enabled(s,c[2]) && (!c[9] || s->ally_hp) && s->heal!=2 &&
@@ -263,7 +272,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         if(s->partner_hp<0) s->partner_hp=0;
         if(s->enemy || s->partner_hp){
             if(!s->enemy || !s->partner_hp) s->target=s->ally_target=!s->enemy;
-            bool parry=use==1;
+            bool parry=use==1,poison[2]={false,false};
             for(int i=0;i<2 && (s->hp || s->ally_hp);i++){
                 if(!(i?s->partner_hp:s->enemy)) continue;
                 const unsigned char *attacker=enemy(w,i?s->partner-1:s->foe);
@@ -272,10 +281,13 @@ void field_input(const World *w, Field *s, enum Key key) {
                 if(hit_ally?s->ally_guard:s->guard) continue;
                 if(!hit_ally && parry){ parry=false; continue; }
                 int *hp=hit_ally?&s->ally_hp:&s->hp;
+                if(strike[1]&4) poison[hit_ally]=true;
                 int damage=strike[0]-(hit_ally?0:defense(w,s->armor));
                 *hp-=damage>0?damage:1;
                 if(*hp<0) *hp=0;
             }
+            tick_poison(&s->hp,&s->poison,poison[0]);
+            tick_poison(&s->ally_hp,&s->ally_poison,poison[1]);
             if(!s->hp || !s->ally_hp) s->select_ally=s->ally_hp>0;
             s->turn++;
             return;
@@ -290,6 +302,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             if(s->gold>9999) s->gold=9999;
             s->wounds=max_hp-(s->hp?s->hp:1);
         }
+        s->poison=s->ally_poison=0;
         s->partner=0;
         s->target=s->ally_target=false;
         s->skill_spent=false;

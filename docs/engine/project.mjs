@@ -81,7 +81,8 @@ export function parseProject(text){
         [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
       layout(e.kana);
       for(const m of e.moves){
-        check(fields(m,['cue','damage','counter','target'])&&label(m.cue)&&!m.cue.includes('\n')&&
+        check(fields(m,['cue','damage','counter','target','poison'])&&label(m.cue)&&!m.cue.includes('\n')&&
+          (!('poison' in m)||typeof m.poison==='boolean')&&
           (!('target' in m)||['hero','ally'].includes(m.target))&&byte(m.damage)&&typeof m.counter==='boolean',e.name+' の行動');
         layout(m.cue);
       }

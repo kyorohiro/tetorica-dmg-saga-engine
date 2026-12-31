@@ -457,7 +457,8 @@ try {
   await lastMove.locator('.cue input').fill('とびかかる！');
   await lastMove.locator('input[type=number]').fill('5');
   await lastMove.locator('select').selectOption('ally');
-  await lastMove.locator('input[type=checkbox]').check();
+  await lastMove.getByText('反撃可').locator('input').check();
+  await lastMove.getByText('毒').locator('input').check();
   for(let i=0;i<3;i++) await page.locator('#moves .bar').nth(3-i).getByText('↑').click();
   await page.click('#copyFoe');
   await page.click('#deleteFoe');
@@ -503,7 +504,7 @@ try {
   assert.equal(story.combat.enemies[1].drop,'mail');
   assert.equal(story.combat.enemies[1].name,'浜ガニ');
   assert.equal(story.combat.enemies[1].sprite,'crab');
-  assert.deepEqual(story.combat.enemies[1].moves[0],{cue:'とびかかる！',damage:5,target:'ally',counter:true});
+  assert.deepEqual(story.combat.enemies[1].moves[0],{cue:'とびかかる！',damage:5,target:'ally',counter:true,poison:true});
   await page.setInputFiles('#file',{name:'test.json',mimeType:'application/json',buffer:Buffer.from(storyText)});
   await page.waitForFunction(()=>document.querySelector('#project').textContent.includes('読み込み完了'));
   await switchTo('wasm');
@@ -511,9 +512,12 @@ try {
   assert.deepEqual(await page.locator('.screen canvas').evaluate(c=>[32,125].map(x=>
     c.getContext('2d').getImageData(x,24,1,1).data[0])),[255,0]);
   assert.match(await read('speech'),/浜ガニ 7\/7/);
+  assert.match(await read('speech'),/【毒】/);
   assert.match(await page.getAttribute('.screen canvas','aria-label'),/とびかかる！/);
   await press('a');
   assert.match(await read('speech'),/HP 4\/9/);
+  assert.match(await read('speech'),/あなた 毒 残り2回/);
+  await checkShades(".screen canvas",[0,85,255]);
   await switchTo('js');
   await page.click('#restore');
   await page.setViewportSize({width:1440,height:960});

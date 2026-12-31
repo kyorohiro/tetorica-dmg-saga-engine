@@ -117,14 +117,16 @@ export function editEnemies(world,index,refresh){
       row.innerHTML='<code></code><label class="cue">予告（かな17文字）<input></label>'+
         '<label>ダメージ <input type="number" min="1" max="255"></label>'+
         '<label>対象 <select><option value="hero">主人公</option><option value="ally">仲間</option></select></label>'+
-        '<label><input type="checkbox">反撃可</label>';
+        '<label><input type="checkbox">反撃可</label><label><input type="checkbox">毒</label>';
       row.firstChild.textContent=i+1;
-      const [cue,damage,counter]=row.querySelectorAll('input');
+      const [cue,damage,counter,poison]=row.querySelectorAll('input');
       bind(cue,m,'cue');
       bind(damage,m,'damage');
       const target=row.querySelector('select');
       target.value=m.target??'hero';
       target.onchange=()=>m.target=target.value;
+      poison.checked=!!m.poison;
+      poison.onchange=()=>{if(poison.checked) m.poison=true;else delete m.poison;};
       counter.checked=m.counter;
       counter.onchange=()=>m.counter=counter.checked;
       for(const [text,delta] of [['↑',-1],['↓',1],['削除',0]]){

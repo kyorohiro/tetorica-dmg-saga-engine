@@ -179,12 +179,13 @@ function render(previous=s){
       if(!hp) return '';
       const side=b.partner?((selectedTarget(b)===right?'▶ ':'')+(right?'右 ':'左 ')):'';
       return side+foe.name+' '+hp+'/'+foe.hp+' → '+(targetsAlly(b,foe)?c.ally.name:'あなた')+
-        (b.partner?' '+move(b,foe).cue:'');
+        (b.partner?' '+move(b,foe).cue:'')+(move(b,foe).poison?'【毒】':'');
     }
     const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
       (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+[forecast(b.foe,b.enemy,false),forecast(b.partner,b.partnerHp,true)].filter(Boolean).join(' / ')+
       (b.partner&&b.allyMax?' · '+[b.hp&&('あなた→'+(b.target?'右':'左')),b.allyHp&&(c.ally.name+'→'+(b.allyTarget?'右':'左'))].filter(Boolean).join(' / '):'')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
+      (b.poison?' · あなた 毒 残り'+b.poison+'回':'')+(b.allyPoison?' · '+c.ally.name+' 毒 残り'+b.allyPoison+'回':'')+
       '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
       ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(!b.selectAlly&&b.selected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;

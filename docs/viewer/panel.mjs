@@ -346,6 +346,18 @@ export function projectPanel({selectMap,current,previewScript}) {
         entranceText(route,index),timing+' · '+address(route)+' · '+hex(data.state)+' → 00',
         (route.initial[0]===data.state?'開始時の在籍者を解除':'途中で加入した '+data.name+' を解除')+' · '+assumptions(route));
     }
+    if(data.departures.some(r=>r.map==='6233')){
+      const note=element('details','');
+      note.append(element('summary','07:6233 · 入口から歩いた結果（原本）'),
+        element('p','状態 0F = 3 で転送を直接指定。左32、上12の相手を調べた結果です。'),
+        element('p','06:4E は南向き、06:BF と 06:CA は北向きで話しかけます。06:BF で状態 0D が 10 以上のときは、手前の NPC 6（01:E8）で止まります。'),
+        element('div','状態 0D = 0 → NPC 3 · 00:8E'),
+        element('div','状態 0D ≠ 0、11 = 1 → NPC 7 · 01:E6'),
+        element('div','状態 0D = 3、11 = 0 → NPC 9 · 01:E6'),
+        element('div','その他（11 = 0）→ 空きマス'),
+        element('p','06:4E で状態 0D = 0 のときは、北向きでも NPC 1 から 00:8E を起動できます。NPC 2 への会話は未確認です。'));
+      out.append(note);
+    }
   }
   function abilityView(data) {
     out.append(element('h2','能力 '+hex(data.id)+' · '+data.name),

@@ -201,6 +201,10 @@ try {
   assert.equal(await resource.locator('details[open] mark').count(),5);
   await click('06 · ちちおや');
   assert.equal(await page.textContent('#path'),'party/06.json');
+  await page.click('[data-path="party/0A.json"]');
+  await resource.getByText('07:6233 · 入口から歩いた結果（原本）').click();
+  assert.ok(await resource.getByText(/NPC 7 · 01:E6/).isVisible());
+  assert.ok(await resource.getByText(/NPC 9 · 01:E6/).isVisible());
   await page.click('[data-path="party/05.json"]');
   await click('イベント 01:EC');
   assert.match(await resource.locator('mark').last().textContent(),/0A:787E/);

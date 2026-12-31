@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {baseline,inventory} from '../docs/viewer/maps.mjs';
+import {baseline,inventory,evaluate} from '../docs/viewer/maps.mjs';
 
 const file='w/roms/SaGa2.gb';
 const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
@@ -24,10 +24,16 @@ test('SM83 消去前の 06:BF から 00:04 を越えて 00:8E へ',local,async()
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,0x21ea,0x20db,0x1ec2,
     0x2104,0x2155,0x29e2,0x1a6f,0x3249,0x212c,0x2178]);
   const events=[],moves=[],stop=Error();
-  let exploring=false;
+  let exploring=false,probe=false,slot;
   const display=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   const call=createCpu(a=>{
     const pc=a,r=ram;
+    if(probe && pc===0x3077){
+      const regs=call.save().registers;
+      assert.equal(regs[4],0xc6);
+      slot=1+(regs[5]>>4);
+    }
+    if(probe && pc===0x391d && r[0xc443]===1) throw stop;
     if(exploring && pc===0x391d && !r[0xc443]){
       events.push([...position(),r[0xc442],r[0xc2fd]]);
       if(r[0xc442]!==4) throw stop;
@@ -58,11 +64,13 @@ test('SM83 消去前の 06:BF から 00:04 を越えて 00:8E へ',local,async()
   ram[0xc2fb]=1;
   ram[0xc2d9]=67;
   const initial=ram.slice(),base=call.save();
-  function enter(id,n){
+  function enter(id,n,d=0,f=0){
     exploring=false;
     ram.set(initial);call.restore(base);
     events.length=moves.length=0;
     ram[0xc2fd]=0xe0+n;
+    ram[0xc2fc]=d;
+    ram[0xc2fe]=f;
     ram.set([id,id===0x90?0:6],0xc442);
     call(0x391d);
     exploring=true;
@@ -105,6 +113,48 @@ test('SM83 消去前の 06:BF から 00:04 を越えて 00:8E へ',local,async()
     assert.deepEqual(moves,[[6,0x4d]]);
     assert.deepEqual([map(),...position(),events.length],[0x6233,32,42,0]);
   }
+
+  // Probe each entrance from its own arrival point. No coordinate writes.
+  // 3183 returns the slot in HL. NPC 7 and 9 both send 01:E6.
+  const {rows}=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===0x6233);
+  const detour='UUUUUULUULUUUUULUULLUUUUUUUUUULUUUUUUURRUUURRUUURR';
+  probe=true;
+  for(const id of [0x4e,0xbf,0xca]) for(let d=0;d<16;d++) for(const f of [0,1]){
+    enter(id,3,d,f);
+    assert.equal(map(),0x6233);
+    const fromNorth=id===0x4e;
+    if(id===0xca) walk(detour);
+    if(id===0xbf) walk('U'.repeat(d>=10?14:27));
+    const blocked=id===0xbf && d>=10;
+    const y=blocked?26:fromNorth?11:13;
+    assert.deepEqual(position(),[32,y]);
+    const npc=blocked?6:d===0?3:f?7:d===3?9:null;
+    const direction=fromNorth?'D':'U';
+    if(!npc){
+      walk(direction);
+      assert.deepEqual(position(),[32,12]);
+      continue;
+    }
+    function talk(key,target){
+      slot=null;
+      walk(key);
+      assert.deepEqual(position(),[32,y]);
+      ram[0xff89]=1;
+      assert.throws(()=>call(0x1a43),e=>e===stop);
+      const values=new Uint8Array(32);
+      values[13]=d;
+      values[17]=f;
+      const row=evaluate(rows,values,[]).find(r=>r.slot===slot);
+      assert.equal(row.number,target);
+      assert.deepEqual([ram[0xc443],ram[0xc442]],[row.type,row.event]);
+    }
+    talk(direction,npc);
+    if(fromNorth && d===0){
+      enter(id,3,d,f);
+      talk('U',1);
+    }
+  }
+  probe=false;
 
   for(const id of [0x90,0x75]){
     enter(id,3);

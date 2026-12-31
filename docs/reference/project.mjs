@@ -1,6 +1,14 @@
 import {hex, openRom} from '../viewer/maps.mjs';
 import {commands} from '../viewer/terrain.mjs';
 
+import {scriptEntry} from '../viewer/movement.mjs';
+import {musicChoices} from '../viewer/dialogue.mjs';
+
+function link(rom, type, number) {
+  const entry=scriptEntry(rom,type,number);
+  return {type,number,entry};
+}
+
 const size = 0x4000;
 export async function importProject(file) {
   const {rom, maps} = await openRom(file);
@@ -17,6 +25,15 @@ export async function importProject(file) {
       return placements.get(row.pc);
     }));
   }
+  for (const {address,rows,entries} of maps) {
+    const events=[
+      ...rows.map(r=>({source:'NPC',index:r.number,...link(rom,r.type,r.event)})),
+      ...entries.map(r=>({source:'地形',index:r.index,...link(rom,r.type,r.arg),
+        target:r.target,saved:r.saved}))
+    ];
+    if (events.length) files.set('events/'+hex(address)+'.json',events);
+  }
+  files.set('sound/music-menu.json',musicChoices(rom));
   function assemble() {
     const bytes = new Uint8Array(16*size);
     for (let i=0; i<16; i++) bytes.set(files.get('banks/'+hex(i)+'.bin'),i*size);
@@ -30,5 +47,5 @@ export async function importProject(file) {
     return bytes;
   }
   if (!assemble().every((v,i)=>v===rom[i])) throw Error('復元結果が原本と一致しません。');
-  return {files, assemble, ids:maps.map(m=>hex(m.address))};
+  return {rom,maps,files, assemble, ids:maps.map(m=>hex(m.address))};
 }

@@ -1,0 +1,178 @@
+import {hex} from './maps.mjs';
+import {clearGame,closeGame,openGame} from '../reference/app.mjs';
+
+const $=s=>document.querySelector(s);
+function element(tag,text) {
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+}
+function button(text,action) {
+  const b=element('button',text);
+  b.onclick=action;
+  return b;
+}
+
+export function projectPanel({selectMap,current,previewScript}) {
+  let project, dirty;
+  const tabs=$('#tabs'), out=$('#resource');
+  const id=()=>hex(current().address);
+  const pathFor=folder=>folder+'/'+id()+'.json';
+  const events=()=>project.files.get(pathFor('events'))??[];
+  const mapWithId=key=>project.maps.find(m=>hex(m.address)===key);
+
+  function load(next) {
+    clearGame();
+    project=next;
+    dirty=false;
+    $('#files').hidden=tabs.hidden=$('#path').hidden=!next;
+    $('aside').append($('#mapList'));
+    $('#folders').replaceChildren();
+    out.replaceChildren();
+    if(!next) return;
+    $('#fileCount').textContent=next.files.size+' files';
+    const groups=new Map();
+    for(const path of next.files.keys()) {
+      const [folder,name]=path.split('/');
+      if(!groups.has(folder)) groups.set(folder,[]);
+      groups.get(folder).push(name);
+    }
+    for(const folder of ['maps','npc','events','sound','banks']) {
+      const names=groups.get(folder);
+      if(!names) continue;
+      const group=document.createElement('details');
+      group.dataset.folder=folder;
+      group.append(element('summary',folder+'/ · '+names.length));
+      if(folder==='maps') {
+        group.open=true;
+        group.append($('#mapList'));
+      } else {
+        for(const name of names) {
+          const b=button(name,()=>{
+            if(folder==='npc'||folder==='events') {
+              $('#filter').value='';
+              selectMap(mapWithId(name.split('.')[0]));
+            }
+            show(folder,folder+'/'+name);
+          });
+          b.dataset.path=folder+'/'+name;
+          group.append(b);
+        }
+      }
+      $('#folders').append(group);
+    }
+  }
+
+  function show(folder,path,focusIndex) {
+    const game=folder==='game', map=folder==='maps';
+    $('#screen').hidden=!game;
+    $('section').hidden=!map;
+    out.hidden=game||map;
+    out.replaceChildren();
+    if(!game) closeGame();
+    if(!project) return;
+    for(const b of tabs.children) b.setAttribute('aria-pressed',b.dataset.view===folder);
+    for(const group of $('#folders').children) group.open=group.dataset.folder===folder;
+    path??=folder==='sound'?'sound/music-menu.json':pathFor(folder);
+    const data=project.files.get(path);
+    $('#path').textContent=game?'Game · 日本版 Rev 0':data?path:'07:'+id()+' · 参照なし';
+    $('#folders .active[data-path]')?.classList.remove('active');
+    const active=$('#folders [data-path="'+path+'"]');
+    if(active) {
+      active.classList.add('active');
+      active.parentElement.scrollTop=active.offsetTop-active.parentElement.clientHeight/2;
+    }
+    if(game) return openGame(project);
+    if(map) {
+      $('#path').append(
+        button('NPC · '+current().rows.length,()=>show('npc')),
+        button('Event · '+events().length,()=>show('events')));
+      const selected=$('nav .active');
+      if(selected) $('nav').scrollTop=selected.offsetTop-$('nav').clientHeight/2;
+      return;
+    }
+    if(folder==='sound') {
+      out.append(element('h2','選曲メニュー · '+data.length+' 行'),
+        element('p','命令 47 が選択行から参照する曲番号。曲本体・効果音の一覧ではありません。'));
+      data.forEach(({name,value},i)=>out.append(element('div',i+'　→　$'+hex(value)+'　'+name)));
+      return;
+    }
+    if(folder==='banks') {
+      out.append(element('h2','原本 · 16 KiB'),element('p','コードとデータを含む編集前のバンク。左端はバンク内の位置です。'));
+      const lines=[];
+      for(let i=0;i<data.length;i+=16)
+        lines.push(hex(i).padStart(4,'0')+'   '+Array.from(data.subarray(i,i+16),hex).join(' '));
+      out.append(element('pre',lines.join('\n')));
+      return;
+    }
+    out.append(button('← 07:'+id()+' の地図',()=>show('maps')));
+    if(!data?.length) return out.append(element('p','このマップに該当する行はありません。'));
+    if(folder==='npc') {
+      out.append(element('p','座標は 0〜63。編集はメモリ内のみ。Game の「Files から再起動」で反映します。'));
+      for(const row of data) {
+        const line=element('div','NPC '+row.number+'　');
+        line.className='fileRow';
+        for(const axis of ['x','y']) {
+          const label=element('label',axis+' ');
+          const field=document.createElement('input');
+          Object.assign(field,{type:'number',min:0,max:63,value:row[axis]});
+          field.onchange=()=>{
+            if(!field.value || !field.validity.valid) {field.value=row[axis];return;}
+            row[axis]=field.valueAsNumber;
+            dirty=true;
+            const raw=out.querySelector('details[open] pre');
+            if(raw) raw.textContent=JSON.stringify(data,null,2);
+            $('#status').textContent='座標変更あり · Game の再起動で反映';
+          };
+          label.append(field);
+          line.append(label);
+        }
+        const index=events().findIndex(e=>e.source==='NPC'&&e.index===row.number);
+        line.append(button('Event '+hex(row.type)+':'+hex(row.event)+' →',()=>show('events',null,index)));
+        out.append(line);
+      }
+    } else {
+      out.append(element('p','NPC と地形からの直接参照。選ぶと Map の仮の進行状態で命令を辿ります。実行中のゲームとは独立しています。'));
+      const preview=document.createElement('article');
+      const list=document.createElement('div');
+      list.className='eventRows';
+      for(const e of data) {
+        const label=e.source+' '+e.index+'　'+hex(e.type)+':'+hex(e.number);
+        const entry=e.entry;
+        if(entry.kind==='script') {
+          const title=label+' → '+hex(entry.bank)+':'+hex(entry.pc);
+          const b=button(title,()=>{
+            list.querySelector('.active')?.classList.remove('active');
+            b.classList.add('active');
+            preview.textContent=title;
+            previewScript(preview,entry);
+          });
+          list.append(b);
+        } else if(e.target && mapWithId(hex(e.target))) {
+          list.append(button(label+' → Map '+hex(e.target),()=>{
+            $('#filter').value='';
+            selectMap(mapWithId(hex(e.target)));
+          }));
+        } else list.append(element('div',label+(e.saved?' → 保存位置':' · 個別処理／未解決')));
+      }
+      out.append(list,preview);
+      preview.textContent='参照先を選択してください。';
+      const index=focusIndex??data.findIndex(e=>e.entry.kind==='script');
+      const row=list.children[index];
+      if(row) {
+        list.scrollTop=row.offsetTop;
+        if(data[index].entry.kind==='script') row.click();
+        else {
+          row.classList.add('active');
+          preview.textContent=row.textContent;
+        }
+      }
+    }
+    const raw=document.createElement('details');
+    raw.append(element('summary','JSON'),element('pre',''));
+    raw.ontoggle=()=>{ if(raw.open) raw.lastChild.textContent=JSON.stringify(data,null,2); };
+    out.append(raw);
+  }
+  for(const b of tabs.children) b.onclick=()=>b.dataset.view==='maps' ? selectMap(current()) : show(b.dataset.view);
+  return {show,load,onMap:()=>show('maps'),confirmReplace:()=>!project||(!dirty&&!$('#gameStatus').textContent)||confirm('編集とゲームの状態を破棄して開きますか？')};
+}

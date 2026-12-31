@@ -95,3 +95,28 @@ select{background:#203335;color:inherit;font:inherit;padding:4px;border:1px soli
 #visits dl div{display:grid;grid-template-columns:1fr 2fr 2fr;padding:5px;gap:6px;border-bottom:1px solid #34474a}
 #visits dd{margin:0}
 #visits .different{background:#314740;color:#ffc577;font-weight:bold}
+
+#workspace{min-width:0;flex:1}
+#tabs:not([hidden]){display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid #a1e8cc}
+#tabs button{border-radius:5px 5px 0 0;padding:8px 15px;font-weight:bold}
+#tabs button[aria-pressed=true]{background:#a1e8cc;color:#122522}
+#path button{margin-left:8px;padding:3px 6px}
+#path{margin:12px 0;font:14px monospace;color:#a1e8cc}
+#files h2{display:flex;justify-content:space-between}
+#folders details,nav,.eventRows{position:relative;overflow:auto}
+#folders details{max-height:42dvh;border-top:1px solid #34474a}
+#folders summary{font:bold 14px monospace;color:#a1e8cc;cursor:pointer;padding:9px 0;position:sticky;top:0;background:#182529;z-index:1}
+#folders nav{max-height:calc(42dvh - 116px)}
+#folders nav button{font-size:13px}
+#folders button[data-path],.eventRows button{display:block;width:100%;text-align:left;font:14px monospace;border:0}
+#folders button.active,.eventRows button.active{background:#325652}
+#resource p,#screen p{margin:10px 0}
+#resource pre,.eventRows,#resource ol{overflow:auto;max-height:35vh}
+.eventRows{margin-bottom:12px}
+.eventRows>div,.fileRow{padding:7px}
+.fileRow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid #34474a}
+#lcd{display:block;image-rendering:pixelated;width:min(100%,480px);margin:12px 0}
+#screen a{color:#a1e8cc}
+#pad button{touch-action:none;user-select:none;min-width:42px}
+@media(min-width:641px){main:has(#files:not([hidden]))>aside{position:sticky;top:8px;max-height:95dvh;overflow:auto}}
+@media(max-width:640px){#folders details{max-height:24dvh}#folders nav{max-height:100px}}

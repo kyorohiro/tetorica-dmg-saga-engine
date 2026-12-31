@@ -1,44 +1,7 @@
 <!doctype html>
 <html lang="ja">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sa・Ga2 原作動作確認 · Tetorica DMG</title>
-<style>
-*{box-sizing:border-box}
-body{background:#10191c;color:#edf5f3;margin:auto;max-width:1240px;padding:20px;font:15px/1.6 system-ui}
-a{color:#a1e8cc}h1{font-size:23px}p,footer{color:#bccdcb}
-button,select,input{background:#203335;color:inherit;border:1px solid #49605f;border-radius:5px;padding:7px;font:inherit;max-width:100%}
-button{cursor:pointer}button[aria-pressed=true],#open{color:#102622;background:#a1e8cc}
-main:not([hidden]){display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;margin:16px 0}
-aside{max-height:72vh;overflow:auto}aside button{display:block;width:100%;font:14px monospace;text-align:left}
-summary{padding:5px;cursor:pointer}canvas{display:block;image-rendering:pixelated;width:min(100%,480px);margin:12px 0;background:white}
-section{min-width:0}pre{overflow:auto;max-height:50vh}label{margin-right:10px}input{width:5em}
-#pad button{touch-action:none;user-select:none;min-width:42px}nav{margin-bottom:12px}
-@media(max-width:630px){main:not([hidden]){display:block}aside{max-height:18vh;margin-bottom:12px}}
-</style>
-<a href="../">← Tetorica DMG</a>
-<h1>Sa・Ga2　原作の動作確認</h1>
-<p>日本版 Rev 0 のデータをブラウザー内で展開し、原作のプログラムをエミュレーターで実行します。無音です。編集はメモリ内のみで、再起動するとセーブも消えます。</p>
-<button id="open">ROM を開く</button> <input hidden type="file" id="file" accept=".gb">
-<span id="status" role="status"></span>
-<main hidden>
-<aside><strong>Files</strong><div id="tree"></div></aside>
-<section>
-<nav><button id="game">Game</button> <button id="map">Map</button> <button id="npc">NPC</button></nav>
-<div id="screen">
-<button id="pause">一時停止</button> <button id="reset">Files から再起動</button>
-<canvas id="lcd" width="160" height="144" tabindex="0" aria-label="原作画面"></canvas>
-<div id="pad"></div>
-<p>方向キーで移動、Z で A、X で B、Enter で Start、Shift で Select。最初は A で決定します。</p>
-</div>
-<div id="data" hidden>
-<select aria-label="マップ定義" id="address"></select>
-<canvas id="terrain" width="1024" height="1024"></canvas>
-<div id="edit"></div>
-<pre id="json"></pre>
-</div>
-</section>
-</main>
-<footer>比較用エミュレーター　<a href="LICENSE.txt">Peanut-GB · MIT</a>　<a href="../viewer/">詳細なマップ解析へ</a></footer>
-<script type="module" src="app.mjs"></script>
+<meta http-equiv="refresh" content="0; url=../viewer/?game">
+<title>Tetorica DMG</title>
+<a href="../viewer/?game">Game と Files を開く</a>
 </html>

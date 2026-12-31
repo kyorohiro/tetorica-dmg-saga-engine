@@ -14,7 +14,7 @@ try {
     const root='/tetorica-dmg-saga-engine/';
     const file=url.pathname.slice(root.length)+(url.pathname.endsWith('/')?'index.html':'');
     if (url.host!=='localhost' || !url.pathname.startsWith(root) ||
-        !/^(index\.html|viewer\/(index\.html|style\.css|[a-z]+\.mjs))$/.test(file))
+        !/^(index\.html|reference\/(app|project)\.mjs|viewer\/(index\.html|style\.css|[a-z]+\.mjs))$/.test(file))
       return route.abort();
     return route.fulfill({path:resolve('docs',file)});
   });

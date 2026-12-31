@@ -7,13 +7,16 @@ import {crossing} from './demo.mjs';
 import {spriteParts, drawSprite, walkState} from './sprites.mjs';
 import {dialogue, dialogueBlocks, dialogueLimit, musicChoices, terrainBranch} from './dialogue.mjs';
 import {traceView} from "./trace.mjs";
-import {applyStep,flagCount,openRom, evaluate, exits, attributeExits, inspectCell, transfers, hex} from './maps.mjs';
+import {applyStep,flagCount, evaluate, exits, attributeExits, inspectCell, transfers, hex} from './maps.mjs';
 
+import {importProject} from '../reference/project.mjs';
+import {projectPanel} from './panel.mjs';
 const $ = selector => document.querySelector(selector);
 const values = new Uint8Array(32), bits = new Uint8Array(flagCount);
 import {dismountOptions, movementOptions, occupancy, interaction, scriptEntry} from './movement.mjs';
 import {commands, drawTiles, render as paintMap} from './terrain.mjs';
 let rom, maps, current, selected, terrain, inspected;
+const panel=projectPanel({selectMap, previewScript, current:()=>current});
 const trace = traceView(values, terrainView);
 function terrainView() {
   const canvas = $('#terrain');
@@ -42,7 +45,7 @@ $('#rom').onchange = async e => {
   e.target.value = '';
   $('#demo').disabled = $('#open').disabled = true;
   try {
-    load(await openRom(file));
+    if (panel.confirmReplace()) load(await importProject(file));
   } catch (error) {
     $('#status').textContent = error.message;
   } finally {
@@ -56,7 +59,7 @@ function list() {
   $('#total').textContent = visible.length+' / '+maps.length;
   $('nav').replaceChildren(...visible.map(m => {
     const b = document.createElement('button');
-    b.textContent = '07:'+hex(m.address);
+    b.textContent = hex(m.address)+'.json';
     b.append(document.createTextNode('   '+m.rows.length+' 件'));
     b.classList.toggle('active', m === current);
     b.onclick = () => selectMap(m);
@@ -79,6 +82,7 @@ function selectMap(m) {
   trace.load(terrain, rom);
   selected = 1;
   list();
+  panel.onMap();
   $('#map').textContent = '07:'+hex(m.address);
   $('#refs').textContent = '移動先　'+m.refs.join('　');
   $('#controls').replaceChildren();
@@ -827,6 +831,7 @@ function load(data, demo=false, state=0) {
   visits.hidden=!demo;
   if(demo) showVisits(visits);
   ({maps,rom}=data);
+  panel.load(demo ? null : data);
   $('#status').textContent=demo
     ? '自作デモ · 渡し場　状態 00 を 0（工事中）と 1（開通後）に切り替え、候補1の下にプレイヤーを置いて話しかけてみましょう。'
     : 'Sa・Ga2 日本版 Rev 0　·　静的解析　·　状態は仮入力です。ROM は変更しません。';
@@ -842,9 +847,12 @@ function load(data, demo=false, state=0) {
   $('#npc').checked=true;
   layers();
   selectMap(demo ? maps[0] : maps.find(m=>m.address===0x56cb));
-  if (!demo) $('nav .active').scrollIntoView({block:'nearest'});
+  if (!demo) {
+    $('nav .active').scrollIntoView({block:'nearest'});
+    if (params.has('game')) panel.show('game');
+  }
 }
 
-$('#demo').onclick=()=>load(crossing(),true);
+$('#demo').onclick=()=>{if(panel.confirmReplace()) load(crossing(),true);};
 const params=new URLSearchParams(location.search);
 if (params.has('demo')) load(crossing(),true,Number(params.get('demo')==='1'));

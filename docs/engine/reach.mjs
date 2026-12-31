@@ -22,7 +22,9 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
   function region(s){
     // On moving maps, even backtracking can open a passage.
     const m=world.maps[s.map];
-    if(hasWalkers(m)){
+    const drop=world.combat?.enemies[m.encounter?.enemy]?.drop;
+    // A flower step can change which routes are open, even without walkers.
+    if(hasWalkers(m)||(drop&&conditions.has(drop)&&!s.items.includes(drop))){
       const area={id:[s.map,s.x,s.y,s.phase,s.away].join(':'),actions:new Map(),moves:[]};
       const lookup=locations.get(s.map);
       for(const [dx,dy] of Object.values(directions)){
@@ -60,12 +62,13 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
   // Only purchases that can affect a path need an extra search branch.
   const conditions=new Set([world.state.bridge]);
   for(const rows of Object.values(world.scripts))
-    for(const [op,id] of rows) if(op==='HAS') conditions.add(id);
+    for(const [op,id] of rows) if(op==='HAS'||op==='IF') conditions.add(id);
+  const relevant=ids.filter(id=>conditions.has(id));
   const queue=[], seen=new Set();
   let steps=0,complete=true;
   function enqueue(s){
     const area=region(s);
-    const mask=ids.reduce((m,id,i)=>enabled(s,id)?m|(1<<i):m,0);
+    const mask=relevant.reduce((m,id,i)=>enabled(s,id)?m|(1<<i):m,0);
     const key=area.id+':'+mask;
     if(seen.has(key)) return;
     if(seen.size>=maxStates){complete=false;return;}
@@ -81,7 +84,14 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
   search: for(const {area,map,items,flags,phase,away} of queue){
     for(const pos of area.moves??[]){
       const step={map,items,flags,phase,away,look:[],...pos};
-      advanceTown(world.maps[map],step);
+      const m=world.maps[map];
+      advanceTown(m,step);
+      const drop=world.combat?.enemies[m.encounter?.enemy]?.drop;
+      if(drop&&conditions.has(drop)&&!items.includes(drop)&&m.rows[pos.y][pos.x]==='f'){
+        enqueue({...step,items:[...items,drop]});
+        if(!complete) break search;
+        if(m.encounter.chance===100) continue;
+      }
       enqueue(step);
       if(!complete) break search;
     }
@@ -99,6 +109,11 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
           steps++;
           const [op]=world.scripts[path.event.script][path.event.pc];
           execute(world,path,branch);
+          if(op==='BATTLE'){
+            const drop=path.battle.foe.drop;
+            if(drop&&!path.items.includes(drop)) path.items.push(drop);
+            delete path.battle;
+          }
           if(op==='BUY') for(const [,id] of stock(world,path)){
             if(!conditions.has(id)||path.items.includes(id)) continue;
             const bought=structuredClone(path);

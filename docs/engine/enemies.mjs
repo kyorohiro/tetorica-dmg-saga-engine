@@ -84,6 +84,13 @@ export function editEnemies(world,index,refresh){
     bind($('foeName'),enemy,'name');
     bind($('foeKana'),enemy,'kana');
     bind($('foeHp'),enemy,'hp');
+    const drop=$('foeDrop');
+    drop.replaceChildren(new Option('なし',''),...Object.entries(world.state.items).map(([id,name])=>new Option(name+' · '+id,id)));
+    drop.value=enemy.drop??'';
+    drop.onchange=()=>{
+      if(drop.value) enemy.drop=drop.value;
+      else delete enemy.drop;
+    };
     const gold=$('foeGold');
     gold.parentElement.hidden=gold.disabled=!world.combat?.reward;
     if(!gold.disabled){

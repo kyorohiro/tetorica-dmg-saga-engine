@@ -3,7 +3,7 @@ import {skills,move,alive,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
-export function scene(ctx,s,menu,offer){
+export function scene(ctx,s,menu,offer,loot){
   function rect(x,y,w,h,color=0){
     ctx.fillStyle=['#000','#555','#aaa','#fff'][color];
     ctx.fillRect(x,y,w,h);
@@ -81,11 +81,14 @@ export function scene(ctx,s,menu,offer){
     }
     return;
   }
-  if(s.victory&&!s.battle&&!s.cleared){
-    const {gain,from,to}=s.victory;
-    rect(0,0,160,23);
-    label(8,11,'けいけん '+gain,3);
-    if(to>from) label(84,11,'れべる '+to+'！',3);
+  if((s.victory||loot)&&!s.battle&&!s.cleared){
+    rect(0,0,160,loot&&s.victory?39:23);
+    if(s.victory){
+      const {gain,from,to}=s.victory;
+      label(8,11,'けいけん '+gain,3);
+      if(to>from) label(84,11,'れべる '+to+'！',3);
+    }
+    if(loot) label(8,s.victory?27:11,loot+' をてにいれた！',3);
     return;
   }
   rect(0,0,160,144,3);

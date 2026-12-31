@@ -297,3 +297,13 @@ test('weapon skills can be cancelled, spent once and recovered on retry in JS an
     assert.equal(s.battle.selected,false);
   }
 });
+
+test('drops must refer to registered items and prevent accidental deletion',()=>{
+  const w=structuredClone(adventure);
+  w.combat.enemies[0].drop='mail';
+  assert.throws(()=>removeState(w,'items','mail'),/ドロップ/);
+  for(const id of ['light','unknown',null,1]){
+    w.combat.enemies[0].drop=id;
+    assert.throws(()=>parseProject(JSON.stringify(w)),/ドロップ/);
+  }
+});

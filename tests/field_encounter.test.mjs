@@ -55,3 +55,35 @@ test('deleting another enemy preserves the flower enemy by identity',()=>{
   assert.equal(w.maps.river.encounter.enemy,1);
   assert.equal(w.combat.enemies[1].name,'小ガニ');
 });
+
+test('shell unlocks the angler reward once, including when the shield was already found',async()=>{
+  const go=await run();
+  assert.equal(go('dlrl').loot,undefined);
+  assert.equal(go('aa').loot,'shell');
+  assert.match(go('lla').dialogue,/おれい/);
+  assert.equal(go('').armor,'shield');
+  assert.match(go('aa').dialogue,/だいじ/);
+  assert.deepEqual(go('').items,['shell','shield']);
+  const again=await run();
+  const s=again('dlrlaarlaa');
+  assert.equal(s.xp,6);
+  assert.equal(s.loot,undefined);
+  assert.deepEqual(s.items,['shell']);
+  const first=await run();
+  assert.match(first('rrdaalldlrlaalla').dialogue,/だいじ/);
+  assert.deepEqual(first('').items,['shield','shell']);
+});
+
+test('scripted victory gives equipment before the next HAS, including without XP',async()=>{
+  const w=structuredClone(adventure);
+  delete w.combat.growth;
+  for(const e of w.combat.enemies) delete e.xp;
+  w.combat.enemies[2].drop='axe';
+  w.scripts.guard=[['BATTLE',2],['HAS','axe',4],['SAY','なし'],['END'],['SAY','おの'],['END']];
+  const go=await run(parseProject(JSON.stringify(w)));
+  assert.deepEqual(go('aa').items,[]);
+  const s=go('a');
+  assert.equal(s.dialogue,'おの');
+  assert.equal(s.equipped,'axe');
+  assert.equal(s.loot,'axe');
+});

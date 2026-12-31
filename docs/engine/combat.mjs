@@ -12,6 +12,13 @@ export const skills={
   double:{code:2,name:'二段斬り',kana:'にだんぎり',effect:'攻撃力の2倍のダメージ'}
 };
 export const equipped=(w,s)=>weapons(w).find(v=>v.item===s.equipped);
+export function give(world,s,id){
+  if(s.items.includes(id)) return;
+  s.items.push(id);
+  if(!s.armor&&world.combat?.armor?.some(v=>v.item===id)) s.armor=id;
+  if(!s.equipped&&weapons(world).some(v=>v.item===id)) s.equipped=id;
+}
+
 export function party(w,s){
   const {hp,attack,ally,growth}=rules(w);
   const joined=ally&&s.flags[ally.flag],weapon=equipped(w,s);
@@ -77,6 +84,11 @@ export function fight(w,s,key){
   if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b.enemy-=b.team.assist;
   if(b.enemy<=0){
     const gold=s.gold;
+    const drop=b.foe.drop;
+    if(drop&&!s.items.includes(drop)){
+      give(w,s,drop);
+      s.loot=drop;
+    }
     if(w.combat?.reward){
       s.gold=Math.min(9999,s.gold+(b.foe.gold??w.combat.reward));
       s.wounds=b.team.hp-Math.max(1,b.hp);
@@ -106,7 +118,9 @@ export function combatBytes(w,bits){
   const xp=reward+1+32;
   const gold=xp+16,encounters=gold+8;
   const skillOffset=encounters+16*2;
-  const bytes=new Uint8Array(skillOffset+16);
+  const dropOffset=skillOffset+16;
+  const bytes=new Uint8Array(dropOffset+8);
+  bytes.set(enemies.map(e=>slot(e.drop)),dropOffset);
   bytes.set(enemies.map(e=>e.gold??w.combat?.reward??0),gold);
   Object.values(w.maps).forEach(({encounter},i)=>{
     if(encounter) bytes.set([encounter.enemy,encounter.chance],encounters+i*2);

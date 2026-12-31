@@ -74,9 +74,10 @@ export function parseProject(text){
     }
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
     for(const e of c.enemies){
+      if('drop' in (e??{})) check(ref('items',e.drop),'敵のドロップ');
       if('gold' in (e??{})) check(c.reward&&byte(e.gold),'敵の所持金');
       if('xp' in (e??{})) check(c.growth?.thresholds&&(e.xp===0||byte(e.xp)),'敵の経験値');
-      check(fields(e,['name','kana','hp','xp','gold','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
+      check(fields(e,['name','kana','hp','xp','gold','drop','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
         [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
       layout(e.kana);
       for(const m of e.moves){

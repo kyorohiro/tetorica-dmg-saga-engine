@@ -257,6 +257,8 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->turn++;
             return;
         }
+        int drop=c[DROP_OFFSET+s->foe];
+        if(drop) give(w,s,drop-1);
         s->xp+=c[XP_OFFSET+8+s->foe];
         if(s->xp>9999) s->xp=9999;
         int reward=c[GOLD_OFFSET+s->foe];

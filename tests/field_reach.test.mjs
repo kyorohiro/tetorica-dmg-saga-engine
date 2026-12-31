@@ -62,3 +62,17 @@ test('a purchase can open a bridge and change a later HAS in the same event',()=
   assert.ok(report.complete);
   assert.ok(!report.issues.some(t=>t.kind==='map'||t.script==='guard'));
 });
+
+test('flower drops can open a bridge only if the flowers are reachable',()=>{
+  const w=example('ferry');
+  w.combat={hp:8,attack:2,enemies:[{name:'敵',kana:'てき',hp:1,drop:'pass',
+    moves:[{cue:'つめ',damage:1,counter:false}]}]};
+  const river=w.maps.river;
+  river.encounter={enemy:0,chance:100};
+  w.scripts.guard=[['END']];
+  river.rows=river.rows.map(row=>row.replaceAll('f','.'));
+  const blocked=()=>analyze(parseProject(JSON.stringify(w))).issues.some(t=>t.kind==='map'&&t.map==='cape');
+  assert.ok(blocked());
+  river.rows[5]=river.rows[5].slice(0,6)+'f'+river.rows[5].slice(7);
+  assert.ok(!blocked());
+});

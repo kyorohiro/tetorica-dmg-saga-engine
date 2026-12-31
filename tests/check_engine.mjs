@@ -275,7 +275,18 @@ try {
   await press('a');
   await press('a');
   assert.match(await read('party'),/経験値 3/);
-  assert.match(await read('speech'),/3 G/);
+  assert.match(await read('speech'),/3 G.*カニのこうら を入手/);
+  await page.click('#checkpoint');
+  await page.reload();
+  await page.click('#resume');
+  await switchTo('wasm');
+  assert.match(await read('state-shell'),/所持/);
+  for(const k of ['ArrowLeft','ArrowLeft','a']) await press(k);
+  assert.match(await read('party'),/防具 盾/);
+  await press('a');
+  await press('a');
+  assert.match(await read('speech'),/釣り人/);
+  await switchTo('js');
   await page.click('#home');
   await page.click('#begin');
   await page.click('#edit');
@@ -383,6 +394,7 @@ try {
   await page.click('#flipDot');
   await page.click('#acceptPaint');
   assert.ok(await page.isDisabled('#foeSprite'));
+  await page.selectOption('#foeDrop','mail');
   await page.fill('#foeXp','17');
   await page.fill('#foeName','浜ガニ');
   await page.fill('#foeKana','浜');
@@ -441,6 +453,7 @@ try {
   assert.equal(story.sprites.left1,undefined);
   assert.equal(story.combat.enemies[1].pixels,'0'.repeat(31)+'3'+'0'.repeat(480));
   assert.equal(story.combat.enemies[1].xp,17);
+  assert.equal(story.combat.enemies[1].drop,'mail');
   assert.equal(story.combat.enemies[1].name,'浜ガニ');
   assert.equal(story.combat.enemies[1].sprite,'crab');
   assert.deepEqual(story.combat.enemies[1].moves[0],{cue:'とびかかる！',damage:5,target:'ally',counter:true});

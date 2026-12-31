@@ -1,6 +1,6 @@
 import {skills,party,equipped,move,alive,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
-import {menuPages,shopOffer} from './menu.mjs';
+import {menuPages,shopOffer,shortName} from './menu.mjs';
 import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
 import {editProject} from './editor.mjs';
@@ -56,7 +56,8 @@ async function load(){
 }
 function draw(previous,progress=16){
   drawField(previous,progress);
-  if(menu||s.service||s.battle||s.cleared||s.victory) scene(ctx,s,menu,shopOffer(world,s));
+  if(menu||s.service||s.battle||s.cleared||s.victory||s.loot)
+    scene(ctx,s,menu,shopOffer(world,s),s.loot&&shortName(world.state.items[s.loot],'どうぐ'));
 }
 function drawField(previous,progress){
   if(!active){
@@ -137,6 +138,7 @@ function render(previous=s){
     const {gain,from,to}=s.victory;
     $('#speech').textContent='経験値 +'+gain+(to>from?' · レベルアップ！ Lv '+from+' → '+to:'')+' · '+$('#speech').textContent;
   }
+  if(s.loot) $('#speech').textContent+=' · '+world.state.items[s.loot]+' を入手';
   control('pause').textContent=s.paused?'Resume':'Pause';
   control('pause').setAttribute('aria-pressed',s.paused);
   control('step').disabled=!s.paused||!s.event;

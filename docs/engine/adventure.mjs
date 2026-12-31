@@ -20,6 +20,7 @@ cape.npcs=[cape.npc,{name:'宿屋',script:'inn',x:9,y:6},{name:'薬屋',script:'
 cape.npcs.push({kind:'chest',name:'斧の宝箱',script:'axe',openWhen:'axe',x:7,y:6});
 story.state.items.sword='剣';
 story.state.items.mail='鎧';
+story.state.items.shell='カニのこうら';
 story.combat.weapons.push({item:'sword',attack:5});
 story.combat.armor.push({item:'mail',defense:3});
 cape.npcs.push({name:'武器屋',script:'smith',x:6,y:6},{name:'防具屋',script:'armorer',x:5,y:6});
@@ -38,8 +39,11 @@ delete river.npc;
 river.npcs.push({kind:'chest',name:'盾の宝箱',script:'shield',openWhen:'shield',x:7,y:6});
 river.npcs.push({name:'釣り人',script:'angler',x:2,y:6,walk:'down'});
 story.scripts.angler=[
-  ['IF','light',3],['SAY','ひがしの とうだいが くらいよ。'],['END'],
-  ['SAY','あかりが みえる！'],['END']
+  ['HAS','shell',6],
+  ['IF','light',4],['SAY','ひがしの とうだいが くらいよ。\nこがにの こうらを みせてね。'],['END'],
+  ['SAY','あかりが みえる！\nこがにの こうらを みせてね。'],['END'],
+  ['HAS','shield',10],['GIVE','shield'],['SAY','いい こうらだ！\nおれいに たてを あげよう。'],['END'],
+  ['SAY','その たてを だいじにね。'],['END']
 ];
 story.scripts.weapon=[
   ['HAS','spear',4],['GIVE','spear'],['SAY','もりを てにいれた！'],['END'],
@@ -64,5 +68,5 @@ story.scripts.guard.splice(8,3,
   ['CLEAR'],['END']);
 story.hints[0].text='渡し守への報告を終えました。';
 story.hints[1].text='灯台の南西に宿・薬・斧・武器屋・防具屋。M で装備。西岸の渡し守へ。';
-story.hints[3].text='橋の手前の宝箱に銛がある。南の花畑では小ガニが出る。橋を渡って東の灯台へ。';
+story.hints[3].text='橋の手前の宝箱に銛。小ガニのこうらは釣り人へ。橋を渡って東の灯台へ。';
 export const adventure=parseProject(JSON.stringify(story));

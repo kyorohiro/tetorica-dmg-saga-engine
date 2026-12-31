@@ -1,4 +1,4 @@
-import {battle,fight,weapons} from './combat.mjs';
+import {battle,fight,weapons,give} from './combat.mjs';
 export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','skill','removeArmor','unequip',
   ...Object.keys(w.state.items).map(id=>'equip:'+id)];
 export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
@@ -82,13 +82,6 @@ export function stock(w,s){
   const {script,pc,next}=s.trace[0];
   return w.scripts[script].slice(pc,next);
 }
-function give(world,s,id){
-  if(s.items.includes(id)) return;
-  s.items.push(id);
-  if(!s.armor&&world.combat?.armor?.some(v=>v.item===id)) s.armor=id;
-  if(!s.equipped&&weapons(world).some(v=>v.item===id)) s.equipped=id;
-}
-
 export function execute(world,s,onBranch) {
   const {script,pc}=s.event;
   const [op,a,b,c]=world.scripts[script][pc];
@@ -172,7 +165,7 @@ function interact(world,s,key) {
 
 // One input per call. A paused event advances only with Step.
 export function input(world,s,key) {
-  if(!s.paused&&(key==='action'||Object.hasOwn(directions,key))) delete s.victory;
+  if(!s.paused&&(key==='action'||Object.hasOwn(directions,key))) {delete s.victory; delete s.loot;}
   s.moved=0;
   if(s.cleared) return;
   if(key==='removeArmor'||key==='unequip'||key.startsWith('equip:')){

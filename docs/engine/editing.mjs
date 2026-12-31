@@ -138,6 +138,7 @@ export function removeState(w,group,id){
   for(const [map,m] of Object.entries(w.maps)) for(const n of actors(m))
     if(n.openWhen===id) refs.push(map+' · '+n.name);
   if(weapons(w).some(v=>v.item===id)||w.combat?.armor?.some(v=>v.item===id)) refs.push('装備');
+  for(const enemy of w.combat?.enemies??[]) if(enemy.drop===id) refs.push(enemy.name+'のドロップ');
   if(w.combat?.ally?.flag===id) refs.push('仲間');
   if(w.combat?.growth?.flag===id) refs.push('成長');
   if(w.state.bridge===id) refs.push('橋');

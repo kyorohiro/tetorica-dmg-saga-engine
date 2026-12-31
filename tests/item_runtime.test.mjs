@@ -1532,7 +1532,9 @@ test('Local SM83: inn payment, party presence and status gate Goddess Heart reco
       ram[0xc294]=0;
       ram.set([funds&255,funds>>8,0],0xc2a2);
       reached.length=0;
+      ram[0xffb2]=0;
       call(0x5012);
+      assert.equal(ram[0xffb2],paid?0x33:input===1?0x37:input===255?0:0x13);
       assert.equal(ram[0xc745]+256*ram[0xc746],fee);
       assert.deepEqual(reached,[paid?0x62e6:0x62fb]);
       assert.equal(ram[0xc2a2]+256*ram[0xc2a3],paid?0:funds);
@@ -4123,7 +4125,8 @@ test('Local SM83: sound requests load the indexed BGM and SFX pointers in bank 0
   const sites=sfx.flatMap(s=>s.direct.map(site=>({...site,id:s.id})));
   assert.equal(sites.length,12);
   assert.deepEqual(sites.filter(s=>s.label).map(s=>[s.id,s.bank,s.pc]),[
-    [0x13,1,0x5f01],[0x16,0,0x1c9b],[0x28,0,0x2b84],
+    [0x13,1,0x5f01],[0x16,0,0x1c9b],[0x18,0,0x3f89],[0x22,1,0x6566],
+    [0x26,13,0x5dce],[0x27,0,0x3d9a],[0x27,15,0x6097],[0x28,0,0x2b84],[0x33,1,0x62e1],
     [0x36,0,0x2973],[0x37,1,0x5f0a],[0x38,13,0x4141]
   ]);
   const word=a=>ram[a]|ram[a+1]<<8;
@@ -4158,7 +4161,18 @@ test('Local SM83: event sound references replay and dispatch to the expected mai
   const {files}=await importProject(new Blob([rom]));
   const base=call.save();
   for(const [kind,mailbox,ids,count,sites] of [['bgm',0xffb0,17,174,64],['sfx',0xffb2,13,199,31]]){
-    const items=files.get('sound/'+kind+'.json').filter(i=>i.refs.length);
+    const all=files.get('sound/'+kind+'.json');
+    if(kind==='sfx')for(const [id,arg,total,pcs] of [[0x27,12,10,9],[0x18,18,53,17]]){
+      const refs=all[id-1].refs.filter(r=>r.type===0xf0);
+      assert.equal(refs.length,total);
+      assert.equal(new Set(refs.map(r=>r.bank+':'+r.commandPc)).size,pcs);
+      for(const ref of refs){
+        const at=(ref.bank-1)*0x4000+ref.commandPc;
+        assert.equal(rom[at],0xf0);
+        assert.equal(rom[at+1],arg);
+      }
+    }
+    const items=all.map(i=>({...i,refs:i.refs.filter(r=>r.type===7)})).filter(i=>i.refs.length);
     assert.equal(items.length,ids);
     const unique=new Set(),routes=new Set();
     for(const item of items)for(const ref of item.refs){
@@ -4211,4 +4225,141 @@ test('Local SM83: direct SFX requests from saved destination and HP decrement',l
   assert.throws(()=>call(0x2952),e=>e===stop);
   assert.deepEqual(hp.map((_,i)=>ram[0xc207+i*32]+256*ram[0xc208+i*32]),[1,1,9,255,299]);
   assert.equal(ram[0xffb2],0x36);
+});
+
+test('Local SM83: SFX purchase requires a free slot and enough money',local,async()=>{
+  const stop=Symbol('purchase');
+  const {rom,call,ram}=await machine(1,[],false,pc=>{
+    if([0x6568,0x6577,0x6586].includes(pc))throw stop;
+  });
+  const base=call.save();
+  const id=Array.from({length:128},(_,i)=>i).find(i=>rom[0x3f860+i*3]>1 && !rom[0x3f862+i*3]);
+  assert.notEqual(id,undefined);
+  const price=rom.readUInt16LE(0x3f860+id*3);
+  for(const full of [false,true])for(const delta of [-1,0,1]){
+    call.restore(base);
+    ram.fill(0,0xc000);
+    ram[0xff88]=1;
+    const funds=price+delta;
+    ram.set([id,5],0xc71d);
+    ram.set([funds&255,funds>>8,0],0xc2a2);
+    if(!full)ram[0xc2bd]=255;
+    assert.throws(()=>call(0x652c),e=>e===stop);
+    const paid=!full && delta>=0;
+    assert.equal(ram[0xffb2],paid?0x22:0);
+    assert.equal(ram[0xc2a2]+256*ram[0xc2a3],paid?delta:funds);
+    assert.deepEqual([...ram.slice(0xc2bd,0xc2bf)],paid?[id,5]:[full?0:255,0]);
+  }
+});
+
+test('Local SM83: SFX field effects shake and invert palettes',local,async()=>{
+  for(const [arg,id] of [[12,0x27],[18,0x18]]){
+    const frames=[];
+    const stop=Symbol('field');
+    const {ram,call}=await machine(7,[],false,(pc,r)=>{
+      if(pc===0x3cab || pc===0x3c93)throw stop;
+      if(pc===0x10)frames.push([r[0xff42],r[0xff43],r[0xff47]]);
+      if([0x2f7f,0x10,0x1a97].includes(pc))return 0xc9;
+    });
+    ram.set([arg,0xf0],0xc442);
+    ram[0xff47]=0xe4;
+    assert.throws(()=>call(0x391d),e=>e===stop);
+    assert.equal(ram[0xffb2],id);
+    assert.equal(frames.length,arg===12?24:30);
+    if(arg===12){
+      assert.ok(frames.some(([y,x])=>x && y));
+      assert.deepEqual([...ram.slice(0xff42,0xff44)],[0,0]);
+    }else frames.forEach(([, ,p],i)=>assert.equal(p,i%10<4?0x1b:0xe4));
+  }
+});
+
+test('Local SM83: SFX display routines in banks 0D and 0F',local,async()=>{
+  for(const bank of [13,15]){
+    const writes=[],stop=Symbol('display');
+    const {ram,call}=await machine(bank,[],false,(pc,r)=>{
+      // Enter the battle dispatch table with effect $1C in A.
+    if(bank===13 && pc>=0x3000 && pc<0x3005)return [0x3e,0x1c,0xc3,0x50,0x53][pc-0x3000];
+    if(pc===(bank===13?0x5fbc:0x6063))throw stop;
+      if(pc===0x6099)writes.push([r[0xff42],r[0xffb2]]);
+      if([0x60be,0x603e,0x5e29,0x10].includes(pc))return 0xc9;
+    });
+    assert.throws(()=>call(bank===13?0x3000:0x6068),e=>e===stop);
+    if(bank===13){
+      assert.equal(ram[0xffb2],0x26);
+      assert.deepEqual([...ram.slice(0xc8a0,0xc8a4)],[0,64,128,192]);
+      assert.deepEqual([...ram.slice(0xc992,0xc995)],[12,13,4]);
+    }else{
+      assert.deepEqual(writes,Array.from({length:128},(_,i)=>[(-Math.floor(i/2))&255,0x27]));
+      assert.equal(ram[0xff42],0);
+    }
+  }
+});
+
+test('Local SM83: SFX and BGM selection counters and simultaneous requests',local,async()=>{
+  const stop=Symbol('redraw');
+  const {ram,call}=await machine(1,[],false,pc=>{
+    if(pc===0x6999 || pc===0x69bb)throw stop;
+    if(pc>=0x1a7 && pc<=0x1a9)return [0xf0,0x80,0xc9][pc-0x1a7];
+  });
+  const base=call.save();
+  const input=value=>{
+    call.restore(base);
+    ram[0xff80]=value;
+    assert.throws(()=>call(0x69c4),e=>e===stop);
+  };
+  for(const [row,max] of [[0,57],[1,19]]){
+    ram[0xff9b]=row;
+    for(let n=0;n<=max;n++)for(const key of [16,32]){
+      ram[0xc70d+row]=n;
+      input(key);
+      assert.equal(ram[0xc70d+row],key===16?(n?n-1:max):n+1>=max?0:n+1);
+    }
+  }
+  for(let s=0;s<=57;s++)for(let m=0;m<=19;m++){
+    ram.set([s,m],0xc70d);
+    input(1);
+    assert.equal(ram[0xffb2],s);
+    assert.equal(ram[0xffb0],m);
+  }
+});
+
+test('Local SM83: SFX selector branch depends on menu result and both input bits',local,async()=>{
+  let destination;
+  const stop=Symbol('menu branch');
+  const {ram,call}=await machine(1,[],false,pc=>{
+    if([0x6999,0x68a5,0x68ba].includes(pc)){
+      destination=pc;
+      throw stop;
+    }
+  });
+  const base=call.save();
+  for(const result of [0,1,255])for(let keys=0;keys<256;keys++){
+    call.restore(base);
+    ram[0xff8c]=result;
+    ram[0xff89]=keys;
+    assert.throws(()=>call(0x68a9),e=>e===stop);
+    assert.equal(destination,result!==255?0x68ba:(keys&12)===12?0x6999:0x68a5);
+  }
+});
+
+test('Local SM83: SFX scroll branch requires both clear slots and mode 2',local,async()=>{
+  let destination;
+  const stop=Symbol('display branch');
+  const {ram,call}=await machine(15,[],false,pc=>{
+    // Inject slot C=1 then enter the original routine.
+    if(pc>=0x3000 && pc<0x3005)return [0x0e,1,0xc3,0x69,0x5f][pc-0x3000];
+    if([0x6063,0x6068,0x5f8d].includes(pc)){
+      destination=pc;
+      throw stop;
+    }
+  });
+  const base=call.save();
+  for(const first of [0,1])for(const second of [0,1])for(let mode=0;mode<256;mode++){
+    call.restore(base);
+    ram[0xd90e]=first;
+    ram[0xd987]=second;
+    ram[0xd98b]=mode;
+    assert.throws(()=>call(0x3000),e=>e===stop);
+    assert.equal(destination,first||second?0x6063:mode===2?0x6068:0x5f8d);
+  }
 });

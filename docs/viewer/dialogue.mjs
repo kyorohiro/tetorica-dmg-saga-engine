@@ -69,6 +69,10 @@ function fieldEvents(rom, step, counters) {
     } else if (type===0xf7) {
       event.writes=[[0xc43b,arg&0x30]];
     } else if (type===0xf0) {
+      if (arg===0x0c || arg===0x12) {
+        event.effect=arg===0x0c?'画面揺れ':'パレット反転';
+        event.writes=[[0xffb2,arg===0x0c?0x27:0x18]];
+      }
       if (arg>=8 && arg<=11) {
         event.vehicle=arg-7;
         event.record=0xc2a9+4*(arg-8);

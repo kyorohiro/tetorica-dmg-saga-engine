@@ -246,6 +246,15 @@ try {
   assert.equal(await resource.locator('mark').textContent(),'$13');
   await click('SFX');
   assert.equal(await resource.locator('.fileRow').count(),57);
+  await click('SFX · C70D → FFB2 · 01:6A17');
+  assert.equal(await resource.locator('pre mark').textContent(),'E0');
+  await click('← Sound');
+  const shake=resource.locator('.fileRow').nth(0x27-1);
+  await shake.locator('summary').click();
+  await shake.locator('details').getByText(/^F0:0C/).first().click();
+  assert.match(await resource.locator('article li div mark').first().textContent(),/画面揺れ.*FFB2/);
+  await resource.locator('article li div').filter({has:page.locator('mark')}).first().locator('button').click();
+  assert.equal(await resource.locator('mark').textContent(),'$27');
   await click('逃走成功 · 0D:4141');
   assert.equal(await page.textContent('#path'),'banks/0D.bin');
   assert.equal(await resource.locator('pre mark').textContent(),'E0');

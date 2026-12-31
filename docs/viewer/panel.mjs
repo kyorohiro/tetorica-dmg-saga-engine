@@ -94,7 +94,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       if(!list.open || list.childElementCount>1)return;
       for(const ref of item.refs){
         const e=project.files.get('events/'+ref.map+'.json')[ref.eventIndex];
-        const label='07:'+ref.map+' · '+e.source+' '+e.index+' → '+hex(ref.bank)+':'+hex(ref.commandPc);
+        const label=hex(ref.type)+':'+hex(ref.arg)+' · 07:'+ref.map+' · '+e.source+' '+e.index+' → '+hex(ref.bank)+':'+hex(ref.commandPc);
         list.append(button(label,()=>{
           $('#filter').value='';
           selectMap(mapWithId(ref.map));
@@ -124,8 +124,12 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.append(element('h2',(music?'BGM':'SFX')+' · '+data.length+' 件'),
       element('p',music?'曲番号 → CH 別のシーケンス開始番地。表は 0E:49F5 から CH2、CH1、CH3 の順。':
         '効果音番号 → CH 別の開始番地。CH1 表は 0E:7AC5、CH4 表は 0E:7B37。番号が違っても同じ番地を参照する場合があります。'));
-    out.append(element('p','イベント参照は会話命令 19 内の種類 07 を検索した結果です。仮入力での参照で、実際の発音や使用回数を示すものではありません。'));
+    out.append(element('p','イベント参照は会話命令 19 内の種類 07 と画面演出 F0:0C・F0:12 を検索した結果です。仮入力での参照で、実際の発音や使用回数を示すものではありません。'));
     if(!music)out.append(element('p','直接要求は FFB2 に番号を書く命令の番地です。未検証はバイト列のみ一致した候補です。'));
+    const selector=element('p','番号選択処理（通常プレイからの入口は未確認） ');
+    selector.append(button(music?'BGM · C70E → FFB0 · 01:6A1A':'SFX · C70D → FFB2 · 01:6A17',
+      ()=>show('banks','banks/01.bin',music?0x2a1a:0x2a17,{path})));
+    out.append(selector);
     for(const item of data){
       const channels=music?[1,2,3]:[1,4];
       const id=element(item.id===focusId?'mark':'strong','$'+hex(item.id));
@@ -489,7 +493,7 @@ export function projectPanel({selectMap,current,previewScript}) {
         lines.push(hex(i).padStart(4,'0')+'   '+Array.from(data.subarray(i,i+16),hex).join(' '));
       const pre=element('pre',lines.join('\n'));
       if(replay?.path){
-        out.append(button('← Sound · $'+hex(replay.id),()=>show('sound',replay.path,replay.id)));
+        out.append(button(replay.id?'← Sound · $'+hex(replay.id):'← Sound',()=>show('sound',replay.path,replay.id)));
         const offset=Math.floor(focusIndex/16)*(lines[0].length+1)+7+3*(focusIndex%16);
         const text=pre.textContent;
         pre.replaceChildren(text.slice(0,offset),element('mark',text.slice(offset,offset+2)),text.slice(offset+2));

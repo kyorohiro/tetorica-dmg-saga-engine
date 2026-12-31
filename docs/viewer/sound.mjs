@@ -15,7 +15,10 @@ export function indexSound(files,rom){
   // LD A,d8 followed by LDH ($B2),A. A byte match alone may be data.
   const verified={
     0x1c9b:'移動先 Y の上位ビット',0x2973:'全員の HP 減算',0x2b84:'戦闘編成の読込後',
-    0x5f01:'装備不可',0x5f0a:'装備成功',0x34141:'逃走成功'
+    0x3d9a:'F0:0C 画面揺れ',0x3f89:'F0:12 パレット反転',
+    0x5f01:'装備不可・宿代不足など',0x5f0a:'装備成功・宿泊辞退など',
+    0x62e1:'宿代支払い',0x6566:'商品購入',0x34141:'逃走成功',
+    0x35dce:'戦闘演出 $1C・4枠初期化',0x3e097:'縦スクロール中の画面揺れ'
   };
   for(let offset=2;offset+1<rom.length;offset++){
     if(rom[offset]!==0xe0 || rom[offset+1]!==0xb2 || rom[offset-2]!==0x3e)continue;
@@ -30,9 +33,9 @@ export function indexSound(files,rom){
   indexRequests(files,rom);
 }
 
-// Only explicit type 07 requests. Zero is not an entry in either table.
+// Type 07 and two field effects. Zero is not an entry in either table.
 export function soundRequest(event){
-  if(event.type!==7)return;
+  if(event.type!==7 && !(event.type===0xf0 && event.effect))return;
   const [address,id]=event.writes[0];
   if(address===0xffb0 && id>=1 && id<=19)return {kind:'bgm',id};
   if(address===0xffb2 && id>=1 && id<=57)return {kind:'sfx',id};
@@ -54,7 +57,7 @@ function indexRequests(files,rom){
             if(seen.has(key))continue;
             seen.add(key);
             const sound=files.get('sound/'+request.kind+'.json')[request.id-1];
-            sound.refs.push({map,eventIndex,bank,pc,commandPc:command.pc,initial,answers,inputs});
+            sound.refs.push({map,eventIndex,bank,pc,commandPc:command.pc,type:command.type,arg:command.arg,initial,answers,inputs});
           }
         }
       }

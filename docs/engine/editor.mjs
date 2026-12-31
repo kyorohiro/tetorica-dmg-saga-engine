@@ -1,3 +1,4 @@
+import {weapons} from './combat.mjs';
 import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
 import {directions,actors,exitFor,stateIds} from './field.mjs';
@@ -7,7 +8,7 @@ import {pixel} from './video.mjs';
 import {paintBuildings,paintTerrain,paintNpc,paintPeople} from './paint.mjs';
 import {npcSheet,actorSheet} from './sprites.mjs';
 import {prop} from './art.mjs';
-import {reserved,generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,removeState,scriptUses,removeScript} from './editing.mjs';
+import {reserved,generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,setWeapon,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
 const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
@@ -64,6 +65,33 @@ export function editProject(world,map,apply){
       };
       return el;
     }
+    function weaponControls(id){
+      const current=weapons(draft).find(v=>v.item===id);
+      const box=document.createElement('div');
+      box.className='weaponControls';
+      const toggle=document.createElement('input'),bonus=document.createElement('input');
+      toggle.type='checkbox';
+      toggle.checked=!!current;
+      toggle.setAttribute('aria-label',id+' を武器にする');
+      bonus.type='number';
+      bonus.min=1;
+      bonus.max=255;
+      bonus.required=true;
+      bonus.value=current?.attack??1;
+      bonus.setAttribute('aria-label',id+' の攻撃加算値');
+      const type=document.createElement('label'),amount=document.createElement('label');
+      type.append(toggle,' 武器');
+      amount.append('攻撃力 ＋ ',bonus);
+      const sync=()=>{amount.hidden=bonus.disabled=!toggle.checked;};
+      sync();
+      function update(){
+        sync();
+        setWeapon(draft,id,toggle.checked?(bonus.value===''?'':bonus.valueAsNumber):null);
+      }
+      toggle.onchange=bonus.oninput=update;
+      box.append(type,amount);
+      return box;
+    }
     for(const group of ['items','flags']){
       const table=draft.state[group];
       $(group).replaceChildren(...Object.keys(table).map(id=>{
@@ -77,6 +105,7 @@ export function editProject(world,map,apply){
           try {removeState(draft,group,id);story();}
           catch(e){$('storyStatus').textContent=e.message;}
         }));
+        if(group==='items') row.append(weaponControls(id));
         return row;
       }));
     }
@@ -120,10 +149,10 @@ export function editProject(world,map,apply){
   };
   $('storyEdit').onclick=()=>{story();$('story').showModal();};
   function validStory(){
-    const blank=[...$('story').querySelectorAll('input')].find(el=>!el.value.trim());
+    const blank=[...$('story').querySelectorAll('input:enabled')].find(el=>!el.value.trim()||!el.validity.valid);
     if(!blank) return true;
     if(!$('story').open) $('story').showModal();
-    $('storyStatus').textContent=blank.getAttribute('aria-label')+' を入力してください。';
+    $('storyStatus').textContent=blank.getAttribute('aria-label')+(blank.type==='number'?' は1〜255の整数で指定してください。':' を入力してください。');
     blank.focus();
     return false;
   }

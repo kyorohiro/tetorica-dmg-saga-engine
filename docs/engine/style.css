@@ -142,3 +142,8 @@ main[hidden],#intro[hidden]{display:none}
 #menu{flex:none;padding:3px 8px;font-size:13px}
 #map{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pos{flex:none}
+
+#items .bar{padding-bottom:6px;border-bottom:1px solid #34474a}
+.weaponControls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;flex-basis:100%}
+.weaponControls input[type=number]{width:5em}
+.weaponControls input[type=checkbox]{accent-color:#a1e8cc;vertical-align:middle}

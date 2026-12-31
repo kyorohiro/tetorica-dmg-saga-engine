@@ -1,4 +1,4 @@
-import {weapons} from './combat.mjs';
+import {rules,weapons} from './combat.mjs';
 import {destination,maxMaps} from './project.mjs';
 import {directions,actors,exitFor,stateIds} from './field.mjs';
 
@@ -108,6 +108,21 @@ export function addState(w,group){
   while(ids.includes(prefix+i)) i++;
   w.state[group][prefix+i]=(group==='items'?'アイテム':'フラグ')+i;
   return prefix+i;
+}
+
+// Keep the item ID stable so existing chests and conditions still work.
+// A draft may contain a blank bonus until the story dialog validates it.
+export function setWeapon(w,item,attack){
+  if(!Object.hasOwn(w.state.items,item)) throw Error('未登録のアイテムです');
+  w.combat??=structuredClone(rules(w));
+  const list=weapons(w);
+  delete w.combat.weapon;
+  w.combat.weapons=list;
+  const index=list.findIndex(v=>v.item===item);
+  if(attack===null){
+    if(index>=0) list.splice(index,1);
+  }else if(index>=0) list[index].attack=attack;
+  else list.push({item,attack});
 }
 
 export function removeState(w,group,id){

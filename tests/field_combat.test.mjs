@@ -4,7 +4,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {adventure} from '../docs/engine/adventure.mjs';
 import {parseProject} from '../docs/engine/project.mjs';
-import {removeState} from '../docs/engine/editing.mjs';
+import {removeState,setWeapon} from '../docs/engine/editing.mjs';
 import {input,start} from '../docs/engine/field.mjs';
 import {createFerry} from '../docs/engine/wasm.mjs';
 
@@ -151,4 +151,37 @@ test('legacy single weapon still equips on pickup and conflicting definitions ar
     assert.ok(c.check(s),k);
   }
   assert.equal(s.equipped,'spear');
+});
+
+test('weapon edits survive JSON reload, change damage and leave chest events intact',async()=>{
+  const draft=structuredClone(adventure);
+  setWeapon(draft,'axe',null);
+  setWeapon(draft,'spear',6);
+  const w=parseProject(JSON.stringify(draft));
+  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:6}]);
+  assert.deepEqual(w.scripts,adventure.scripts);
+  const s=start(w),c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+  const a='action';
+  for(const k of [a,a,a,'right','right','up',a,a,...Array(17).fill('right'),'up',a,a]){
+    input(w,s,k);
+    c.send(k);
+    assert.ok(c.check(s),k);
+  }
+  assert.equal(s.battle.enemy,3);
+});
+
+test('weapon editor supports legacy and unconfigured projects without altering defaults',()=>{
+  const w=structuredClone(adventure);
+  w.combat.weapon=w.combat.weapons[0];
+  delete w.combat.weapons;
+  setWeapon(w,'axe',1);
+  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:2},{item:'axe',attack:1}]);
+  assert.ok(!('weapon' in w.combat));
+  delete w.combat;
+  assert.throws(()=>setWeapon(w,'missing',1),/未登録/);
+  setWeapon(w,'spear',255);
+  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:255}]);
+  const other={state:w.state};
+  setWeapon(other,'axe',2);
+  assert.deepEqual(other.combat.weapons,[{item:'axe',attack:2}]);
 });

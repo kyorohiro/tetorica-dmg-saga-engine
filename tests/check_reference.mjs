@@ -168,6 +168,17 @@ try {
   await resource.getByRole('button',{name:/^07:4DAD .*00:1A/}).click();
   assert.match(await resource.textContent(),/状態 02 = 2/);
   assert.match(await resource.locator('mark').last().textContent(),/0A:4C8E.*E4/);
+  await page.click('[data-view=party]');
+  await page.click('[data-path="party/06.json"]');
+  assert.match(await resource.textContent(),/06 ちちおや → なし.*なし → 07 リン.*加入データ .E7.*戦闘 .88.*07 リン → なし/);
+  await click('イベント 01:98');
+  assert.equal(await page.textContent('#path'),'events/54FE.json');
+  assert.equal(await resource.locator('details[open] mark').count(),5);
+  await click('06 · ちちおや');
+  assert.equal(await page.textContent('#path'),'party/06.json');
+  await page.click('[data-path="party/05.json"]');
+  await click('イベント 01:EC');
+  assert.match(await resource.locator('mark').last().textContent(),/0A:787E/);
   await page.click('[data-view=sound]');
   assert.equal(await page.locator('#resource>div').count(),17);
   await page.click('[data-folder=banks] summary');

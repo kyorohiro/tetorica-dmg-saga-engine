@@ -2439,6 +2439,62 @@ test('Local SM83: Fukumen 01:4A to 00:1A replaces E3 with E4 only once',local,as
   }
 });
 
+test('Local SM83: Lynn and Father join and leave through separate event scripts',local,async()=>{
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  const skip=new Set([0x190f,0x1535,0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
+  for(const terrain of [false,true]){
+    const returns=new Map(),joins=[],battles=[],before=[];
+    const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+      if(pc===0x3844 || pc===0x3887) return 0;
+      if(skip.has(pc)) return 0xc9;
+      const pos=r[0xffa2]+256*r[0xffa3];
+      // Omit non-audio field commands (transfers, items and staging).
+      // Keep script calls, state changes and the actual command 38.
+      if(pc===0x14a9 && returns.has(bank*65536+pos)){
+        const next=returns.get(bank*65536+pos);
+        r.set([next&255,next>>8],0xffa2);
+        return 0xc9;
+      }
+      if(pc===0x4000 && bank===13){
+        battles.push([r[0xc7f3],r[0xc2f6]>>4]);
+        r[0xc763]=r[0xff8b]=0;
+        return 0xc9;
+      }
+      if(pc===0x710 && bank===10 && [0x5ce4,0x5dfe,0x5ebb].includes(pos))
+        before.push([pos,r[0xc2f6]>>4,r[0xc284]]);
+      if(pc===0xf48) joins.push([r[0xc2f6]>>4,r[0xc284]]);
+    },true,true);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(ram);
+    ram[0xff44]=0x90;
+    ram[0xc2a0]=0xe4;
+    ram[0xc2f8]=0x10;
+    function run(map,type,n,state,record){
+      returns.clear();
+      const values=Uint8Array.from({length:32},(_,i)=>(ram[0xc2f6+(i>>1)]>>(i%2?0:4))&15);
+      const {steps,end}=dialogue(rom,scriptEntry(rom,type,n),values,[0]);
+      assert.equal(end,'finished');
+      for(const s of steps) if(s.fieldReturn && s.events[0]?.type!==7)
+        returns.set(s.bank*65536+s.pc+1,s.fieldReturn);
+      ram.set([map&255,map>>8],0xc2a5);
+      ram.set([n,type],0xc442);
+      call(0x391d);
+      assert.equal(ram[0xc2f6]>>4,state);
+      checkFifth(rom,ram,record);
+    }
+    run(0x524a,1,0x76,5,5);
+    run(0x524a,1,0xec,0,5);
+    run(0x547f,1,0x93,6,6);
+    run(0x54fe,terrain?0:1,terrain?9:0x98,0,7);
+    run(0x6010,0,0x85,10,10);
+    assert.deepEqual(before,[[0x5ce4,6,0xe6],[0x5dfe,0,0xe6],[0x5ebb,7,0xe7]]);
+    assert.deepEqual(joins,[[5,0],[6,0xe5],[7,0xe6],[10,0xe7]]);
+    assert.deepEqual(battles,[[11,5],[136,7],[1,0]]);
+  }
+});
+
 test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occupied',local,async()=>{
   const events=[];
   let talking=false;

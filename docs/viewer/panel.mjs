@@ -296,16 +296,27 @@ export function projectPanel({selectMap,current,previewScript}) {
           '能力値 '+m.stats.join(' / '),'装備 '+items.length+' 枠 · '+items.join('、'));
       }
     }
+    function openRoute(route) {
+      $('#filter').value='';
+      selectMap(mapWithId(route.map));
+      show('events',null,route.eventIndex,route);
+    }
+    if(data.transitions){
+      out.append(element('h2','加入・離脱の流れ'),
+        element('p','各イベントを個別に検証。戦闘は正常復帰を仮定し、移動や演出などを省略。状態 00 が 00 なら5人目は不在です。'));
+      const who=n=>n?hex(n)+' '+project.files.get('party/'+hex(n)+'.json').name:'なし';
+      const describe=s=>s.member!=null?'加入データ $'+hex(s.member):
+        s.encounter!=null?'戦闘 $'+hex(s.encounter):who(s.value)+' → '+who(s.after);
+      for(const route of data.transitions)
+        row(button('イベント '+route.event,()=>openRoute(route)),route.timeline.map(describe).join(' · '));
+    }
     out.append(element('h2','加入・再設定の参照元 · '+data.recruitments.length),
       element('p','入口を選ぶと、下記の仮定で状態 00 の変更と命令 38 を表示します。実際の到達条件は未確認です。'));
     const address=s=>hex(s.bank)+':'+hex(s.pc);
     for(const route of data.recruitments) {
       const {source,index}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
-      row(button('07:'+route.map+' · '+source+' '+index+' → '+route.event,()=>{
-        $('#filter').value='';
-        selectMap(mapWithId(route.map));
-        show('events',null,route.eventIndex,route);
-      }),assumptions(route),[...route.selection,route].map(address).join(' → '));
+      row(button('07:'+route.map+' · '+source+' '+index+' → '+route.event,()=>openRoute(route)),
+        assumptions(route),[...route.selection,route].map(address).join(' → '));
       if(route.changes.length){
         const changes=route.changes.map(c=>hex(c.id)+'番 '+c.value+' → '+c.after);
         row('会話内の進行状態（静的予測）',changes.join('、'));
@@ -418,7 +429,7 @@ export function projectPanel({selectMap,current,previewScript}) {
             b.classList.add('active');
             preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?' · Battle の状態 0 で再現。再選択で Map の状態を使用。':'');
             previewScript(preview,entry,undefined,undefined,replay);
-            if(replay?.selection) preview.prepend(memberLink(replay.selection.at(-1).state),' ← Party　');
+            if(replay?.selection) preview.prepend(memberLink(replay.returnState??replay.selection.at(-1).state),' ← Party　');
             replay=undefined;
           });
           list.append(b);

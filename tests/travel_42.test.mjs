@@ -107,7 +107,7 @@ test('SM83 で戦闘88前後の秘宝取得と42個の門から06:19への南下
       call(0x1a43);
     }
   }
-  for(let s=0;s<16;s++){
+  function enter(s){
     prepare(40);
     ram[0xc2f6]=0x60;
     ram[0xc2f8]=0x50;
@@ -119,6 +119,9 @@ test('SM83 で戦闘88前後の秘宝取得と42個の門から06:19への南下
     ram.set([0xed,5],0xc442);
     call(0x391d);
     assert.deepEqual(position(),[27,14]);
+  }
+  for(let s=0;s<16;s++){
+    enter(s);
     step(32,10);
     step(64,4);
     for(const key of [1,32,16]){
@@ -145,5 +148,62 @@ test('SM83 で戦闘88前後の秘宝取得と42個の門から06:19への南下
       assert.deepEqual(changes,[]);
       assert.equal(ram[0xc2f6]>>4,6);
     }
+  }
+
+  // Search the unmodified map first. Stop a branch at its first script or exit.
+  for(const s of [0,1,2]){
+    enter(s);
+    const queue=[],seen=new Set(),cells=new Set(),ends=new Set();
+    function enqueue(){
+      const cell=position().join(',');
+      const key=cell+','+ram[0xc436];
+      if(seen.has(key)) return;
+      seen.add(key);
+      cells.add(cell);
+      queue.push([ram.slice(),call.save()]);
+    }
+    enqueue();
+    for(const [memory,cpuState] of queue){
+      for(const key of [16,32,64,128,1]){
+        ram.set(memory);
+        call.restore(cpuState);
+        events.length=transfers.length=0;
+        const from=position().join(',');
+        step(key);
+        if(events.length || transfers.length){
+          ends.add([from,key,events.join('/'),transfers.join('/')].join(':'));
+        }else{
+          enqueue();
+        }
+      }
+      assert.ok(seen.size<=143);
+    }
+    assert.equal(seen.size,143);
+    assert.equal(cells.size,44);
+    for(const cell of ['17,5','16,6','18,6','17,7']) assert.ok(!cells.has(cell));
+    // 00:32 and 05:EB on the way out, or the 00:09 floor trigger.
+    assert.deepEqual(ends,new Set(['27,14:64:50:1515','28,13:32:50:1515',
+      '26,13:16:50:1515','17,10:64:9:']));
+
+    // Positive control only: replace one decoded tile in RAM, never the ROM.
+    enter(s);
+    const floor=0xd000+9*64+17;
+    assert.equal(ram[floor],0x40); // numbered event 0 after 00:2647
+    assert.equal(ram[floor-64],s===1?0x94:0x14);
+    ram[floor]=ram[floor-64]&31; // omit NPC occupancy on the source tile
+    step(32,10);
+    step(64,5);
+    if(s===1){
+      step(32); // go around NPC 1 at (17,8)
+      step(64,2);
+      step(16);
+    }else step(64,2);
+    step(64);
+    assert.deepEqual(position(),[17,7]);
+    assert.deepEqual(events,[]);
+    step(1);
+    assert.deepEqual(events,s===2?[0]:[0x198]);
+    assert.deepEqual(battles,s===2?[]:[0x88]);
+    assert.deepEqual(party,s===2?[]:[[0xf48,17,6,7,0xe6],[0x190f,17,6,7,0xe7]]);
   }
 });

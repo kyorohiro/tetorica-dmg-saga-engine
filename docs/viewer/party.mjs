@@ -69,7 +69,7 @@ export function partyTransitions(files,rom) {
     ['547F',1,0x93,{4:5}],
     // tests/travel_42.test.mjs checks the terrain trigger before NPC 3.
     ['54FE',0,9,{0:6,4:5,6:5},true,'地形 (17,9) · 05:ED から左10、上5で起動。状態 07 が 0〜2 なら加入処理へ。'],
-    ['54FE',1,0x98,{0:6,4:5,6:5},true,'NPC 3 (17,6) · 状態 07 が 0〜1 で配置。会話は直接実行のみ。'],
+    ['54FE',1,0x98,{0:6,4:5,6:5},true,'NPC 3 (17,6) · 状態 07 が 0〜1 で配置。05:ED からの徒歩では地形が先に起動。床1マスを替えた試験で会話を確認。'],
     ['6010',0,0x85,{4:7,6:5,7:6,14:8},true]
   ]) {
     const events=files.get('events/'+map+'.json');

@@ -257,3 +257,54 @@ test('状態書込の直接参照候補と 08:435D の地形データを区別�
   assert.deepEqual([terrain.op,terrain.size],[6,4]);
   assert.deepEqual(hits('eafec2'),[]);
 });
+
+test('状態11の変更経路を独立した進行値と選択肢で再検査する',{skip:!existsSync(file)},async()=>{
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  // Replay from entry when a new state predicate or unanswered prompt appears.
+  // Selection does not branch in dialogue(). Assume completed creation and battle.
+  const inputs={battle:[0],choice:[0,1],search:[0,1],creation:[0],selection:[255],
+    counter:Array.from({length:256},(_,i)=>i)};
+  let count=0;
+  const writers=new Set(),ends={};
+  for(let id=0;id<1024;id++){
+    const entry=scriptEntry(rom,id>>8,id&255);
+    if(entry.kind!=='script')continue;
+    const pending=[{values:new Map([[0x11,0]]),answers:[]}];
+    while(pending.length){
+      if(++count>100000)throw Error(id.toString(16));
+      const {values,answers}=pending.pop();
+      const state=new Uint8Array(32);
+      for(const [k,v] of values)state[k]=v;
+      const {steps,end}=dialogue(rom,entry,state,answers);
+      const check=steps.find(s=>s.op===0x15 && s.min!=null && !values.has(s.id));
+      if(check){
+        for(let v=0;v<16;v++)pending.push({values:new Map(values).set(check.id,v),answers});
+        continue;
+      }
+      const last=steps.at(-1);
+      const opts=inputs[end];
+      if(opts){
+        for(const v of opts)pending.push({values,answers:[...answers,v]});
+        continue;
+      }
+      if(end==='unsupported')assert.deepEqual([id,last.bank,last.pc,last.op],[0xc4,11,0x7b01,0x2e]);
+      ends[end]=(ends[end]??0)+1;
+      const writes=steps.filter(s=>s.id===0x11 && s.after!=null);
+      if(!writes.length)continue;
+      writers.add(id);
+      if(id===0x1e8){
+        assert.equal(end,'restart');
+        assert.equal(writes.at(-1).after,3);
+      }else{
+        assert.equal(end,'finished');
+        assert.deepEqual(writes.map(s=>s.after),id===0x77?[1,2,0]:[1,0]);
+      }
+    }
+  }
+  assert.deepEqual([...writers],[0x14,0x1d,0x30,0x36,0x37,0x38,0x39,0x3a,0x4e,0x5e,0x77,0x85,0xa7,0xa8,
+    0x1b6,0x1c2,0x1c3,0x1c4,0x1c5,0x1e6,0x1e8]);
+  assert.deepEqual(ends,{finished:33610,unsupported:1,restart:1});
+});

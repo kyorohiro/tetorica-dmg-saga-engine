@@ -212,6 +212,12 @@ test('Local SM83: 01:E8 ending keeps the lock until startup clears work RAM',loc
   const reset=new Error('after startup clear'), trace=[],writes=[];
   let first,last,skipped=0;
   const call=createCpu(a=>{
+    if(ram[0xc2fe]&15){
+      if(a===0x3039 || a===0x31e1 || (ram[0x2100]===1 && [0x5471,0x6686,0x67b6].includes(a)))
+        assert.fail('ending reached field input or save menu');
+      if(a===0x65e)ram[0xff89]=8;
+    }
+    if(a===0x200)assert.equal(ram[0xc2fe]&15,3);
     // Skip the movement wait after dispatch, retaining bank-stack unwinding.
     if(a===0x38da) skipped++;
     if(a>=0x38da && a<=0x38dc) return [0xc3,0x10,0x39][a-0x38da];
@@ -275,6 +281,7 @@ test('Local SM83: 01:E8 ending keeps the lock until startup clears work RAM',loc
   assert.deepEqual(last,[10,0x7818]);
   assert.deepEqual(trace,[[0xc28,255],[0x5036,255],[0x200,255]]);
   assert.deepEqual(writes,[[0x200,0]]);
+  assert.equal(ram[0xc2fe],0);
   assert.equal(ram[0xc354],0);
 });
 

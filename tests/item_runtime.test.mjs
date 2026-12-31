@@ -3581,3 +3581,48 @@ test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()
     assert.deepEqual(changes,[[0x65e,1],[restart?0x77:0x65e,0]]);
   }
 });
+
+test('Local SM83: temporary state 11 stays outside field input across dialogue entries',local,async()=>{
+  const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x3249,0x212c,0x2178,0x2cbe,0x190f,0x28fd,0x2fb1,0x28a1,0x14e3,0x4a6,0x1518,0x2d00]);
+  const changes=[];
+  const restored=Symbol('first return to zero');
+  // Stop at restoration, before subsequent item handoffs. Omit graphics,
+  // movement waits and battle 08 (normal return). Inject Yes at 1490.
+  const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    const n=r[0xc2fe]&15;
+    if(n)checkNoFieldMenu(pc,bank);
+    if(n!==(changes.at(-1)??0)){
+      changes.push(n);
+      if(!n)throw restored;
+      r[0xff89]=8;
+    }
+    if(bank===13 && pc===0x4000){r[0xc763]=r[0xff8b]=0;return 0xc9;}
+    if(pc===0x1535)return 0xc9;
+    if(pc===0x1490)return 0x3e;
+    if(pc===0x1491)return 0;
+    if(pc===0x1492)return 0xc9;
+    if(pc>=0x38da && pc<=0x38dc)return [0xc3,0x10,0x39][pc-0x38da];
+    if(pc===0x3844 || pc===0x3887)return 0;
+    if(skip.has(pc))return 0xc9;
+  },3000000,true);
+  const base=call.save();
+  for(const id of [0x14,0x1d,0x30,0x36,0x37,0x38,0x39,0x3a,0x4e,0x5e,0x77,0xa7,0xa8,0x1b6,0x1c2,0x1c3,0x1c4,0x1c5]){
+    call.restore(base);
+    ram.fill(0,0xc000);
+    ram[0xff88]=ram[0x2100]=7;
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    seedDialogueStack(ram);
+    ram[0xc2a0]=0xe4;
+    ram[0xff44]=0x90;
+    ram[0xc2f6]=1;
+    ram[0xc2fa]=0x50;
+    ram[0xc2b9]=0x79;
+    ram.set([0xf9,0x5f],0xc2a5);
+    ram.set([25,8,80,64],0xc42c);
+    ram.set([id&255,id>>8],0xc442);
+    changes.length=0;
+    assert.throws(()=>call(0x391d),e=>e===restored,id.toString(16));
+    assert.deepEqual(changes,id===0x77?[1,2,0]:[1,0],id.toString(16));
+  }
+});

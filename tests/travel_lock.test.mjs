@@ -277,3 +277,22 @@ test('Local SM83: 01:E8 ending keeps the lock until startup clears work RAM',loc
   assert.deepEqual(writes,[[0x200,0]]);
   assert.equal(ram[0xc354],0);
 });
+
+test('Local SM83: packed states 10 and 11 survive each save slot, not a reset',local,async()=>{
+  const {ram,run,resetBoundary}=await machine();
+  for(let slot=0;slot<3;slot++)for(let n=0;n<16;n++){
+    ram.fill(0);
+    const packed=((15-n)<<4)|n;
+    ram[0xc2fe]=packed;
+    run(0x67b6,slot);
+    const address=0xa0fe+slot*0x180;
+    assert.equal(ram[address],packed);
+    assert.throws(()=>run(0x200),e=>e===resetBoundary);
+    assert.equal(ram[0xc2fe],0);
+    run(0x6759,slot);
+    assert.equal(ram[0xc2fe],packed);
+    run(0x6787);
+    assert.equal(ram[0xc2fe],0);
+    assert.equal(ram[address],packed);
+  }
+});

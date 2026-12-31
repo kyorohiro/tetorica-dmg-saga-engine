@@ -238,3 +238,22 @@ test('状態11を変更する会話の終了値と途中停止を区別する',l
   assert.equal(writers.size,21);
   assert.deepEqual(outcomes,{finished:619,battle:6,restart:48});
 });
+
+test('状態書込の直接参照候補と 08:435D の地形データを区別する',{skip:!existsSync(file)},async()=>{
+  const {commands}=await import('../docs/viewer/terrain.mjs');
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  // Raw matches only. Indirect addressing and bulk copies are outside this scan.
+  const hits=hex=>{
+    const bytes=Buffer.from(hex,'hex'),offsets=[];
+    for(let p=rom.indexOf(bytes);p>=0;p=rom.indexOf(bytes,p+1)) offsets.push(p);
+    return offsets;
+  };
+  assert.deepEqual(hits('cd9501'),[0x3c1c,0x3c5a,0x5cb5,0x5cba]);
+  assert.deepEqual(hits('c39501'),[]);
+  assert.deepEqual(hits('c34a06'),[0x195,0xb5c]);
+  assert.deepEqual(hits('cd4a06'),[0x2035d]);
+  const terrain=commands(rom,0x486b).ops.find(op=>op.pc===0x2035c);
+  assert.deepEqual([terrain.op,terrain.size],[6,4]);
+  assert.deepEqual(hits('eafec2'),[]);
+});

@@ -3506,3 +3506,67 @@ test('Local SM83: departure entrances with every fifth member and an empty slot'
   }
   assert.equal(seen.size,21);
 });
+
+test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()=>{
+  const stop=Symbol('boundary'),trace=[],changes=[];
+  let outcome,attempt,answer,last;
+  const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,
+    0x2d00,0x190f,0x28fd,0x2fb1,0x2cbe,0x28a1,0x14e3,0x4a6,0x1518]);
+  const {rom,ram:r,call}=await routeMachine((pc,r,bank)=>{
+    const state=r[0xc2fe]&15;
+    if(last!==state){changes.push([pc,state]);last=state;}
+    if(pc===0xf10 || pc===0x1490 || pc===0x200 || pc===0x26a)trace.push([pc,state,r[0xc763]]);
+    if(pc===0x26a)throw stop;
+    if(bank===11 && pc===0x710 && r[0xffa2]===0x32 && r[0xffa3]===0x61){
+      trace.push([0x6132,state,r[0xc763]]);
+      throw stop;
+    }
+    if(pc===0x1498 || pc===0x3844 || pc===0x3887)return 0;
+    if(pc===0x18d5)return 0x3e;
+    if(pc===0x18d6)return answer;
+    if(pc===0x18d7 || skip.has(pc))return 0xc9;
+    if(bank===13){
+      if(pc===0x4000){
+        assert.equal(r[0xc7f3],1);
+        r.fill(0,0xd000,0xd800);
+        const win=attempt>0 || outcome==='win';
+        attempt++;
+        r[win?0xd001:0xd501]=1;
+        r[0xd50a]=255;
+      }
+      if(pc>=0x4000 && pc<=0x4002)return [0xc3,0x17,0x42][pc-0x4000];
+      if(pc===0x4157)r[0xff89]=2;
+      if(pc===0x4160)r[0xff89]=0;
+      if([0x20,0x550,0x437e].includes(pc))return 0xc9;
+    }
+  },3000000,true);
+  const base=call.save();
+  for(let gate=0;gate<16;gate++)for(outcome of ['win','loss'])for(answer of [0,1]){
+    call.restore(base);r.fill(0,0xc000);
+    r[0xff88]=r[0x2100]=7;
+    r.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(r);
+    r[0xc2a0]=0xe4;
+    r[0xff44]=0x90;
+    r.set(rom.subarray(0xe6,0xef),0xc0e0);
+    r[0xc2fb]=gate;
+    r[0xc2f6]=0xb0;
+    r[0xc2d9]=67;
+    r[0xc302]=0xd0;
+    r.set([0xf9,0x5f],0xc2a5);
+    r.set([25,8,80,64],0xc42c);
+    r.set([0x85,0],0xc442);
+    changes.length=trace.length=attempt=last=0;
+    assert.throws(()=>call(0x391d),e=>e===stop);
+    const loss=outcome==='loss', retry=loss && !gate && !answer;
+    const restart=loss && !retry;
+    assert.equal(attempt,retry?2:1);
+    assert.deepEqual(trace,[
+      ...(loss?[[0xf10,1,1]]:[]),
+      ...(loss && !gate?[[0x1490,1,1]]:[]),
+      ...(restart?[[0x200,1,1],[0x26a,0,0]]:[[0xf10,1,0],[0x6132,0,0]])
+    ]);
+    // The first fetch after the change is 065E (state setter) or 0077 (RAM clear).
+    assert.deepEqual(changes,[[0x65e,1],[restart?0x77:0x65e,0]]);
+  }
+});

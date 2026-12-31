@@ -3030,3 +3030,37 @@ test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{
   reach67({ram,call,walk,pos,calls,battles,resetTrace,compareSkip:true});
   assert.equal(victories,4);
 });
+
+test('Local SM83: enemy script 02 chooses an ability and a target for every referenced enemy',local,async()=>{
+  const {importProject}=await import('../docs/reference/project.mjs');
+  const {enemyAction}=await import('../docs/viewer/enemies.mjs');
+  let first;
+  const {ram,call,rom,reached}=await machine(13,[0x405b],true,(pc,r,bank)=>{
+    if(bank===12 && pc===0x48b7) first??=r[0xcf04];
+  });
+  const {files}=await importProject(new Blob([rom]));
+  const enemies=[...files.values()].filter(e=>e.abilities);
+  assert.equal(enemies.length,197);
+  for(const enemy of enemies) {
+    ram.fill(0,0xc000,0xe000);
+    ram.set([0x3e,0,0xc3],0xc0e4);
+    ram[0xff8b]=1;
+    for(let i=0;i<4;i++) ram[0xd000+i*256]=ram[0xd001+i*256]=1;
+    ram[0xd500]=ram[0xd501]=1;
+    ram[0xd50a]=enemy.id;
+    call(0x4038);
+    const init=call.save(), snapshot=ram.slice();
+    init.registers[7]=2;
+    for(let seed=0;seed<256;seed++) {
+      first=undefined;
+      reached.length=0;
+      ram.set(snapshot);
+      ram[0xc0a6]=seed;
+      call.restore(init);
+      call(0x4361);
+      assert.deepEqual(enemyAction(rom,enemy,seed),{
+        first,slot:ram[0xd546],ability:ram[0xd543],target:ram[0xd545],seed:ram[0xc0a6]
+      },'enemy '+enemy.id+' seed '+seed);
+    }
+  }
+});

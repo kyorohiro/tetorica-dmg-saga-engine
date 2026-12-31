@@ -88,6 +88,10 @@ try {
   assert.match(await resource.textContent(),/出現なし/);
   await click('敵 EC · はにわ');
   assert.match(await resource.textContent(),/8750〜10000/);
+  assert.match(await resource.textContent(),/137 \/ 256/);
+  assert.match(await resource.locator('output').textContent(),/じしん/);
+  await resource.locator('input[type=range]').fill('3');
+  assert.match(await resource.locator('output').textContent(),/たいあたり/);
   await click('7F · しちしとう');
   assert.equal(await page.textContent('#path'),'abilities/7F.json');
   await click('敵 EC · はにわ');

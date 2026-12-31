@@ -1,3 +1,4 @@
+import {abilityRecord,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -109,6 +110,34 @@ export function projectPanel({selectMap,current,previewScript}) {
     const path='enemies/'+hex(n)+'.json';
     return button('敵 '+hex(n)+' · '+project.files.get(path).name,()=>show('enemies',path));
   }
+  function choices(enemy) {
+    const trials=Array.from({length:256},(_,i)=>enemyAction(project.rom,enemy,i));
+    const labels=['味方1','味方2','味方3','味方4','味方5','敵組1','敵組2','敵組3','全体指定 08','全体指定 09'];
+    const name=n=>hex(n)+' · '+abilityRecord(project.rom,n).name;
+    const special=enemy.id===0xfe;
+    out.append(element('h2','行動選択 · 処理 02'),
+      element('p','敵 1 体、味方 4 人、状態異常なし。乱数の開始位置 256 通りの集計です。実戦の確率とは異なります。'));
+    if(special) out.append(element('p','専用分岐 · D848 が 0 の場合。能力枠の番号から技を選びません。'));
+    for(const n of [...new Set(trials.map(t=>t.slot))].sort((a,b)=>a-b)) {
+      const selected=trials.filter(t=>t.slot===n);
+      const counts=labels.map((label,i)=>{
+        const count=selected.filter(t=>t.target===i).length;
+        return count?label+' × '+count:'';
+      }).filter(Boolean);
+      row(special?'専用':'枠 '+n,name(selected[0].ability),selected.length+' / 256',counts.join('　'));
+    }
+    const seed=document.createElement('input');
+    Object.assign(seed,{type:'range',min:0,max:255,value:0});
+    seed.setAttribute('aria-label','乱数の開始位置');
+    const result=element('output','');
+    seed.oninput=()=>{
+      const t=trials[seed.valueAsNumber];
+      const via=special?'専用':t.first===t.slot?'枠 '+t.slot:'枠 '+t.first+' → 枠 '+t.slot;
+      result.textContent='$'+hex(seed.valueAsNumber)+'　'+via+'　'+name(t.ability)+' → '+labels[t.target]+'　次の位置 $'+hex(t.seed);
+    };
+    seed.oninput();
+    row('乱数位置 C0A6',seed,result);
+  }
   function enemyView(data) {
     out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),
       element('p','基準 HP '+data.hp+'　初期 HP '+(data.hp===data.minHP?'固定':data.minHP+'〜'+data.hp+'（計算範囲）')),
@@ -122,6 +151,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       row('枠 '+i,button(hex(n)+' · '+ability.name,()=>show('abilities',path)),
         ability.script02Candidate?'行動候補（処理 02）':'処理 02 では選択対象外');
     });
+    choices(data);
     out.append(element('h2','出現できる編成 · '+data.formations.length));
     for(const n of data.formations) out.append(formationLink(n));
   }

@@ -14,6 +14,7 @@ export function recovery(b,right=selectedTarget(b)){
 }
 export const move=(b,foe=focus(b))=>foe.moves[(b.turn-1)%foe.moves.length];
 export const weapons=w=>w.combat?.weapons??(w.combat?.weapon?[w.combat.weapon]:[]);
+export const spark={name:'火花',kana:'ひばな',effect:'敵全体に攻撃力の2倍のダメージ'};
 export const skills={
   parry:{code:1,name:'受け流し',kana:'うけながし',effect:'攻撃し、自分への一撃を防ぐ'},
   double:{code:2,name:'二段斬り',kana:'にだんぎり',effect:'攻撃力の2倍のダメージ'}
@@ -48,7 +49,7 @@ export function battle(w,s,index=0,partnerIndex){
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=companion(w,s)?.hp??0;
   return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,allyTarget:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
-    recovered:0,poison:0,allyPoison:0,allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
+    recovered:0,poison:0,allyPoison:0,allyMax,allySkill:allyMax?w.combat.ally.skill:null,allySelected:false,allySpent:false,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
 export const targetsAlly=(b,foe=focus(b))=>!b.hp||!!(b.allyHp&&move(b,foe).target==='ally');
@@ -66,13 +67,14 @@ export function fight(w,s,key){
   if(key!=='action'){
     if(key==='target'){
       const slot=ally?'allyTarget':'target';
-      if(b.enemy&&b.partnerHp) b[slot]=!b[slot];
+      if(!(ally&&b.allySelected)&&b.enemy&&b.partnerHp) b[slot]=!b[slot];
       return;
     }
-    if(key==='skill'&&!ally&&b.skill&&!b.spent){
-      b.selected=!b.selected;
-      b.guard=false;
-      if(b.heal===false) b.heal=null;
+    const selected=ally?'allySelected':'selected';
+    if(key==='skill'&&(ally?b.allySkill&&!b.allySpent:b.skill&&!b.spent)){
+      b[selected]=!b[selected];
+      b[guard]=false;
+      if(b.heal===ally) b.heal=null;
       return;
     }
     if(key==='up'&&b.hp&&b.allyHp) b.selectAlly=!ally;
@@ -80,9 +82,9 @@ export function fight(w,s,key){
       if(!s.medicine) b.notice='薬草がありません';
       else if(ally?b.allyHp===b.allyMax:b.hp===b.team.hp) b.notice='HP は満タンです';
       else if(b.heal!==null&&b.heal!==ally) b.notice='薬草は1ターンに1人まで';
-      else {if(!ally) b.selected=false; b.heal=ally;b[guard]=false;}
+      else {b[selected]=false; b.heal=ally;b[guard]=false;}
     }else if(key==='left'||key==='right'||(!w.combat?.medicine&&(key==='up'||key==='down')&&!b.allyMax)){
-      if(!ally) b.selected=false;
+      b[selected]=false;
       if(b.heal===ally) b.heal=null;
       b[guard]=key==='right'||key==='down';
     }
@@ -112,7 +114,12 @@ export function fight(w,s,key){
   if(b.hp&&b.heal!==false&&(!b.guard||counters(b.target,false))) b[target]-=b.team.attack;
   // Older projects use a passive assist without individual HP.
   const assistTarget=b.allyMax?(b.allyTarget?'partnerHp':'enemy'):target;
-  if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||counters(b.allyTarget,true))) b[assistTarget]-=b.team.assist;
+  if(b.allySelected){
+    b.allySpent=true;
+    b.allySelected=false;
+    b.enemy-=2*b.team.assist;
+    b.partnerHp-=2*b.team.assist;
+  }else if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||counters(b.allyTarget,true))) b[assistTarget]-=b.team.assist;
   b.enemy=Math.max(0,b.enemy);
   b.partnerHp=Math.max(0,b.partnerHp);
   if(!b.enemy&&!b.partnerHp){
@@ -186,7 +193,8 @@ export function combatBytes(w,bits){
   const partners=dropOffset+8;
   const recoveryOffset=partners+16;
   const allyOffset=recoveryOffset+16;
-  const bytes=new Uint8Array(allyOffset+10);
+  const bytes=new Uint8Array(allyOffset+11);
+  bytes[allyOffset+10]=Number(ally?.skill==='spark');
   if(growth?.ally) bytes.set([growth.ally.hp,growth.ally.attack,...growth.ally.thresholds],allyOffset);
   enemies.forEach(({recovery:r},i)=>{
     if(r) bytes.set([r.percent,r.heal],recoveryOffset+2*i);

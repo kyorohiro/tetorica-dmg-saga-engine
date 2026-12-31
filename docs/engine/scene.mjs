@@ -1,5 +1,5 @@
 import {enemyPixels} from './sprites.mjs';
-import {skills,move,alive,recovery,selectedTarget,targetsAlly,spriteFor} from './combat.mjs';
+import {skills,spark,move,alive,recovery,selectedTarget,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
@@ -124,9 +124,9 @@ export function scene(ctx,s,menu,offer,loot){
     rect(36,y,48,7);
     rect(37,y+1,46,5,3);
     rect(38,y+2,Math.round(44*hp/max),3,1);
-    label(89,y,!hp?'たおれた':!ally&&b.selected?skills[b.skill].kana:b.heal===ally?'くすり':guard?'まもる':'たたかう');
+    label(89,y,!hp?'たおれた':ally&&b.allySelected?spark.kana:!ally&&b.selected?skills[b.skill].kana:b.heal===ally?'くすり':guard?'まもる':'たたかう');
     if(chosen) for(let i=-3;i<=3;i++) rect(3,y+3+i,4-Math.abs(i),1);
-    if(b.partner&&b.allyMax&&hp) label(130,y,(ally?b.allyTarget:b.target)?'みぎ':'ひだり');
+    if(b.partner&&b.allyMax&&hp) label(130,y,ally&&b.allySelected?'ぜんぶ':(ally?b.allyTarget:b.target)?'みぎ':'ひだり');
     else if(target) label(132,y,'まと');
   }
   member(b.allyMax?72:84,false,b.hp,b.team.hp,b.guard);
@@ -139,7 +139,7 @@ export function scene(ctx,s,menu,offer,loot){
   if(b.partner){
     function side(x,foe,index,hp,selected){
       if(!hp) return;
-      if(selected) for(let i=-3;i<=3;i++) rect(x+2,12+i,4-Math.abs(i),1);
+      if(selected||(b.selectAlly&&b.allySelected)) for(let i=-3;i<=3;i++) rect(x+2,12+i,4-Math.abs(i),1);
       label(x+10,9,foe.kana);
       label(x+73-8*String(hp).length,9,String(hp));
       rect(x+7,19,66,6);
@@ -151,7 +151,7 @@ export function scene(ctx,s,menu,offer,loot){
     side(80,b.partner,b.partnerIndex,b.partnerHp,selectedTarget(b));
   }else sprite(b.foe,b.index,32,24,3);
   if(!alive(b)) return message('たおれた！\nもういちど いどむ');
-  const attack=b.selected&&!b.selectAlly?'わざ  ':'たたかう';
+  const attack=(b.selectAlly?b.allySelected:b.selected)?'わざ  ':'たたかう';
   const heal=recovery(b);
   message((heal?'かいふくする！ '+heal:move(b).cue)+'\n '+attack+'  まもる'+(s.medicine?'   くすり':''));
   const guard=b.selectAlly?b.allyGuard:b.guard;

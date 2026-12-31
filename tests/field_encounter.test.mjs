@@ -185,6 +185,7 @@ test('split attacks can end both foes in one turn, passive assists follow the he
   assert.equal(s.battle,undefined);
   assert.equal(s.gold,12);
   delete w.combat.growth.ally;
+  delete w.combat.ally.skill;
   delete w.combat.ally.hp;
   w.combat.enemies[2].hp=4;
   const b=(await run(w))('adta').battle;
@@ -318,6 +319,50 @@ test('keeper growth rejects unordered levels, excessive HP and passive helpers',
   a.hp=250;
   assert.throws(parse,/仲間の成長/);
   a.hp=2;
+  delete w.combat.ally.skill;
   delete w.combat.ally.hp;
   assert.throws(parse,/仲間の成長/);
+});
+
+test('spark hits both foes alongside a weapon skill, keeping separate choices and charges',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['GIVE','spear'],['END']];
+  w.maps.river.encounter={enemy:0,partner:2,chance:100};
+  w.combat.enemies[2].moves[0].target='ally';
+  const go=await run(w);
+  const b=go('adbubt').battle;
+  assert.deepEqual([b.selected,b.allySelected,b.allyTarget],[true,true,false]);
+  go('btr');
+  assert.deepEqual([b.selected,b.allySelected,b.allyTarget,b.allyGuard],[true,false,true,true]);
+  go('ba');
+  assert.deepEqual([b.enemy,b.partnerHp,b.hp,b.allyHp],[5,4,9,7]);
+  assert.deepEqual([b.spent,b.allySpent,b.allyGuard],[true,true,false]);
+  go('bub');
+  assert.deepEqual([b.selected,b.allySelected],[false,false]);
+});
+
+test('spark can replace medicine, resets on retry and requires a configured active companion',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['END']];
+  w.maps.river.encounter={enemy:0,chance:100};
+  const foe=w.combat.enemies[0];
+  foe.hp=90;
+  foe.moves=[{cue:'はさみ',damage:1,target:'ally',counter:false},{cue:'つめ',damage:20,counter:false}];
+  const go=await run(w);
+  const b=go('adaubd').battle;
+  assert.deepEqual([b.allySelected,b.heal],[false,true]);
+  go('ba');
+  assert.deepEqual([b.enemy,b.allySpent,b.hp,go('').medicine],[81,true,0,2]);
+  go('aa');
+  assert.equal(b.allyHp,0);
+  const retry=go('aub').battle;
+  assert.deepEqual([retry.allySpent,retry.allySelected],[false,true]);
+  delete w.combat.ally.skill;
+  assert.equal((await run(w))('adub').battle.allySelected,false);
+  w.combat.ally.skill='parry';
+  assert.throws(()=>parseProject(JSON.stringify(w)),/ally/);
+  w.combat.ally.skill='spark';
+  delete w.combat.ally.hp;
+  delete w.combat.growth.ally;
+  assert.throws(()=>parseProject(JSON.stringify(w)),/ally/);
 });

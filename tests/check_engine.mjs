@@ -74,6 +74,16 @@ try {
   await page.reload();
   await page.click('#resume');
   assert.match(await read('speech'),/あなた→左 \/ 灯台守→右/);
+  await press('b');
+  assert.match(await read('skillBar'),/火花（選択中）/);
+  assert.match(await read('speech'),/灯台守→全体/);
+  assert.ok(await page.isDisabled('[data-key="target"]'));
+  await checkShades();
+  await press('a');
+  assert.match(await read('speech'),/左 潮ガニ 6\/12.*右 小ガニ 4\/6/);
+  assert.match(await read('skillBar'),/火花（使用済み）/);
+  await page.reload();
+  await page.click('#resume');
   await press('ArrowUp');
   assert.match(await read('speech'),/▶ 左 潮ガニ.*あなた→左 \/ 灯台守→右/);
   await page.evaluate(()=>{

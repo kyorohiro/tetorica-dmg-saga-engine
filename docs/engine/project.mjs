@@ -60,7 +60,11 @@ export function parseProject(text){
         ref('items',v.item)&&!used.has(v.item)&&byte(v.defense))&&
         new Set(c.armor.map(v=>v.item)).size===c.armor.length,'armor');
     }
-    if('ally' in c) check(fields(c.ally,['flag','name','attack','hp'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack)&&(!('hp' in c.ally)||byte(c.ally.hp)),'ally');
+    if('ally' in c){
+      const a=c.ally;
+      check(fields(a,['flag','name','attack','hp','skill'])&&ref('flags',a.flag)&&label(a.name)&&
+        byte(a.attack)&&(!('hp' in a)||byte(a.hp))&&(!('skill' in a)||(a.hp&&a.skill==='spark')),'ally');
+    }
     if('reward' in c) check(byte(c.reward),'reward');
     if('medicine' in c) check(fields(c.medicine,['count','heal'])&&byte(c.medicine.count)&&byte(c.medicine.heal),'medicine');
     if('growth' in c){

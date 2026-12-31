@@ -1,4 +1,4 @@
-import {skills,party,companion,equipped,move,alive,recovery,selectedTarget,targetsAlly} from './combat.mjs';
+import {skills,spark,party,companion,equipped,move,alive,recovery,selectedTarget,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer,shortName} from './menu.mjs';
 import {scene} from './scene.mjs';
@@ -165,13 +165,16 @@ function render(previous=s){
   const target=control('target');
   target.hidden=!alive(b)||!b.partner;
   if(!target.hidden) target.textContent=b.allyMax?'T　'+(b.selectAlly?c.ally.name:'あなた')+'の標的を変更':'T　ねらう敵を変更';
-  target.disabled=target.hidden||s.paused||!b.enemy||!b.partnerHp;
-  const skill=skills[b?.skill];
+  const allTargets=b?.selectAlly&&b.allySelected;
+  target.disabled=target.hidden||s.paused||!b.enemy||!b.partnerHp||!!allTargets;
+  const skill=b?.selectAlly?(b.allySkill?spark:null):skills[b?.skill];
+  const skillSelected=b?.selectAlly?b.allySelected:b?.selected;
+  const spent=b?.selectAlly?b.allySpent:b?.spent;
   $('#skillBar').hidden=!skill||!alive(b);
   if(skill){
-    control('skill').disabled=s.paused||b.spent||b.selectAlly||!b.hp;
-    control('skill').textContent='B　'+skill.name+(b.spent?'（使用済み）':b.selected?'（選択中）':'');
-    control('skill').setAttribute('aria-pressed',!!b.selected);
+    control('skill').disabled=s.paused||spent||!(b.selectAlly?b.allyHp:b.hp);
+    control('skill').textContent='B　'+skill.name+(spent?'（使用済み）':skillSelected?'（選択中）':'');
+    control('skill').setAttribute('aria-pressed',!!skillSelected);
     $('#skillEffect').textContent=skill.effect+' · 1戦に1回';
   }
   if(b||s.cleared){
@@ -180,7 +183,7 @@ function render(previous=s){
     control('step').disabled=true;
     function forecast(foe,hp,right){
       if(!hp) return '';
-      const side=b.partner?((selectedTarget(b)===right?'▶ ':'')+(right?'右 ':'左 ')):'';
+      const side=b.partner?((allTargets||selectedTarget(b)===right?'▶ ':'')+(right?'右 ':'左 ')):'';
       const heal=recovery(b,right);
       if(heal) return side+foe.name+' '+hp+'/'+foe.hp+' → 自分を回復（最大 '+heal+' HP）';
       return side+foe.name+' '+hp+'/'+foe.hp+' → '+(targetsAlly(b,foe)?c.ally.name:'あなた')+
@@ -188,11 +191,11 @@ function render(previous=s){
     }
     const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
       (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+[forecast(b.foe,b.enemy,false),forecast(b.partner,b.partnerHp,true)].filter(Boolean).join(' / ')+
-      (b.partner&&b.allyMax?' · '+[b.hp&&('あなた→'+(b.target?'右':'左')),b.allyHp&&(c.ally.name+'→'+(b.allyTarget?'右':'左'))].filter(Boolean).join(' / '):'')+
+      (b.partner&&b.allyMax?' · '+[b.hp&&('あなた→'+(b.target?'右':'左')),b.allyHp&&(c.ally.name+'→'+(b.allySelected?'全体':b.allyTarget?'右':'左'))].filter(Boolean).join(' / '):'')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
       (b.poison?' · あなた 毒 残り'+b.poison+'回':'')+(b.allyPoison?' · '+c.ally.name+' 毒 残り'+b.allyPoison+'回':'')+
-      '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
-      ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(!b.selectAlly&&b.selected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
+      '\n'+(b.allyMax?'↑ 交代'+(b.allySkill&&b.allyHp&&!b.selectAlly&&!b.allySpent?'（仲間の技あり）':'')+' / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
+      ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(skillSelected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
     ctx.canvas.setAttribute('aria-label',status+(alive(b)&&!recovery(b)?' · '+move(b).cue:''));
   }

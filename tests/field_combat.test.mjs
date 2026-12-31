@@ -106,6 +106,7 @@ test('old ally without HP still assists on guard and accepts vertical commands',
   delete w.combat.medicine;
   w.scripts.shop=[['END']];
   delete w.combat.growth.ally;
+  delete w.combat.ally.skill;
   delete w.combat.ally.hp;
   w.scripts.guard=[['SET','light'],['BATTLE'],['END']];
   const world=parseProject(JSON.stringify(w));

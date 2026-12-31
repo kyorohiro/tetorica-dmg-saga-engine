@@ -371,6 +371,9 @@ export function projectPanel({selectMap,current,previewScript}) {
       element('pre','名前 0F:'+hex(data.namePC)+'　定義 0C:'+hex(data.pc)+'　'+data.bytes.map(hex).join(' ')),
       element('p','敵の行動選択処理 02 · 先頭バイトの bit 0 が '+(data.script02Candidate?'1 なので候補に含む':'0 なので次の枠へ進む')));
     if(data.id===0x4f) out.append(element('p','味方のパンチ · 2人で同じ組を狙い、先に1体を倒すと、次の人は同じ組の生き残りを攻撃します。組が全滅すると別の組には移らず、次の人の残り回数も減りません。'));
+    if([1,4,8,0x0a,0x0f,0x15,0x6d,0x71].includes(data.id)) {
+      out.append(element('p','味方の攻撃 · 先のパンチで指定した敵組が全滅すると、別の組には移らず、この武器の残り回数も減りません。同じ組に敵が残ると1回消費します。'));
+    }
     out.append(element('h2','この能力を持つ敵 · '+data.enemies.length));
     for(const n of data.enemies) out.append(enemyLink(n));
     if(data.members) {

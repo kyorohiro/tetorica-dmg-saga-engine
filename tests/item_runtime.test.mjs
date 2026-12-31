@@ -3703,12 +3703,18 @@ test('Local SM83: two enemy actions keep the selected target after a KO',local,a
   }
 });
 
-test('Local SM83: allied punches stay in the selected enemy group after a KO',local,async()=>{
+test('Local SM83: allied punches and weapons stay in the selected enemy group after a KO',local,async()=>{
   const done=Error('end of queue');
   const actions=[];
   let base;
+  const path=[];
   const {ram,call,rom}=await machine(13,[0x405b,0x01e3],true,(pc,r,bank)=>{
     if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+    // The VM can fetch the same command byte twice. Track branch order only.
+    if(actions.length===1 && path.at(-1)!==pc) {
+      if(bank===12 && (pc===0x5286 || pc===0x5288)) path.push(pc);
+      if(bank===13 && (pc===0x41e2 || pc===0x41f0)) path.push(pc);
+    }
     if(bank!==13) return;
     if(pc===0x4217) throw done;
     if(pc===0x41f1) actions.push({
@@ -3751,9 +3757,13 @@ test('Local SM83: allied punches stay in the selected enemy group after a KO',lo
       ram.set([alive?0:128,hp,hp>>8],base+64+8*i);
       if(alive) ram[base+1]++;
     }
+    // Keep the first punch fixed. Only the second actor changes weapon.
+    const weapons=target===5 && mask<=3?[0x4f,1,4,8,0x0a,0x0f,0x15,0x6d,0x71]:[0x4f];
     const count=ram[base+1],snapshot=ram.slice();
-    for(let seed=0;seed<256;seed++) {
+    for(const weapon of weapons) for(let seed=0;seed<256;seed++) {
       ram.set(snapshot);
+      ram[0xd112]=ram[0xd143]=weapon;
+      path.length=0;
       ram[0xc0a5]=seed;
       call.restore(regs);
       actions.length=0;
@@ -3766,15 +3776,21 @@ test('Local SM83: allied punches stay in the selected enemy group after a KO',lo
       assert.equal(first.remaining,count-Number(lethal));
       assert.equal(first.hp[0]===0,lethal);
       assert.ok(first.hp[0]<9999);
-      if(!first.remaining) assert.deepEqual(second,first);
-      else {
+      if(!first.remaining) {
+        assert.deepEqual(path,[0x5288,0x41e2]);
+        assert.equal(ram[0xd146],255);
+        assert.deepEqual(second,first);
+      } else {
         assert.deepEqual(second.uses,[19,19]);
-        assert.equal(second.rng,(seed+4)&255);
+        assert.deepEqual(path,[0x5286,0x41e2,0x41f0]);
+        assert.equal(ram[0xd146],0);
+        if(weapon===0x4f) assert.equal(second.rng,(seed+4)&255);
         assert.equal(second.remaining,first.remaining);
         const hit=lethal?(mask===9?3:1):0;
         for(let i=0;i<size;i++) {
-          if(i===hit) assert.ok(second.hp[i]<first.hp[i]);
-          else assert.equal(second.hp[i],first.hp[i]);
+          if(i!==hit) assert.equal(second.hp[i],first.hp[i]);
+          else if(weapon===0x4f) assert.ok(second.hp[i]<first.hp[i]);
+          else assert.ok(second.hp[i]<=first.hp[i]);
         }
       }
       for(const p of [0xd500,0xd600,0xd700]) if(p!==base) {

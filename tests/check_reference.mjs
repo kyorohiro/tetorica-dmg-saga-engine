@@ -117,6 +117,8 @@ try {
   assert.match(await resource.locator('output').textContent(),/たいあたり/);
   await click('7F · しちしとう');
   assert.equal(await page.textContent('#path'),'abilities/7F.json');
+  await page.click('[data-path="abilities/01.json"]');
+  assert.match(await resource.textContent(),/ロングソード.*敵組が全滅.*残り回数も減りません/);
   await page.click('[data-path="abilities/4F.json"]');
   assert.match(await resource.textContent(),/味方のパンチ.*同じ組の生き残り.*残り回数も減りません/);
   await page.click('[data-path="abilities/7F.json"]');

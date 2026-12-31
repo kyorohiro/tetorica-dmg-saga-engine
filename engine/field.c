@@ -3,7 +3,7 @@
 #include <string.h>
 
 void field_start(const World *w, Field *s) {
-    *s=(Field){.map=w->map,.x=w->x,.y=w->y,.facing=w->facing,.script=NO_SCRIPT};
+    *s=(Field){.map=w->map,.x=w->x,.y=w->y,.facing=w->facing,.script=NO_SCRIPT,.rng=42};
     s->medicine=w->combat?w->combat[10]:0;
     s->visits[s->map]=1;
 }
@@ -125,6 +125,13 @@ static void interact(const World *w, Field *s, enum Key key) {
         s->x=x;
         s->y=y;
         advance_town(m,s);
+        if(t=='f' && w->combat){
+            const unsigned char *entry=w->combat+ENCOUNTER_OFFSET+2*s->map;
+            if(entry[1]){
+                s->rng=(25173u*s->rng+13849u)&65535u;
+                if(s->rng*100u<entry[1]*65536u) battle(w,s,entry[0]);
+            }
+        }
     }
 }
 
@@ -132,7 +139,7 @@ void field_input(const World *w, Field *s, enum Key key) {
     s->moved=0;
     if(s->cleared) return;
     if(key>=REMOVE_ARMOR && key<=EQUIP_LAST){
-        if(s->paused || s->script!=NO_SCRIPT) return;
+        if(s->paused || s->enemy || s->script!=NO_SCRIPT) return;
         if(key==REMOVE_ARMOR){ s->armor=0; return; }
         int slot=key-UNEQUIP;
         if(slot && defense(w,slot) && (s->items & (1u<<(slot-1)))) s->armor=slot;
@@ -140,7 +147,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         return;
     }
     if(key==HERB){
-        if(!s->paused && s->script==NO_SCRIPT && s->medicine && s->wounds && w->combat && w->combat[11]){
+        if(!s->paused && !s->enemy && s->script==NO_SCRIPT && s->medicine && s->wounds && w->combat && w->combat[11]){
             s->wounds-=w->combat[11];
             if(s->wounds<0) s->wounds=0;
             s->medicine--;
@@ -240,7 +247,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         }
         s->xp+=c[XP_OFFSET+8+s->foe];
         if(s->xp>9999) s->xp=9999;
-        int reward=c[REWARD_OFFSET];
+        int reward=c[GOLD_OFFSET+s->foe];
         if(reward){
             s->gold+=reward;
             if(s->gold>9999) s->gold=9999;

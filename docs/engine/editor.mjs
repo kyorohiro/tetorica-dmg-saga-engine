@@ -171,7 +171,7 @@ export function editProject(world,map,apply){
     refresh();
   });
   function enemies(index){
-    editEnemies(draft,index,()=>showScript(script));
+    editEnemies(draft,index,()=>{showScript(script); refreshEncounter();});
   }
   $('buildingEdit').onclick=()=>paintBuildings(draft,tool,preview);
   $('terrainEdit').onclick=()=>paintTerrain(draft,tools,tool,preview);
@@ -389,7 +389,25 @@ export function editProject(world,map,apply){
     refresh();
     showScript(npc?.script??('<>'.includes(tool)?exitFor(m,tool):script));
   }
+  const foe=$('encounterEnemy'),chance=$('encounterChance');
+  function refreshEncounter(){
+    const e=current().encounter;
+    foe.replaceChildren(new Option('なし',''));
+    draft.combat?.enemies.forEach((enemy,i)=>foe.add(new Option(i+' · '+enemy.name,i)));
+    foe.disabled=!draft.combat;
+    foe.value=e?.enemy??'';
+    chance.disabled=!e;
+    chance.value=e?.chance??'';
+  }
+  foe.onchange=()=>{
+    const m=current();
+    if(foe.value==='') delete m.encounter;
+    else m.encounter={enemy:Number(foe.value),chance:m.encounter?.chance??30};
+    refreshEncounter();
+  };
+  chance.oninput=()=>current().encounter.chance=chance.valueAsNumber;
   function refresh(){
+    refreshEncounter();
     preview();
     for(const b of $('brushes').children) b.setAttribute('aria-pressed',b.dataset.tool===tool);
     $('toolHint').textContent=tool==='npc'?'空き地を押して追加し、下の「種類」で人物・宝箱・扉を選びます。':

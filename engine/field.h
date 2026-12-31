@@ -4,8 +4,9 @@
 
 enum Opcode { HAS, IF_FLAG, SAY, GIVE, SET, WARP, END, BATTLE, CLEAR, INN, SHOP, BUY, GOODS };
 enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP, HERB, REMOVE_ARMOR, UNEQUIP, EQUIP_FIRST, EQUIP_LAST=EQUIP_FIRST+15 };
-enum { REWARD_OFFSET=12+8*18, XP_OFFSET=REWARD_OFFSET+1+32, COMBAT_SIZE=XP_OFFSET+16 };
 enum { NO_SCRIPT = -1, TRACE_SIZE = 10, MAX_MAPS = 16, MAX_ACTORS = 6 };
+enum { REWARD_OFFSET=12+8*18, XP_OFFSET=REWARD_OFFSET+1+32, GOLD_OFFSET=XP_OFFSET+16,
+       ENCOUNTER_OFFSET=GOLD_OFFSET+8, COMBAT_SIZE=ENCOUNTER_OFFSET+2*MAX_MAPS };
 
 typedef struct { enum Opcode op; int a,b,c; } Instruction;
 typedef struct { int x,y,script,kind,open_when,walk; } Actor;
@@ -30,7 +31,7 @@ typedef struct {
     bool ally_guard,select_ally;
     int equipped,armor,gold,xp,wounds,service,price,choice,receipt;
     int phase,away,moved,look[MAX_ACTORS];
-    unsigned items,flags,visits[MAX_MAPS];
+    unsigned rng,items,flags,visits[MAX_MAPS];
     Trace trace[TRACE_SIZE];
     int count;
 } Field;

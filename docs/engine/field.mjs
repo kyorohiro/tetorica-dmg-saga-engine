@@ -46,7 +46,7 @@ export function objective(w,s){
 }
 
 export function start(world) {
-  return {...world.start, away:0,phase:0,moved:0,look:[],equipped:null,armor:null,gold:0,xp:0,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
+  return {...world.start, away:0,phase:0,moved:0,look:[],equipped:null,armor:null,gold:0,xp:0,rng:42,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 
@@ -158,7 +158,14 @@ function interact(world,s,key) {
   else {
     const tile=tileAt(world,s,x,y);
     if (tile==='>' || tile==='<') s.event={script:exitFor(m,tile),pc:0};
-    else if (['.',':','f','='].includes(tile)) {s.x=x; s.y=y; advanceTown(m,s);}
+    else if (['.',':','f','='].includes(tile)) {
+      s.x=x; s.y=y; advanceTown(m,s);
+      // Advance only for a successful step onto a flower in an encounter area.
+      if(tile==='f'&&m.encounter){
+        s.rng=(25173*s.rng+13849)&65535;
+        if(s.rng*100<m.encounter.chance*65536) s.battle=battle(world,s,m.encounter.enemy);
+      }
+    }
     else s.hint='ここは通れません。';
   }
 }
@@ -169,7 +176,7 @@ export function input(world,s,key) {
   s.moved=0;
   if(s.cleared) return;
   if(key==='removeArmor'||key==='unequip'||key.startsWith('equip:')){
-    if(!s.paused&&!s.event){
+    if(!s.paused&&!s.event&&!s.battle){
       const id=key.slice(6);
       if(key==='removeArmor') s.armor=null;
       else if(key==='unequip') s.equipped=null;
@@ -179,7 +186,7 @@ export function input(world,s,key) {
     return;
   }
   if(key==='herb'){
-    if(!s.paused&&!s.event&&s.medicine&&s.wounds&&world.combat?.medicine){
+    if(!s.paused&&!s.event&&!s.battle&&s.medicine&&s.wounds&&world.combat?.medicine){
       s.wounds=Math.max(0,s.wounds-world.combat.medicine.heal);
       s.medicine--;
     }

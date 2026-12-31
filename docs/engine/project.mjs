@@ -74,8 +74,9 @@ export function parseProject(text){
     }
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
     for(const e of c.enemies){
+      if('gold' in (e??{})) check(c.reward&&byte(e.gold),'敵の所持金');
       if('xp' in (e??{})) check(c.growth?.thresholds&&(e.xp===0||byte(e.xp)),'敵の経験値');
-      check(fields(e,['name','kana','hp','xp','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
+      check(fields(e,['name','kana','hp','xp','gold','moves','sprite','pixels'])&&(!('pixels' in e)||bitmap(e.pixels,512))&&(!('sprite' in e)||['crab','rock'].includes(e.sprite))&&label(e.name)&&label(e.kana)&&!e.kana.includes('\n')&&
         [...e.kana].length<=5&&byte(e.hp)&&Array.isArray(e.moves)&&e.moves.length>=1&&e.moves.length<=8,e?.name??'敵');
       layout(e.kana);
       for(const m of e.moves){
@@ -97,8 +98,13 @@ export function parseProject(text){
     fields(h,['when','map','text'])&&label(h.text)&&(!('when' in h)||bits.includes(h.when))&&
     (!('map' in h)||ids.includes(h.map))),'hints');
   for(const [key,m] of Object.entries(w.maps)){
-    check(fields(m,['name','rows','npc','npcs','exit','exits'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
+    check(fields(m,['name','rows','npc','npcs','exit','exits','encounter'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
       m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL]{16}$/.test(r)),key+' の地図（16 × 10）');
+    if('encounter' in m){
+      const e=m.encounter;
+      check(fields(e,['enemy','chance'])&&Number.isInteger(e.enemy)&&e.enemy>=0&&e.enemy<w.combat?.enemies.length&&
+        Number.isInteger(e.chance)&&e.chance>=1&&e.chance<=100,key+' の花畑の敵・出現率');
+    }
     check(!('npc' in m && 'npcs' in m) && (!('npcs' in m)||Array.isArray(m.npcs)) &&
       (!('npc' in m)||record(m.npc)) && actors(m).length<=maxActors,key+'.npcs');
     const occupied=new Set();

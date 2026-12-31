@@ -29,6 +29,10 @@ delete cape.npc;
 story.scripts.inn=[['INN',8],['END']];
 story.scripts.shop=[['SHOP',4],['END']];
 const river=story.maps.river;
+river.rows=river.rows.map(row=>row.replaceAll('f','.'));
+river.rows[6]='T..ffff.~~~.::..';
+river.rows[7]='TT.ffff.~~~....T';
+river.encounter={enemy:2,chance:30};
 river.npcs=[river.npc,{kind:'chest',name:'宝箱',script:'weapon',openWhen:'spear',x:7,y:4}];
 delete river.npc;
 river.npcs.push({kind:'chest',name:'盾の宝箱',script:'shield',openWhen:'shield',x:7,y:6});
@@ -60,5 +64,5 @@ story.scripts.guard.splice(8,3,
   ['CLEAR'],['END']);
 story.hints[0].text='渡し守への報告を終えました。';
 story.hints[1].text='灯台の南西に宿・薬・斧・武器屋・防具屋。M で装備。西岸の渡し守へ。';
-story.hints[3].text='橋の手前の宝箱に銛がある。橋を渡って東の灯台へ。';
+story.hints[3].text='橋の手前の宝箱に銛がある。南の花畑では小ガニが出る。橋を渡って東の灯台へ。';
 export const adventure=parseProject(JSON.stringify(story));

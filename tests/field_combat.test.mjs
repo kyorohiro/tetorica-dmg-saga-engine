@@ -30,7 +30,7 @@ test('combat JSON survives export, rejects invalid actions, names, IDs and dangl
     w=>w.combat.weapons[1].attack=256,
     w=>w.combat.weapon=w.combat.weapons[0],
     w=>w.combat.growth.hp=0,
-    w=>w.scripts.keeper[1]=['BATTLE',2],
+    w=>w.scripts.keeper[1]=['BATTLE',3],
     w=>w.scripts.keeper[1]=['BATTLE',null]
   ]){
     const w=structuredClone(adventure);
@@ -46,6 +46,7 @@ test('legacy battle and customized one-move enemy both replay through WASM',asyn
     w.scripts.guard=[['BATTLE'],['END']];
     if(legacy){
       delete w.combat;
+      delete w.maps.river.encounter;
       w.scripts.smith=w.scripts.armorer=[['END']];
       w.scripts.inn=[['END']];
       w.scripts.shop=[['END']];

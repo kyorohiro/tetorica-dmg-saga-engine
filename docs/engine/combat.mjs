@@ -59,8 +59,9 @@ export function fight(w,s,key){
   // Older projects use a passive assist without individual HP.
   if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b.enemy-=b.team.assist;
   if(b.enemy<=0){
+    const gold=s.gold;
     if(w.combat?.reward){
-      s.gold=Math.min(9999,s.gold+w.combat.reward);
+      s.gold=Math.min(9999,s.gold+(b.foe.gold??w.combat.reward));
       s.wounds=b.team.hp-Math.max(1,b.hp);
     }
     if(w.combat?.growth?.thresholds){
@@ -68,6 +69,7 @@ export function fight(w,s,key){
       s.xp=Math.min(9999,s.xp+(b.foe.xp??0));
       s.victory={gain:s.xp-before,from:b.team.level,to:party(w,s).level};
     }
+    if(!s.event) s.hint=b.foe.name+'を倒した！　'+(s.gold-gold)+' G 獲得';
     delete s.battle;
     return;
   }
@@ -85,7 +87,12 @@ export function combatBytes(w,bits){
   const slot=k=>bits.indexOf(k)+1;
   const reward=12+8*18;
   const xp=reward+1+32;
-  const bytes=new Uint8Array(xp+16);
+  const gold=xp+16,encounters=gold+8;
+  const bytes=new Uint8Array(encounters+16*2);
+  bytes.set(enemies.map(e=>e.gold??w.combat?.reward??0),gold);
+  Object.values(w.maps).forEach(({encounter},i)=>{
+    if(encounter) bytes.set([encounter.enemy,encounter.chance],encounters+i*2);
+  });
   if(growth?.thresholds){
     bytes.set(growth.thresholds,xp);
     bytes.set(enemies.map(e=>e.xp??0),xp+8);

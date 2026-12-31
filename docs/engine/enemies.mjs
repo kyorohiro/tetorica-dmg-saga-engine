@@ -16,6 +16,9 @@ export function enemyDraft(world){
       if(row[0]==='BATTLE') refs.push({row,enemy:list[row[1]??0],label:script+' PC '+pc});
     });
   }
+  for(const {name,encounter} of Object.values(world.maps??{})){
+    if(encounter) refs.push({encounter,enemy:list[encounter.enemy],label:name+'の花畑'});
+  }
   const uses=enemy=>refs.filter(r=>r.enemy===enemy).map(r=>r.label);
   function remove(i){
     if(list.length<=1||!list[i]||uses(list[i]).length) return false;
@@ -24,7 +27,10 @@ export function enemyDraft(world){
   }
   function commit(){
     world.combat=combat;
-    for(const {row,enemy} of refs) if(row.length>1) row[1]=list.indexOf(enemy);
+    for(const {row,enemy,encounter} of refs){
+      if(encounter) encounter.enemy=list.indexOf(enemy);
+      else if(row.length>1) row[1]=list.indexOf(enemy);
+    }
   }
   return {list,uses,remove,commit};
 }
@@ -78,6 +84,12 @@ export function editEnemies(world,index,refresh){
     bind($('foeName'),enemy,'name');
     bind($('foeKana'),enemy,'kana');
     bind($('foeHp'),enemy,'hp');
+    const gold=$('foeGold');
+    gold.parentElement.hidden=gold.disabled=!world.combat?.reward;
+    if(!gold.disabled){
+      bind(gold,enemy,'gold');
+      gold.value=enemy.gold??world.combat.reward;
+    }
     const xp=$('foeXp');
     xp.parentElement.hidden=xp.disabled=!world.combat?.growth?.thresholds;
     if(!xp.disabled){

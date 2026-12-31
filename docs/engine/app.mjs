@@ -142,7 +142,7 @@ function render(previous=s){
   control('step').disabled=!s.paused||!s.event;
   control('action').disabled=!!s.event && (!s.dialogue||s.paused);
   for(const b of document.querySelectorAll('.pad button')) b.disabled=!!s.event;
-  $('#menu').disabled=!!(s.event||s.cleared||s.paused);
+  $('#menu').disabled=!!(s.event||s.battle||s.cleared||s.paused);
   $('#menu').setAttribute('aria-pressed',!!menu);
   const b=s.battle;
   const team=party(world,s);
@@ -162,7 +162,7 @@ function render(previous=s){
     control('action').disabled=!!b&&s.paused;
     control('step').disabled=true;
     const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
-      '第'+b.turn+'ターン · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' → '+(targetsAlly(b)?c.ally.name:'あなた')+
+      (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' → '+(targetsAlly(b)?c.ally.name:'あなた')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
       '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
       ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));

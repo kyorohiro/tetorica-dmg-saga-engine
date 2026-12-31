@@ -2378,6 +2378,67 @@ test('Local SM83: fifth member command 38 for all named records',local,async()=>
   }
 });
 
+test('Local SM83: Fukumen 01:4A to 00:1A replaces E3 with E4 only once',local,async()=>{
+  // Skip presentation, waits, text and battle transitions, retaining the field dispatcher.
+  const skip=new Set([0x190f,0x1535,0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
+  for(const talk of [false,true]){
+    const encounters=[],updates=[],crossings=[];
+    const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+      if(pc===0x3844 || pc===0x3887) return 0; // layer display writes
+      if(skip.has(pc)) return 0xc9;
+      if(pc===0x4000 && bank===13){
+        encounters.push(r[0xc7f3]);
+        r[0xc763]=r[0xff8b]=0; // assume normal battle return
+        return 0xc9;
+      }
+      if(pc===0x391d && r[0xc443]===0 && r[0xc442]===0x1a) crossings.push(r[0xc2f7]>>4);
+      if(pc===0xf48) updates.push([r[0xc2f6]>>4,r[0xc284]]);
+    },true,true);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(ram);
+    ram[0xff44]=0x90;
+    ram[0xc2a0]=0xe4;
+    ram.set([0xad,0x4d],0xc2a5);
+    ram.set([0x5a,5],0xc442);
+    call(0x391d);
+    function step(key,n=1){
+      for(let j=0;j<n;j++){
+        ram[0xff89]=key;
+        call(0x1a43);
+        ram[0xff89]=0;
+        for(let i=0;i<16 && ram[0xc43d];i++) call(0x1a43);
+        assert.equal(ram[0xc43d],0);
+        call(0x1a43);
+      }
+    }
+    const state=()=>[ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c]+5,ram[0xc42d]+4,ram[0xc2f6]>>4,ram[0xc2f7]>>4];
+    assert.deepEqual(state(),[0x4d92,16,9,0,0]);
+    if(talk){
+      step(128,6);
+      step(1);
+      assert.deepEqual(state(),[0x4d92,16,14,3,2]);
+      checkFifth(rom,ram,3);
+      ram[0xc287]=1; // mark current HP to distinguish replacement from an equipment edit
+    }
+    assert.deepEqual(encounters,talk?[12]:[]);
+    step(64,talk?6:1);
+    assert.deepEqual(state(),[0x4dad,19,13,talk?3:0,talk?2:0]);
+    assert.equal(ram[0xc284],talk?0xe3:0);
+    step(64,2);
+    assert.deepEqual(state(),[0x4dad,19,11,talk?4:0,talk?3:0]);
+    if(talk){
+      checkFifth(rom,ram,4);
+      ram[0xc287]=1;
+      step(128);
+      step(64);
+      assert.equal(ram[0xc287],1);
+    }
+    assert.deepEqual(crossings,talk?[2,3]:[0]);
+    assert.deepEqual(updates,talk?[[3,0],[4,0xe3]]:[]);
+  }
+});
+
 test('Local SM83: 01:E6 recruits the Goddess but the south passage remains occupied',local,async()=>{
   const events=[];
   let talking=false;

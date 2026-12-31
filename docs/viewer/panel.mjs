@@ -288,7 +288,14 @@ export function projectPanel({selectMap,current,previewScript}) {
         uses===254?'回数 $FE':'残り '+uses+' 回','0C:'+hex(countPC));
     });
     const others=[...project.files.values()].filter(m=>m.name===data.name && m.slots && m.state!==data.state);
-    for(const m of others) row('同名の加入データ',memberLink(m.state),'HP '+m.hp);
+    if(others.length){
+      out.append(element('h2','同名の加入データを比較'));
+      for(const m of [data,...others].sort((a,b)=>a.state-b.state)){
+        const items=m.slots.filter(s=>s.item!==255).map(s=>project.files.get('abilities/'+hex(s.item)+'.json').name);
+        row(m===data?'表示中 · '+hex(m.state):memberLink(m.state),'HP '+m.hp,'種別 '+m.type,
+          '能力値 '+m.stats.join(' / '),'装備 '+items.length+' 枠 · '+items.join('、'));
+      }
+    }
     out.append(element('h2','加入・再設定の参照元 · '+data.recruitments.length),
       element('p','入口を選ぶと、下記の仮定で状態 00 の変更と命令 38 を表示します。実際の到達条件は未確認です。'));
     const address=s=>hex(s.bank)+':'+hex(s.pc);
@@ -299,6 +306,10 @@ export function projectPanel({selectMap,current,previewScript}) {
         selectMap(mapWithId(route.map));
         show('events',null,route.eventIndex,route);
       }),assumptions(route),[...route.selection,route].map(address).join(' → '));
+      if(route.changes.length){
+        const changes=route.changes.map(c=>hex(c.id)+'番 '+c.value+' → '+c.after);
+        row('会話内の進行状態（静的予測）',changes.join('、'));
+      }
     }
   }
   function abilityView(data) {

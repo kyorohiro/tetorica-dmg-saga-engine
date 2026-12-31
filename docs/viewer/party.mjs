@@ -46,8 +46,10 @@ export function indexRecruitments(files,rom) {
             if(s.op===0x14 || selection.length) selection.push({bank:s.bank,pc:s.pc,state:s.after});
           }
           if(s.op!==0x38 || selection.at(-1)?.state!==s.member-0xe0 || !members.has(s.member) || found.has(s.member)) continue;
+          const changes=steps.filter(step=>step.id!==0 && step.after!=null && step.value!==step.after)
+            .map(({id,value,after})=>({id,value,after}));
           members.get(s.member).recruitments.push({map:path.slice(7,11),eventIndex,event:hex(type)+':'+hex(number),
-            initial,answers,inputs,selection:selection.slice(),bank:s.bank,pc:s.pc});
+            initial,answers,inputs,changes,selection:selection.slice(),bank:s.bank,pc:s.pc});
           found.add(s.member);
         }
         if(answers.length>=6) continue;

@@ -160,6 +160,11 @@ try {
   assert.match(await resource.locator('details[open] mark').last().textContent(),/0B:47CE.*EB/);
   await click('0B · めがみ');
   await page.click('[data-path="party/04.json"]');
+  assert.match(await resource.textContent(),/種別 2.*装備 1 枠.*種別 0.*装備 5 枠/);
+  assert.match(await resource.textContent(),/02番 2 → 3/);
+  await click('03 · ふくめん');
+  assert.match(await resource.textContent(),/02番 0 → 1、02番 1 → 2/);
+  await click('04 · ふくめん');
   await resource.getByRole('button',{name:/^07:4DAD .*00:1A/}).click();
   assert.match(await resource.textContent(),/状態 02 = 2/);
   assert.match(await resource.locator('mark').last().textContent(),/0A:4C8E.*E4/);

@@ -1,5 +1,5 @@
 import {battle,fight,weapons} from './combat.mjs';
-export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','unequip',
+export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','removeArmor','unequip',
   ...Object.keys(w.state.items).map(id=>'equip:'+id)];
 export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 
@@ -46,7 +46,7 @@ export function objective(w,s){
 }
 
 export function start(world) {
-  return {...world.start, away:0,phase:0,moved:0,look:[],equipped:null,gold:0,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
+  return {...world.start, away:0,phase:0,moved:0,look:[],equipped:null,armor:null,gold:0,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 
@@ -93,6 +93,7 @@ export function execute(world,s,onBranch) {
     case 'GIVE':
       if (!s.items.includes(a)){
         s.items.push(a);
+        if(!s.armor&&world.combat?.armor?.some(v=>v.item===a)) s.armor=a;
         if(!s.equipped&&weapons(world).some(v=>v.item===a)) s.equipped=a;
       }
       result=a; break;
@@ -150,10 +151,12 @@ function interact(world,s,key) {
 export function input(world,s,key) {
   s.moved=0;
   if(s.cleared) return;
-  if(key==='unequip'||key.startsWith('equip:')){
+  if(key==='removeArmor'||key==='unequip'||key.startsWith('equip:')){
     if(!s.paused&&!s.event){
       const id=key.slice(6);
-      if(key==='unequip') s.equipped=null;
+      if(key==='removeArmor') s.armor=null;
+      else if(key==='unequip') s.equipped=null;
+      else if(s.items.includes(id)&&world.combat?.armor?.some(v=>v.item===id)) s.armor=id;
       else if(s.items.includes(id)&&weapons(world).some(v=>v.item===id)) s.equipped=id;
     }
     return;

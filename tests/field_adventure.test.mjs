@@ -37,7 +37,7 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   assert.ok(s.flags.light);
   play('a'+'l'.repeat(19)+'ua');
   assert.equal(s.battle.index,1);
-  assert.deepEqual(s.battle.team,{level:2,hp:12,attack:4,assist:1});
+  assert.deepEqual(s.battle.team,{level:2,defense:0,hp:12,attack:4,assist:1});
   assert.ok(!s.flags.report);
   play('ralaarala');
   assert.ok(s.flags.report);
@@ -110,4 +110,32 @@ test('two weapons keep separate ownership and battle equipment in JS and WASM',a
   assert.equal(s.equipped,'axe');
   assert.equal(s.battle.team.attack,7);
   assert.equal(s.battle.enemy,5);
+});
+
+test('armor reduces hero damage independently of weapons and guarding in JS and WASM',async()=>{
+  for(const defense of [0,1,255]){
+    const world=structuredClone(w);
+    world.combat.armor[0].defense=defense||1;
+    const c=await createFerry(readFileSync('docs/engine/ferry.wasm'),world),s=start(world);
+    function play(...keys){
+      for(const k of keys){
+        input(world,s,k);
+        c.send(k);
+        assert.ok(c.check(s),k);
+      }
+    }
+    const a='action';
+    play(a,a,a,'right','right','down',a,a,'up',a,a);
+    assert.equal(s.armor,'shield');
+    play('removeArmor');
+    assert.equal(s.equipped,'spear');
+    assert.equal(s.armor,null);
+    if(defense) play('equip:shield');
+    play(...Array(17).fill('right'),'up',a,a);
+    assert.equal(s.battle.hp,defense?8:7);
+    assert.equal(s.battle.enemy,7);
+    play('right',a);
+    assert.equal(s.battle.hp,defense?8:7);
+    assert.equal(s.battle.enemy,2);
+  }
 });

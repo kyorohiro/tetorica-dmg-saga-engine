@@ -49,11 +49,17 @@ export function parseProject(text){
     const c=w.combat;
     const byte=n=>Number.isInteger(n)&&n>0&&n<=255;
     const ref=(group,id)=>typeof id==='string'&&Object.hasOwn(w.state[group],id);
-    check(fields(c,['hp','attack','weapon','weapons','ally','growth','medicine','reward','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
+    check(fields(c,['hp','attack','weapon','weapons','armor','ally','growth','medicine','reward','enemies'])&&byte(c.hp)&&byte(c.attack),'combat');
     const weapon=v=>fields(v,['item','attack'])&&ref('items',v.item)&&byte(v.attack);
     if('weapon' in c) check(!('weapons' in c)&&weapon(c.weapon),'weapon');
     if('weapons' in c) check(Array.isArray(c.weapons)&&c.weapons.every(weapon)&&
       new Set(c.weapons.map(v=>v.item)).size===c.weapons.length,'weapons');
+    if('armor' in c){
+      const used=new Set((c.weapons??(c.weapon?[c.weapon]:[])).map(v=>v.item));
+      check(Array.isArray(c.armor)&&c.armor.every(v=>fields(v,['item','defense'])&&
+        ref('items',v.item)&&!used.has(v.item)&&byte(v.defense))&&
+        new Set(c.armor.map(v=>v.item)).size===c.armor.length,'armor');
+    }
     if('ally' in c) check(fields(c.ally,['flag','name','attack','hp'])&&ref('flags',c.ally.flag)&&label(c.ally.name)&&byte(c.ally.attack)&&(!('hp' in c.ally)||byte(c.ally.hp)),'ally');
     if('reward' in c) check(byte(c.reward),'reward');
     if('medicine' in c) check(fields(c.medicine,['count','heal'])&&byte(c.medicine.count)&&byte(c.medicine.heal),'medicine');

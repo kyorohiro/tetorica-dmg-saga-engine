@@ -4,7 +4,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {adventure} from '../docs/engine/adventure.mjs';
 import {parseProject} from '../docs/engine/project.mjs';
-import {removeState,setWeapon} from '../docs/engine/editing.mjs';
+import {removeState,setEquipment,setWeapon} from '../docs/engine/editing.mjs';
 import {input,start} from '../docs/engine/field.mjs';
 import {createFerry} from '../docs/engine/wasm.mjs';
 
@@ -184,4 +184,19 @@ test('weapon editor supports legacy and unconfigured projects without altering d
   const other={state:w.state};
   setWeapon(other,'axe',2);
   assert.deepEqual(other.combat.weapons,[{item:'axe',attack:2}]);
+});
+
+test('armor and weapons are mutually exclusive and protect item references',()=>{
+  const draft=structuredClone(adventure);
+  const parse=()=>parseProject(JSON.stringify(draft));
+  draft.combat.armor.push({item:'spear',defense:2});
+  assert.throws(parse,/armor/);
+  draft.combat.armor.pop();
+  setEquipment(draft,'spear','defense',4);
+  assert.deepEqual(parse().combat.weapons,[{item:'axe',attack:4}]);
+  assert.throws(()=>removeState(draft,'items','spear'),/装備/);
+  setEquipment(draft,'spear','defense',0);
+  assert.throws(parse,/armor/);
+  setWeapon(draft,'spear',3);
+  assert.deepEqual(parse().combat.armor,[{item:'shield',defense:1}]);
 });

@@ -12,7 +12,8 @@ export function party(w,s){
   const {hp,attack,ally,growth}=rules(w);
   const joined=ally&&s.flags[ally.flag],weapon=equipped(w,s);
   const trained=growth&&s.flags[growth.flag];
-  return {hp:hp+(trained?growth.hp:0),attack:attack+(weapon?.attack??0)+(trained?growth.attack:0),
+  return {defense:w.combat?.armor?.find(v=>v.item===s.armor)?.defense??0,
+    hp:hp+(trained?growth.hp:0),attack:attack+(weapon?.attack??0)+(trained?growth.attack:0),
     assist:joined?ally.attack:0,level:trained?2:1};
 }
 export function battle(w,s,index=0){
@@ -67,7 +68,7 @@ export function fight(w,s,key){
   }
   if(hitAlly){
     if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-action.damage);
-  }else if(!b.guard) b.hp=Math.max(0,b.hp-action.damage);
+  }else if(!b.guard) b.hp=Math.max(0,b.hp-Math.max(1,action.damage-b.team.defense));
   b.heal=null;
   if(!b.hp||!b.allyHp) b.selectAlly=!!b.allyHp;
   b.turn++;
@@ -78,8 +79,9 @@ export function combatBytes(w,bits){
   const {hp,attack,ally,growth,enemies}=rules(w);
   const slot=k=>bits.indexOf(k)+1;
   const reward=12+8*18;
-  const bytes=new Uint8Array(reward+1+16);
+  const bytes=new Uint8Array(reward+1+32);
   bytes[reward]=w.combat?.reward??0;
+  for(const armor of w.combat?.armor??[]) bytes[reward+16+slot(armor.item)]=armor.defense;
   for(const weapon of weapons(w)) bytes[reward+slot(weapon.item)]=weapon.attack;
   bytes.set([hp,attack,slot(ally?.flag),ally?.attack??0,0,0,
     slot(growth?.flag),growth?.hp??0,growth?.attack??0,ally?.hp??0,w.combat?.medicine?.count??0,w.combat?.medicine?.heal??0]);

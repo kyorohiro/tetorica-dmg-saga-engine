@@ -39,7 +39,7 @@ export function scene(ctx,s,menu){
       return;
     }
     rect(6,125,148,1,1);
-    const footer=menu.options?'こうげき '+menu.attack+' / '+menu.options[menu.cursor].attack:
+    const footer=menu.options?(menu.slot==='armor'?'ぼうぎょ ':'こうげき ')+menu.value+' / '+menu.options[menu.cursor].value:
       menu.recovered?'たいりょく '+menu.recovered+' かいふく':(page+1)+' / '+total;
     label(80-4*footer.length,131,footer);
     if(total>1) for(let i=-3;i<=3;i++){

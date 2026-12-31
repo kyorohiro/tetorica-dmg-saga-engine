@@ -1,5 +1,6 @@
 {
   "reward":12, "hp":9, "attack":3,
+  "armor":[{"item":"shield","defense":1}],
   "weapons":[{"item":"spear","attack":2},{"item":"axe","attack":4}],
   "growth":{"flag":"victory","hp":3,"attack":1},
   "ally":{"flag":"light","name":"灯台守","hp":8,"attack":1},

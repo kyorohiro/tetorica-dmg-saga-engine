@@ -113,23 +113,28 @@ export function addState(w,group){
 // Keep the item ID stable so existing chests and conditions still work.
 // A draft may contain a blank bonus until the story dialog validates it.
 export function setWeapon(w,item,attack){
+  setEquipment(w,item,'attack',attack);
+}
+export function setEquipment(w,item,stat,value){
   if(!Object.hasOwn(w.state.items,item)) throw Error('未登録のアイテムです');
   w.combat??=structuredClone(rules(w));
   const list=weapons(w);
   delete w.combat.weapon;
   w.combat.weapons=list;
-  const index=list.findIndex(v=>v.item===item);
-  if(attack===null){
-    if(index>=0) list.splice(index,1);
-  }else if(index>=0) list[index].attack=attack;
-  else list.push({item,attack});
+  for(const [key,entries] of [['attack',list],['defense',w.combat.armor??=[]]]){
+    const index=entries.findIndex(v=>v.item===item);
+    if(key!==stat||value===null){
+      if(index>=0) entries.splice(index,1);
+    }else if(index>=0) entries[index][key]=value;
+    else entries.push({item,[key]:value});
+  }
 }
 
 export function removeState(w,group,id){
   const refs=[];
   for(const [map,m] of Object.entries(w.maps)) for(const n of actors(m))
     if(n.openWhen===id) refs.push(map+' · '+n.name);
-  if(weapons(w).some(v=>v.item===id)) refs.push('装備');
+  if(weapons(w).some(v=>v.item===id)||w.combat?.armor?.some(v=>v.item===id)) refs.push('装備');
   if(w.combat?.ally?.flag===id) refs.push('仲間');
   if(w.combat?.growth?.flag===id) refs.push('成長');
   if(w.state.bridge===id) refs.push('橋');

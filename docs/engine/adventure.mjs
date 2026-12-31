@@ -6,6 +6,11 @@ const story=structuredClone(ferry);
 story.combat=JSON.parse(await readData('./combat.json'));
 story.state.items.spear='銛';
 story.state.items.axe='斧';
+story.state.items.shield='盾';
+story.scripts.shield=[
+  ['HAS','shield',4],['GIVE','shield'],['SAY','たてを てにいれた！'],['END'],
+  ['SAY','からっぽだ。'],['END']
+];
 story.scripts.axe=[
   ['HAS','axe',4],['GIVE','axe'],['SAY','おのを てにいれた！'],['END'],
   ['SAY','からっぽだ。'],['END']
@@ -19,6 +24,7 @@ story.scripts.shop=[['SHOP',4],['END']];
 const river=story.maps.river;
 river.npcs=[river.npc,{kind:'chest',name:'宝箱',script:'weapon',openWhen:'spear',x:7,y:4}];
 delete river.npc;
+river.npcs.push({kind:'chest',name:'盾の宝箱',script:'shield',openWhen:'shield',x:7,y:6});
 river.npcs.push({name:'釣り人',script:'angler',x:2,y:6,walk:'down'});
 story.scripts.angler=[
   ['IF','light',3],['SAY','ひがしの とうだいが くらいよ。'],['END'],

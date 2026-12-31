@@ -12,6 +12,9 @@ void field_start(const World *w, Field *s) {
 static int bonus(const World *w,int slot){
     return slot && w->combat ? w->combat[REWARD_OFFSET+slot] : 0;
 }
+static int defense(const World *w,int slot){
+    return slot && w->combat ? w->combat[REWARD_OFFSET+16+slot] : 0;
+}
 static const unsigned char *enemy(const World *w,int id) {
     return w->combat+12+18*id;
 }
@@ -36,6 +39,7 @@ static void execute(const World *w, Field *s) {
     case HAS:     if (s->items & (1u<<i.a)) next=i.b; break;
     case IF_FLAG: if (s->flags & (1u<<i.a)) next=i.b; break;
     case GIVE:
+        if(!s->armor && !(s->items & (1u<<i.a)) && defense(w,i.a+1)) s->armor=i.a+1;
         if(!s->equipped && !(s->items & (1u<<i.a)) && bonus(w,i.a+1)) s->equipped=i.a+1;
         s->items |= 1u<<i.a;
         break;
@@ -114,9 +118,11 @@ static void interact(const World *w, Field *s, enum Key key) {
 void field_input(const World *w, Field *s, enum Key key) {
     s->moved=0;
     if(s->cleared) return;
-    if(key>=UNEQUIP && key<=EQUIP_LAST){
+    if(key>=REMOVE_ARMOR && key<=EQUIP_LAST){
         if(s->paused || s->script!=NO_SCRIPT) return;
+        if(key==REMOVE_ARMOR){ s->armor=0; return; }
         int slot=key-UNEQUIP;
+        if(slot && defense(w,slot) && (s->items & (1u<<(slot-1)))) s->armor=slot;
         if(!slot || (bonus(w,slot) && (s->items & (1u<<(slot-1))))) s->equipped=slot;
         return;
     }
@@ -195,7 +201,10 @@ void field_input(const World *w, Field *s, enum Key key) {
         s->heal=0;
         if(s->enemy>0){
             int *hp=ally?&s->ally_hp:&s->hp;
-            if(!(ally?s->ally_guard:s->guard)) *hp-=move[0];
+            if(!(ally?s->ally_guard:s->guard)){
+                int damage=move[0]-(ally?0:defense(w,s->armor));
+                *hp-=damage>0?damage:1;
+            }
             if(*hp<0) *hp=0;
             if(!s->hp || !s->ally_hp) s->select_ally=s->ally_hp>0;
             s->turn++;

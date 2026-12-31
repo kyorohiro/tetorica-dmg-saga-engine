@@ -147,6 +147,7 @@ function render(previous=s){
   $('#party').textContent=c?[
     'Lv '+team.level,c.reward?'HP '+(b?.hp??team.hp-s.wounds)+'/'+team.hp:'最大HP '+team.hp,c.reward?s.gold+' G':'','攻撃 '+team.attack,
     weapon?'装備 '+world.state.items[weapon.item]+'（攻撃 +'+weapon.attack+'）':'',
+    s.armor?'防具 '+world.state.items[s.armor]+'（防御 +'+team.defense+'）':'',
     team.assist?'仲間 '+c.ally.name+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',
     c.medicine?'薬草 ×'+s.medicine+'（HP +'+c.medicine.heal+'）':''
   ].filter(Boolean).join(' · '):'';
@@ -186,12 +187,12 @@ function render(previous=s){
   if(b||s.cleared) $('#next').textContent=(b?'戦闘中':'クリア')+' · VRAM はフィールドの状態';
   if(menu){
     const option=menu.options?.[menu.cursor];
-    const change=option&&option.id!==s.equipped;
+    const change=option&&option.id!==s[menu.slot];
     control('action').textContent=change?(option.id?'A　装備':'A　外す'):menu.confirm?'A　決定':menu.heal?'A　薬草を使う':'A　閉じる';
     control('pause').disabled=true;
     for(const button of document.querySelectorAll('.pad button')) button.disabled=menu.total===1;
     const description=option?
-      '↑↓ 武器を選択 · '+option.name+' · 攻撃 '+menu.attack+' → '+option.attack+(change?'':'（装備中）'):
+      '↑↓ 選択 · '+option.name+' · '+menu.label+' '+menu.value+' → '+option.value+(change?'':'（装備中）'):
       menu.confirm?
       '薬草を1個使って HP を '+menu.heal+' 回復しますか？　← はい / → いいえ · '+(menu.yes?'はい':'いいえ'):
       menu.description;
@@ -232,13 +233,13 @@ function send(key){
       menu.cursor=(menu.cursor+count+(key==='up'?-1:1))%count;
       return render();
     }
-    const change=option&&option.id!==s.equipped;
+    const change=option&&option.id!==s[menu.slot];
     if(key==='menu'||(key==='action'&&!menu.heal&&!change)){
       menu=null;
       return render();
     }
     if(key==='action'&&change){
-      key=option.id?'equip:'+option.id:'unequip';
+      key=option.id?'equip:'+option.id:menu.remove;
     } else if(key==='action'){
       if(!menu.confirm){
         menu.confirm=true;

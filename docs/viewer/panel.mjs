@@ -330,7 +330,8 @@ export function projectPanel({selectMap,current,previewScript}) {
       const {source,index}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
       const timing=route.battle?'戦闘 $'+hex(route.battle.id)+(route.battle.beforeClear?' から復帰後':' の前'):'会話内に戦闘なし';
       row(button('離脱 07:'+route.map+' · '+source+' '+index+' → '+route.event,()=>openRoute(route)),
-        timing+' · '+address(route)+' · '+hex(data.state)+' → 00',assumptions(route));
+        timing+' · '+address(route)+' · '+hex(data.state)+' → 00',
+        (route.initial[0]===data.state?'開始時の在籍者を解除':'途中で加入した '+data.name+' を解除')+' · '+assumptions(route));
     }
   }
   function abilityView(data) {

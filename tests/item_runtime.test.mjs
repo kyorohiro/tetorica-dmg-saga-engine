@@ -2474,9 +2474,18 @@ test('Local SM83: party departure index matches the member before each clear',lo
   const {importProject}=await import('../docs/reference/project.mjs');
   const {dialogue}=await import('../docs/viewer/dialogue.mjs');
   const {files}=await importProject(new Blob([readFileSync(file)]));
-  let count=0;
+  const checked=new Set();
   for(const [path,m] of files) if(path.startsWith('party/')) for(const route of m.departures){
-    const label=path+' '+route.map+' '+route.event;
+    const key=[route.map,route.eventIndex,route.bank,route.pc].join('/');
+    if(checked.has(key)) continue;
+    checked.add(key);
+    for(let initial=0;initial<=11;initial++) await check(route,initial);
+  }
+  assert.equal(checked.size,23);
+  async function check(route,initial){
+    const label=route.map+' '+route.event+' initial '+initial;
+    // The second clear in 54FE follows an explicit installation of Lynn.
+    const expected=route.bank===10 && route.pc===0x5ebb?7:initial;
     const done=new Error(label);
     let hit=false;
     const battles=[];
@@ -2488,13 +2497,13 @@ test('Local SM83: party departure index matches the member before each clear',lo
         throw done;
       }
       if(bank===route.bank && pos===route.pc){
-        assert.deepEqual([r[0xc2f6]>>4,r[0xc284]],[m.state,m.id],label);
+        assert.deepEqual([r[0xc2f6]>>4,r[0xc284]],[expected,expected?0xe0+expected:0],label);
         hit=true;
       }
     });
-    const values=Object.assign(new Uint8Array(32),route.initial);
+    const values=Object.assign(new Uint8Array(32),route.initial,{0:initial});
     for(let i=0;i<32;i+=2) ram[0xc2f6+i/2]=values[i]<<4|values[i+1];
-    call(0xf48);
+    if(initial) call(0xf48);
     const {entry,type,number}=files.get('events/'+route.map+'.json')[route.eventIndex];
     for(const s of dialogue(rom,entry,values,route.answers).steps)
       if(s.fieldReturn && s.events[0]?.type!==7) returns.set(s.bank*65536+s.pc+1,s.fieldReturn);
@@ -2503,9 +2512,7 @@ test('Local SM83: party departure index matches the member before each clear',lo
     ram.set([number,type],0xc442);
     assert.throws(()=>call(0x391d),e=>e===done,label);
     assert.deepEqual(battles,route.battle?.beforeClear?[route.battle.id]:[],label);
-    count++;
   }
-  assert.equal(count,27);
 });
 
 test('Local SM83: Lynn and Father join and leave through separate event scripts',local,async()=>{

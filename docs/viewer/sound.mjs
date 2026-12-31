@@ -18,7 +18,7 @@ export function indexSound(files,rom){
     0x3d9a:'F0:0C 画面揺れ',0x3f89:'F0:12 パレット反転',
     0x5f01:'装備不可・宿代不足など',0x5f0a:'装備成功・宿泊辞退など',
     0x62e1:'宿代支払い',0x6566:'商品購入',0x34141:'逃走成功',
-    0x35dce:'戦闘演出 $1C・4枠初期化',0x3e097:'縦スクロール中の画面揺れ'
+    0x35dce:'戦闘演出 $1C・4枠初期化',0x3e097:'戦闘 $00・敵残数ゼロ時の画面揺れ'
   };
   for(let offset=2;offset+1<rom.length;offset++){
     if(rom[offset]!==0xe0 || rom[offset+1]!==0xb2 || rom[offset-2]!==0x3e)continue;

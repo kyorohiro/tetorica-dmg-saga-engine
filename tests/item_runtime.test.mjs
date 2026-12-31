@@ -4363,3 +4363,84 @@ test('Local SM83: SFX scroll branch requires both clear slots and mode 2',local,
     assert.equal(destination,first||second?0x6063:mode===2?0x6068:0x5f8d);
   }
 });
+
+test('Local SM83: SFX scroll follows battle argument 00 and first group defeat',local,async()=>{
+  const stop=Symbol('before next display'),requests=[];
+  let end;
+  const {ram,call,rom}=await machine(15,[],false,(pc,r)=>{
+    if(pc===end)throw stop;
+    if(pc===0x6099)requests.push(r[0xffb2]);
+    if(pc===0x10 || pc===0x5e29)return 0xc9; // wait and tile writes
+  });
+  const base=call.save();
+  const modes=[];
+  for(let arg=0;arg<256;arg++){
+    call.restore(base);
+    ram[0xc7f3]=arg;
+    end=0x5d78;
+    assert.throws(()=>call(0x5d53),e=>e===stop);
+    if(ram[0xd98b]===2)modes.push(arg);
+  }
+  assert.deepEqual(modes,[0]);
+  assert.deepEqual([...rom.slice(0x2e86e,0x2e870)],[9,0]);
+  const groups=await machine(13);
+  groups.ram[0xd500]=1;
+  groups.ram[0xd50a]=rom[0x36c70];
+  groups.call(0x525b);
+  assert.equal(groups.ram[0xd920],1);
+  ram[0xd920]=groups.ram[0xd920];
+  for(const [remaining,blocked,expected] of [[1,0,0],[0,0,128],[0,1,0]]){
+    ram[0xd986]=blocked;
+    call.restore(base);
+    ram[0xc7f3]=0;
+    end=0x5d78;
+    assert.throws(()=>call(0x5d53),e=>e===stop);
+    ram[0xd501]=remaining;
+    requests.length=0;
+    for(let pass=0;pass<2;pass++){
+      call.restore(base);
+      end=0x5f5d;
+      assert.throws(()=>call(0x5f38),e=>e===stop);
+      assert.deepEqual(requests,Array(expected).fill(0x27));
+    }
+  }
+});
+
+test('Local SM83: SFX battle effect lookup distinguishes direct and scripted IDs',local,async()=>{
+  const stop=Symbol('effect');
+  const script=await machine(12,[],false,pc=>{
+    // DE points at the ability lookup in the battle script.
+    if(pc>=0x3000 && pc<0x3006)return [0x11,0x87,0x6b,0xc3,0,0x40][pc-0x3000];
+    if(pc===0x1e0)throw stop;
+  });
+  const dispatch=[];
+  const display=await machine(13,[],false,(pc,r,b,rom)=>{
+    if(b===7 && pc>=0x4000 && pc<0x8000)return rom[0x18000+pc];
+    if(pc===0x533e){
+      dispatch.push(drawCall.save().registers[7]&63);
+      return 0xc9;
+    }
+    // Skip drawing one frame but consume its second byte.
+    if([0xca,0x5240,0x510f].includes(pc))return 0xc9;
+    if(pc===0x60d3 || pc===0x60ce)return 0xc9;
+  });
+  const drawCall=display.call;
+  const start=script.call.save(),draw=drawCall.save();
+  const matches=[],seen=new Set();
+  display.ram[0xcff5]=9;
+  for(let id=0;id<256;id++){
+    script.call.restore(start);
+    script.ram[0xcf13]=id;
+    assert.throws(()=>script.call(0x3000),e=>e===stop);
+    const effect=script.ram[0xd910];
+    assert.equal(effect,script.rom[0x32f86+8*id]);
+    drawCall.restore(draw);
+    display.ram[0xd910]=effect;
+    dispatch.length=0;
+    drawCall(0x502c);
+    for(const n of dispatch)seen.add(n);
+    if(dispatch.includes(0x1c))matches.push(id);
+  }
+  assert.deepEqual(matches,[]);
+  assert.deepEqual([...seen].sort((a,b)=>a-b),[1,3,4,6,7,9,11,12,13,14,15,16,17,18,19,27]);
+});

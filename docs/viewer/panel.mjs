@@ -1,3 +1,4 @@
+import {departureEntrance} from './party.mjs';
 import {abilityRecord,apolloFC,apolloSetsFlag,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
@@ -274,6 +275,18 @@ export function projectPanel({selectMap,current,previewScript}) {
     const state=Object.entries(route.initial).map(([id,n])=>'状態 '+hex(Number(id))+' = '+n);
     return [...(state.length?state:['全状態 0']),...route.inputs.map((key,i)=>labels[key][route.answers[i]])].join(' · ');
   }
+  function entranceText(route,index) {
+    const {cells,x,y,condition,slot}=departureEntrance(project.files,project.rom,route);
+    const location=({x,y})=>'左'+x+'、上'+y;
+    if(cells) return '足元 · '+cells.map(location).join(' / ');
+    const {id,min,max}=condition;
+    const range=min===max?min:min+'〜'+max;
+    const rows=project.files.get('npc/'+route.map+'.json');
+    const others=rows.filter(r=>r.x===x && r.y===y && r.number!==index);
+    return location({x,y})+' · 出現条件 状態 '+hex(id)+' = '+range+
+      (slot?' · 配置枠 '+slot:' · 未配置')+
+      (others.length?' · 同じ座標の候補 '+others.map(r=>'NPC '+r.number).join('、'):'');
+  }
   function partyView(data) {
     out.append(element('h2','5人目 · '+data.name+'　加入時 HP '+data.hp),
       element('p','命令 38 が状態 00 の値 $'+hex(data.state)+' から ID $'+hex(data.id)+' を選択。加入時の初期値を表示しています。'),
@@ -325,12 +338,12 @@ export function projectPanel({selectMap,current,previewScript}) {
       }
     }
     out.append(element('h2','離脱の参照元 · '+data.departures.length+' 配置'),
-      element('p','仮の進行状態で、この仲間の在籍が解除される命令を強調します。本人専用の命令とは限りません。'));
+      element('p','仮の進行状態で、この仲間の在籍が解除される命令を強調します。本人専用の命令とは限りません。座標は初期配置で、徒歩での到達は別途確認が必要です。'));
     for(const route of data.departures){
       const {source,index}=project.files.get('events/'+route.map+'.json')[route.eventIndex];
       const timing=route.battle?'戦闘 $'+hex(route.battle.id)+(route.battle.beforeClear?' から復帰後':' の前'):'会話内に戦闘なし';
       row(button('離脱 07:'+route.map+' · '+source+' '+index+' → '+route.event,()=>openRoute(route)),
-        timing+' · '+address(route)+' · '+hex(data.state)+' → 00',
+        entranceText(route,index),timing+' · '+address(route)+' · '+hex(data.state)+' → 00',
         (route.initial[0]===data.state?'開始時の在籍者を解除':'途中で加入した '+data.name+' を解除')+' · '+assumptions(route));
     }
   }

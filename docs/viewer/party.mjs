@@ -1,5 +1,6 @@
 import {dialogue} from './dialogue.mjs';
-import {hex} from './maps.mjs';
+import {drawTiles} from './terrain.mjs';
+import {attributeExits,evaluate,exits,hex} from './maps.mjs';
 import {textRun} from './text.mjs';
 
 // JP Rev 0, command 38. State 00 selects a name independently of the species.
@@ -88,6 +89,22 @@ export function partyTransitions(files,rom) {
       if(member) (member.transitions??=[]).push({...route,returnState:state});
     }
   }
+}
+
+// Initial placement only. A visible NPC may still be unreachable on foot.
+export function departureEntrance(files,rom,{map,eventIndex,initial}) {
+  const state=Object.assign(new Uint8Array(32),initial);
+  const {source,index}=files.get('events/'+map+'.json')[eventIndex];
+  if(source==='NPC'){
+    const rows=files.get('npc/'+map+'.json');
+    const {x,y,condition,slot}=evaluate(rows,state,[]).find(r=>r.number===index);
+    return {x,y,condition,slot};
+  }
+  const header=files.get('maps/'+map+'.json');
+  const cells=drawTiles(header.terrain,state,rom);
+  const numbered=exits(header,cells);
+  const links=[...numbered,...attributeExits(header,cells,rom,header.terrain.set)];
+  return {cells:links.filter(l=>l.index===index).map(({x,y})=>({x,y}))};
 }
 
 // JP Rev 0 input scenarios, not restrictions encoded by each clearing instruction.

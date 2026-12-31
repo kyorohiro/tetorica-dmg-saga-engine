@@ -1,4 +1,4 @@
-import {fifthMember} from '../docs/viewer/party.mjs';
+import {departureEntrance,fifthMember} from '../docs/viewer/party.mjs';
 import {enemyRecord} from "../docs/viewer/enemies.mjs";
 import {seedDialogueStack,bootSP,seedMenuStack} from './sm83_stack.mjs';
 import {reach67} from './travel_to67.mjs';
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {baseline,inventory,exits,attributeExits,inspectCell} from '../docs/viewer/maps.mjs';
+import {baseline,inventory,evaluate,exits,attributeExits,inspectCell} from '../docs/viewer/maps.mjs';
 import {textRun} from '../docs/viewer/text.mjs';
 import {commands,drawTiles} from '../docs/viewer/terrain.mjs';
 
@@ -3408,4 +3408,60 @@ test('Local SM83: Apollo FC through the victory or defeat branch',local,async()=
     assert.equal(ram[0xd501],0);
     assert.equal(reached.at(-1),expected.victory?0x4274:0x4251,info);
   }
+});
+
+test('Local SM83: departure entrances with every fifth member and an empty slot',local,async()=>{
+  const {importProject}=await import('../docs/reference/project.mjs');
+  const {files,rom}=await importProject(new Blob([readFileSync(file)]));
+  const {ram,call}=await routeMachine(()=>undefined,true,true);
+  const start=call.save(),seen=new Set();
+  for(const [path,m] of files) if(path.startsWith('party/')) for(const route of m.departures){
+    const {map,eventIndex}=route;
+    const key=map+'/'+eventIndex;
+    if(seen.has(key)) continue;
+    seen.add(key);
+    const {type,number}=files.get('events/'+map+'.json')[eventIndex];
+    const address=parseInt(map,16);
+    const entrance=departureEntrance(files,rom,route);
+    const gate=entrance.condition;
+    if(!gate) assert.equal(entrance.cells.length,1);
+    const cases=Array.from({length:12},(_,member)=>({0:member}));
+    // Vary the placement condition independently. Some terrain streams
+    // also branch on state 0F, so check all its values for floor events.
+    for(let n=0;n<16;n++) cases.push({[gate?.id??15]:n});
+    // NPC 7 can share the same cell as NPC 3 or 9.
+    if(map==='6233') for(let n=0;n<16;n++) cases.push({13:n,17:1});
+    for(const input of cases){
+      call.restore(start);
+      ram.fill(0);
+      ram[0xff88]=ram[0x2100]=7;
+      ram.set([0xcb,0,0xc9],0xc0e9);
+      seedDialogueStack(ram);
+      ram[0xc2a0]=0xe4;
+      const values=Object.assign(new Uint8Array(32),route.initial,input);
+      const member=values[0];
+      for(let i=0;i<32;i+=2) ram[0xc2f6+i/2]=values[i]<<4|values[i+1];
+      if(member) call(0xf48);
+      for(const ptr of [0xc2a5,0xc44b]) ram.set([address&255,address>>8],ptr);
+      ram.set([0,0,80,64],0xc42c);
+      call(0x1b00);
+      const {x,y}=entrance.cells?.[0]??entrance;
+      const label=key+' '+JSON.stringify(input);
+      assert.equal(ram[0xc2f6]>>4,member,label);
+      const occupant=evaluate(files.get('npc/'+map+'.json'),values,[]).find(r=>r.slot && r.x===x && r.y===y);
+      const present=Boolean(occupant);
+      assert.equal(ram[0xd000+y*64+x]>>7,present?1:0,label);
+      if(gate) assert.equal(occupant?.number===files.get('events/'+map+'.json')[eventIndex].index,
+        values[gate.id]>=gate.min && values[gate.id]<=gate.max,label);
+      if(gate && !present) continue;
+      ram.set([x-5,y-4+(entrance.cells?0:1),80,64],0xc42c);
+      ram[0xc436]=ram[0xc438]=1;
+      ram.fill(255,0xc442,0xc444);
+      ram[0xff89]=1;
+      call(entrance.cells?0x27d2:0x3039);
+      const expected=gate?[occupant.event,occupant.type]:[number,type];
+      assert.deepEqual([...ram.slice(0xc442,0xc444)],expected,label);
+    }
+  }
+  assert.equal(seen.size,21);
 });

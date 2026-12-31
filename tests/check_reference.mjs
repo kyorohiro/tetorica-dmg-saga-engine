@@ -185,6 +185,8 @@ try {
   for(const [member,pc] of [['06 · ちちおや','0A:5CE4'],['07 · リン','0A:5EBB']]){
     await page.click('[data-path="party/'+member.slice(0,2)+'.json"]');
     assert.ok((await resource.textContent()).includes(member.startsWith('06')?'開始時の在籍者を解除':'途中で加入した リン を解除'));
+    assert.match(await resource.textContent(),/左17、上6 · 出現条件 状態 07 = 0〜1 · 配置枠 2 · 同じ座標の候補 NPC 5、NPC 6/);
+    assert.match(await resource.textContent(),/足元 · 左17、上9/);
     await click('離脱 07:54FE · 地形 0 → 00:09');
     assert.ok((await resource.locator('details[open] mark').textContent()).includes(pc));
     await click(member);

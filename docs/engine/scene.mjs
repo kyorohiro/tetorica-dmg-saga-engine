@@ -1,5 +1,5 @@
 import {enemyPixels} from './sprites.mjs';
-import {skills,move,alive,selectedTarget,targetsAlly,spriteFor} from './combat.mjs';
+import {skills,move,alive,recovery,selectedTarget,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
@@ -115,7 +115,7 @@ export function scene(ctx,s,menu,offer,loot){
   if(!b.partner) meter(9,b.foe.kana,b.enemy,b.foe.hp);
   function member(y,ally,hp,max,guard){
     const chosen=b.selectAlly===ally&&hp;
-    const target=targetsAlly(b)===ally&&hp;
+    const target=!recovery(b)&&targetsAlly(b)===ally&&hp;
     const poison=ally?b.allyPoison:b.poison;
     label(9,y,poison?'どく'+poison:ally?'なかま':'あなた');
     rect(36,y,48,7);
@@ -149,7 +149,8 @@ export function scene(ctx,s,menu,offer,loot){
   }else sprite(b.foe,b.index,32,24,3);
   if(!alive(b)) return message('たおれた！\nもういちど いどむ');
   const attack=b.selected&&!b.selectAlly?'わざ  ':'たたかう';
-  message(move(b).cue+'\n '+attack+'  まもる'+(s.medicine?'   くすり':''));
+  const heal=recovery(b);
+  message((heal?'かいふくする！ '+heal:move(b).cue)+'\n '+attack+'  まもる'+(s.medicine?'   くすり':''));
   const guard=b.selectAlly?b.allyGuard:b.guard;
   const x=b.heal===b.selectAlly?105:guard?57:9;
   for(let i=-3;i<=3;i++) rect(x,131+i,4-Math.abs(i),1);

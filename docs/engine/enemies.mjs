@@ -57,7 +57,7 @@ export function editEnemies(world,index,refresh){
       const value=el.value.trim();
       let issue='';
       if(el.type==='number'){
-        if(!value||!el.validity.valid) issue=el.min+'～255 の整数を入力してください。';
+        if(!value||!el.validity.valid) issue=el.min+'～'+el.max+' の整数を入力してください。';
       }else if(!value) issue='空欄を埋めてください。';
       else if(el.id!=='foeName'){
         const max=el.id==='foeKana'?5:17;
@@ -86,6 +86,17 @@ export function editEnemies(world,index,refresh){
     bind($('foeName'),enemy,'name');
     bind($('foeKana'),enemy,'kana');
     bind($('foeHp'),enemy,'hp');
+    const enabled=$('foeRecovery'),percent=$('foePercent'),heal=$('foeHeal');
+    const rule=enemy.recovery??{percent:50,heal:4};
+    enabled.checked=!!enemy.recovery;
+    bind(percent,rule,'percent');
+    bind(heal,rule,'heal');
+    percent.disabled=heal.disabled=!enabled.checked;
+    enabled.onchange=()=>{
+      percent.disabled=heal.disabled=!enabled.checked;
+      if(enabled.checked) enemy.recovery=rule;
+      else delete enemy.recovery;
+    };
     const drop=$('foeDrop');
     drop.replaceChildren(new Option('なし',''),...Object.entries(world.state.items).map(([id,name])=>new Option(name+' · '+id,id)));
     drop.value=enemy.drop??'';

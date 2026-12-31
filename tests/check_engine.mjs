@@ -285,7 +285,8 @@ try {
   await press('a');
   assert.match(await read('party'),/薬草 ×1/);
   assert.match(await read('speech'),/灯台守 8\/8/);
-  for(const k of ['ArrowUp','ArrowRight','a','ArrowLeft','a']) await press(k);
+  assert.match(await read('speech'),/岩ガニ 9.23 → 自分を回復/);
+  for(const k of ['ArrowUp','a','a','a']) await press(k);
   assert.match(await read('branch'),/PC 0 · HAS pass/);
   assert.match(await read('paths'),/0 → PC 1.*1 → PC 5/);
   assert.match(await read('party'),/Lv 3.*経験値 25/);
@@ -452,6 +453,14 @@ try {
   await page.click('#acceptFoes');
   assert.match(await read('foeError'),/255/);
   await page.fill('#foeHp','7');
+  await page.uncheck('#foeRecovery');
+  assert.ok(await page.isDisabled('#foeHeal'));
+  await page.check('#foeRecovery');
+  await page.fill('#foePercent','100');
+  await page.click('#acceptFoes');
+  assert.match(await read('foeError'),/99/);
+  await page.fill('#foePercent','60');
+  await page.fill('#foeHeal','3');
   await page.click('#addMove');
   const lastMove=page.locator('#moves .bar').last();
   await lastMove.locator('.cue input').fill('とびかかる！');
@@ -501,6 +510,7 @@ try {
   assert.equal(story.sprites.left1,undefined);
   assert.equal(story.combat.enemies[1].pixels,'0'.repeat(31)+'3'+'0'.repeat(480));
   assert.equal(story.combat.enemies[1].xp,17);
+  assert.deepEqual(story.combat.enemies[1].recovery,{percent:60,heal:3});
   assert.equal(story.combat.enemies[1].drop,'mail');
   assert.equal(story.combat.enemies[1].name,'浜ガニ');
   assert.equal(story.combat.enemies[1].sprite,'crab');
@@ -518,6 +528,10 @@ try {
   assert.match(await read('speech'),/HP 4\/9/);
   assert.match(await read('speech'),/あなた 毒 残り2回/);
   await checkShades(".screen canvas",[0,85,255]);
+  assert.match(await read('speech'),/浜ガニ 4.7 → 自分を回復/);
+  await press('ArrowRight');
+  await press('a');
+  assert.match(await read('speech'),/浜ガニ 7.7 → あなた/);
   await switchTo('js');
   await page.click('#restore');
   await page.setViewportSize({width:1440,height:960});

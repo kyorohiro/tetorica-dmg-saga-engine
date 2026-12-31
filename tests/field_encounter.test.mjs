@@ -243,3 +243,41 @@ test('two doses refresh once, poison can defeat the party and retry clears it',a
   w.combat.enemies[0].moves[0].poison=1;
   assert.throws(()=>parseProject(JSON.stringify(w)),/行動/);
 });
+
+test('recovery uses starting HP, replaces a counterable attack once and caps at max',async()=>{
+  const w=structuredClone(adventure);
+  w.maps.river.encounter={enemy:0,chance:100};
+  const e=w.combat.enemies[0];
+  e.hp=6;
+  e.recovery={percent:50,heal:255};
+  const go=await run(w);
+  const b=go('aaada').battle;
+  assert.deepEqual([b.enemy,b.hp,b.recovered],[3,7,0]);
+  go('ra');
+  assert.deepEqual([b.enemy,b.hp,b.recovered],[6,7,1]);
+  go('la');
+  assert.deepEqual([b.enemy,b.hp],[3,5]);
+  assert.equal(go('ra').battle,undefined);
+});
+
+test('identical foes recover independently and a lethal strike cancels the forecast',async()=>{
+  const w=structuredClone(adventure);
+  w.maps.river.encounter={enemy:2,partner:2,chance:100};
+  w.combat.enemies[2].recovery={percent:50,heal:3};
+  const go=await run(w);
+  const b=go('aaadata').battle;
+  assert.deepEqual([b.enemy,b.partnerHp,b.recovered],[6,3,1]);
+  go('ra');
+  assert.deepEqual([b.enemy,b.partnerHp,b.recovered],[6,6,3]);
+  const again=await run(w);
+  const next=again('aaadaa').battle;
+  assert.deepEqual([next.enemy,next.partnerHp,next.recovered],[0,6,0]);
+});
+
+test('recovery rejects invalid thresholds and healing amounts',()=>{
+  const w=structuredClone(adventure);
+  for(const [percent,heal] of [[0,1],[100,1],[50.5,1],[50,0],[50,256]]){
+    w.combat.enemies[0].recovery={percent,heal};
+    assert.throws(()=>parseProject(JSON.stringify(w)),/回復/);
+  }
+});

@@ -18,6 +18,13 @@ static int defense(const World *w,int slot){
 static const unsigned char *enemy(const World *w,int id) {
     return w->combat+12+18*id;
 }
+static int recovery(const World *w,const Field *s,int side){
+    int hp=side?s->partner_hp:s->enemy;
+    if(!hp || (s->recovered&(1<<side))) return 0;
+    int id=side?s->partner-1:s->foe;
+    const unsigned char *rule=w->combat+RECOVERY_OFFSET+2*id;
+    return hp*100<=enemy(w,id)[0]*rule[0]?rule[1]:0;
+}
 static bool counters(const World *w,const Field *s,bool right,bool ally){
     const unsigned char *e=enemy(w,right?s->partner-1:s->foe);
     int flags=e[3+2*((s->turn-1)%e[1])];
@@ -39,7 +46,7 @@ static int gains(const unsigned char *c,const Field *s){
 static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
     s->foe=id;
-    s->poison=s->ally_poison=0;
+    s->poison=s->ally_poison=s->recovered=0;
     s->target=s->ally_target=false;
     s->partner=s->script==NO_SCRIPT?c[PARTNER_OFFSET+s->map]:0;
     s->partner_hp=s->partner?enemy(w,s->partner-1)[0]:0;
@@ -248,6 +255,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             }
             return;
         }
+        int heals[2]={recovery(w,s,0),recovery(w,s,1)};
         int *assist=c[9]?(s->ally_target?&s->partner_hp:&s->enemy):target;
         if(s->heal){
             int *hp=s->heal==2?&s->ally_hp:&s->hp;
@@ -259,11 +267,11 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->medicine--;
         }
         if(field_enabled(s,c[2]) && (!c[9] || s->ally_hp) && s->heal!=2 &&
-           (!s->ally_guard || counters(w,s,s->ally_target,true))) *assist-=c[3];
+           (!s->ally_guard || (!heals[s->ally_target] && counters(w,s,s->ally_target,true)))) *assist-=c[3];
         int use=s->skill_selected?skill:0;
         if(use) s->skill_spent=true;
         s->skill_selected=false;
-        if(s->hp && s->heal!=1 && (!s->guard || counters(w,s,s->target,false))){
+        if(s->hp && s->heal!=1 && (!s->guard || (!heals[s->target] && counters(w,s,s->target,false)))){
             int attack=c[1]+bonus(w,s->equipped)+gains(c,s)*c[8];
             *target-=attack*(use==2?2:1);
         }
@@ -276,6 +284,13 @@ void field_input(const World *w, Field *s, enum Key key) {
             for(int i=0;i<2 && (s->hp || s->ally_hp);i++){
                 if(!(i?s->partner_hp:s->enemy)) continue;
                 const unsigned char *attacker=enemy(w,i?s->partner-1:s->foe);
+                if(heals[i]){
+                    int *hp=i?&s->partner_hp:&s->enemy;
+                    *hp+=heals[i];
+                    if(*hp>attacker[0]) *hp=attacker[0];
+                    s->recovered|=1<<i;
+                    continue;
+                }
                 const unsigned char *strike=attacker+2+2*((s->turn-1)%attacker[1]);
                 bool hit_ally=!s->hp || (s->ally_hp && (strike[1]&2));
                 if(hit_ally?s->ally_guard:s->guard) continue;
@@ -302,7 +317,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             if(s->gold>9999) s->gold=9999;
             s->wounds=max_hp-(s->hp?s->hp:1);
         }
-        s->poison=s->ally_poison=0;
+        s->poison=s->ally_poison=s->recovered=0;
         s->partner=0;
         s->target=s->ally_target=false;
         s->skill_spent=false;

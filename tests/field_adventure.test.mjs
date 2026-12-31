@@ -41,7 +41,10 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   assert.equal(s.battle.index,1);
   assert.deepEqual(s.battle.team,{level:2,defense:0,hp:12,attack:4,assist:1});
   assert.ok(!s.flags.report);
-  play('ralaarala');
+  play('ralaaa');
+  assert.equal(s.battle.recovered,1);
+  assert.equal(s.battle.enemy,7);
+  play('aa');
   assert.ok(s.flags.report);
   assert.equal(s.xp,25);
   assert.ok(!s.cleared);
@@ -84,7 +87,7 @@ test('optional harpoon applies on retry and stacks with growth and the keeper',a
   play(r,a);
   assert.equal(s.battle.enemy,16);
   play(l,a,a);
-  assert.equal(s.battle.enemy,2);
+  assert.equal(s.battle.enemy,6);
   play(r,a,a);
   assert.equal(s.cleared,true);
 });

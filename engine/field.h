@@ -6,7 +6,7 @@ enum Opcode { HAS, IF_FLAG, SAY, GIVE, SET, WARP, END, BATTLE, CLEAR, INN, SHOP,
 enum Key { UP, DOWN, LEFT, RIGHT, ACTION, PAUSE, STEP, HERB, SKILL, TARGET, REMOVE_ARMOR, UNEQUIP, EQUIP_FIRST, EQUIP_LAST=EQUIP_FIRST+15 };
 enum { NO_SCRIPT = -1, TRACE_SIZE = 10, MAX_MAPS = 16, MAX_ACTORS = 6 };
 enum { REWARD_OFFSET=12+8*18, XP_OFFSET=REWARD_OFFSET+1+32, GOLD_OFFSET=XP_OFFSET+16,
-       ENCOUNTER_OFFSET=GOLD_OFFSET+8, SKILL_OFFSET=ENCOUNTER_OFFSET+2*MAX_MAPS, DROP_OFFSET=SKILL_OFFSET+16, PARTNER_OFFSET=DROP_OFFSET+8, COMBAT_SIZE=PARTNER_OFFSET+MAX_MAPS };
+       ENCOUNTER_OFFSET=GOLD_OFFSET+8, SKILL_OFFSET=ENCOUNTER_OFFSET+2*MAX_MAPS, DROP_OFFSET=SKILL_OFFSET+16, PARTNER_OFFSET=DROP_OFFSET+8, RECOVERY_OFFSET=PARTNER_OFFSET+MAX_MAPS, COMBAT_SIZE=RECOVERY_OFFSET+16 };
 
 typedef struct { enum Opcode op; int a,b,c; } Instruction;
 typedef struct { int x,y,script,kind,open_when,walk; } Actor;
@@ -28,7 +28,7 @@ typedef struct {
     bool paused,dialogue,guard,cleared;
     int hp,enemy,turn,foe,partner,partner_hp; /* partner is a one-based enemy slot */
     bool target,ally_target;
-    int poison,ally_poison;
+    int poison,ally_poison,recovered;
     int ally_hp,medicine,stock,heal; /* heal: 0 none, 1 hero, 2 ally */
     bool ally_guard,select_ally,skill_selected,skill_spent;
     int equipped,armor,gold,xp,wounds,service,price,choice,receipt;

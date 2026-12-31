@@ -7,6 +7,11 @@ export const rules=w=>w.combat??classic;
 export const spriteFor=(enemy,index)=>enemy.sprite??(index===1?'rock':'crab');
 export const selectedTarget=b=>b.selectAlly?b.allyTarget:b.target;
 export const focus=b=>selectedTarget(b)?b.partner:b.foe;
+export function recovery(b,right=selectedTarget(b)){
+  const foe=right?b.partner:b.foe,hp=right?b.partnerHp:b.enemy;
+  const rule=foe?.recovery;
+  return hp&&rule&&!(b.recovered&(right?2:1))&&hp*100<=foe.hp*rule.percent?rule.heal:0;
+}
 export const move=(b,foe=focus(b))=>foe.moves[(b.turn-1)%foe.moves.length];
 export const weapons=w=>w.combat?.weapons??(w.combat?.weapon?[w.combat.weapon]:[]);
 export const skills={
@@ -34,7 +39,7 @@ export function battle(w,s,index=0,partnerIndex){
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=team.assist?rules(w).ally.hp??0:0;
   return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,allyTarget:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
-    poison:0,allyPoison:0,allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
+    recovered:0,poison:0,allyPoison:0,allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
 export const targetsAlly=(b,foe=focus(b))=>!b.hp||!!(b.allyHp&&move(b,foe).target==='ally');
@@ -75,7 +80,10 @@ export function fight(w,s,key){
     return;
   }
   const target=b.target?'partnerHp':'enemy';
+  // Commit the forecast before either party member deals damage.
+  const heals=[recovery(b,false),recovery(b,true)];
   function counters(right,ally){
+    if(heals[+right]) return false;
     const foe=right?b.partner:b.foe;
     return move(b,foe).counter&&targetsAlly(b,foe)===ally;
   }
@@ -120,8 +128,14 @@ export function fight(w,s,key){
   }
   if(!b.enemy||!b.partnerHp) b.target=b.allyTarget=!b.enemy;
   let parry=skill==='parry',poison=false,allyPoison=false;
-  for(const foe of [b.enemy&&b.foe,b.partnerHp&&b.partner]){
-    if(!foe||!alive(b)) continue;
+  for(let i=0;i<2&&alive(b);i++){
+    const key=i?'partnerHp':'enemy',foe=i?b.partner:b.foe;
+    if(!b[key]) continue;
+    if(heals[i]){
+      b[key]=Math.min(foe.hp,b[key]+heals[i]);
+      b.recovered|=1<<i;
+      continue;
+    }
     const strike=move(b,foe);
     if(targetsAlly(b,foe)){
       if(b.allyGuard) continue;
@@ -156,7 +170,11 @@ export function combatBytes(w,bits){
   const skillOffset=encounters+16*2;
   const dropOffset=skillOffset+16;
   const partners=dropOffset+8;
-  const bytes=new Uint8Array(partners+16);
+  const recoveryOffset=partners+16;
+  const bytes=new Uint8Array(recoveryOffset+16);
+  enemies.forEach(({recovery:r},i)=>{
+    if(r) bytes.set([r.percent,r.heal],recoveryOffset+2*i);
+  });
   bytes.set(enemies.map(e=>slot(e.drop)),dropOffset);
   bytes.set(enemies.map(e=>e.gold??w.combat?.reward??0),gold);
   Object.values(w.maps).forEach(({encounter},i)=>{

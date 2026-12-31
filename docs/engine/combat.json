@@ -10,7 +10,7 @@
       {"cue":"つめが くる！","damage":2,"counter":false},
       {"cue":"おおなみだ！ まもって はんげき","damage":8,"counter":true}
     ]},
-    {"xp":15,"name":"岩ガニ","kana":"いわがに","hp":23,"moves":[
+    {"xp":15,"name":"岩ガニ","kana":"いわがに","hp":23,"recovery":{"percent":50,"heal":4},"moves":[
       {"cue":"いわが くる！ まもって はんげき","damage":10,"counter":true},
       {"cue":"どくの つめ！","poison":true,"damage":3,"target":"ally","counter":false},
       {"cue":"はさみが くる！","damage":4,"counter":false}

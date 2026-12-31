@@ -164,6 +164,11 @@
 <label>経験値 <input id="foeXp" type="number" min="0" max="255"></label>
 <label>HP <input id="foeHp" type="number" min="1" max="255"></label>
 </div>
+<div class="bar">
+<label><input id="foeRecovery" type="checkbox">戦闘中に1回だけ攻撃の代わりに回復</label>
+<label>残りHP <input id="foePercent" type="number" min="1" max="99">% 以下</label>
+<label>回復量 <input id="foeHeal" type="number" min="1" max="255"></label>
+</div>
 <div class="bar"><h2>行動順</h2><button id="addMove">＋ 行動</button></div>
 <p>上から毎ターン1手ずつ繰り返します。「反撃可」の攻撃を防ぐと、狙われた人が反撃します。対象がいない場合はもう一人を狙います。毒は命中した次のターンから2回、ターン末にHPが1減ります。薬草で解毒できます。</p>
 <div id="moves"></div>

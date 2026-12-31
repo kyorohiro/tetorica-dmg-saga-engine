@@ -1,4 +1,4 @@
-import {skills,party,equipped,move,alive,selectedTarget,targetsAlly} from './combat.mjs';
+import {skills,party,equipped,move,alive,recovery,selectedTarget,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer,shortName} from './menu.mjs';
 import {scene} from './scene.mjs';
@@ -178,6 +178,8 @@ function render(previous=s){
     function forecast(foe,hp,right){
       if(!hp) return '';
       const side=b.partner?((selectedTarget(b)===right?'▶ ':'')+(right?'右 ':'左 ')):'';
+      const heal=recovery(b,right);
+      if(heal) return side+foe.name+' '+hp+'/'+foe.hp+' → 自分を回復（最大 '+heal+' HP）';
       return side+foe.name+' '+hp+'/'+foe.hp+' → '+(targetsAlly(b,foe)?c.ally.name:'あなた')+
         (b.partner?' '+move(b,foe).cue:'')+(move(b,foe).poison?'【毒】':'');
     }
@@ -189,7 +191,7 @@ function render(previous=s){
       '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
       ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(!b.selectAlly&&b.selected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
     $('#speech').textContent=(s.paused&&!s.cleared?'Resume で再開 · ':'')+status;
-    ctx.canvas.setAttribute('aria-label',status+(alive(b)?' · '+move(b).cue:''));
+    ctx.canvas.setAttribute('aria-label',status+(alive(b)&&!recovery(b)?' · '+move(b).cue:''));
   }
   if(s.service){
     const inn=s.service===1,offer=shopOffer(world,s),multiple=offer?.goods.length>1;

@@ -241,6 +241,16 @@ try {
   assert.match(await resource.locator('mark').last().textContent(),/0A:787E/);
   await page.click('[data-view=sound]');
   assert.equal(await page.locator('#resource>div').count(),17);
+  await click('BGM $13');
+  assert.equal(await resource.locator('.fileRow').count(),19);
+  assert.equal(await resource.locator('mark').textContent(),'$13');
+  await click('SFX');
+  assert.equal(await resource.locator('.fileRow').count(),57);
+  const pc=project.files.get('sound/sfx.json').at(-1).ch4;
+  await resource.locator('.fileRow').last().locator('button').last().click();
+  assert.equal(await resource.locator('pre mark').textContent(),rom[0x34000+pc].toString(16).padStart(2,'0').toUpperCase());
+  await click('← Sound · $39');
+  assert.equal(await resource.locator('mark').textContent(),'$39');
   await page.click('[data-folder=banks] summary');
   await page.click('[data-path="banks/00.bin"]');
   assert.match(await page.textContent('#resource pre'),/^0000/);

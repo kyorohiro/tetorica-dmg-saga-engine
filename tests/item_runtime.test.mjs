@@ -4100,3 +4100,39 @@ test('Local SM83: race gate defeat stays inside battle retry or restarts before 
       assert.deepEqual(trace,expected);
     }
 });
+
+test('Local SM83: sound requests load the indexed BGM and SFX pointers in bank 0E',local,async()=>{
+  const {indexSound}=await import('../docs/viewer/sound.mjs');
+  const stop=Symbol('before playback');
+  const {rom,ram,call}=await machine(14,[],false,pc=>{
+    if(pc===0x4251)throw stop;
+  });
+  const files=new Map();
+  indexSound(files,rom);
+  const menu=files.get('sound/music-menu.json');
+  const bgm=files.get('sound/bgm.json'),sfx=files.get('sound/sfx.json');
+  assert.equal(menu.length,17);
+  assert.equal(bgm.length,19);
+  assert.deepEqual(bgm.filter(b=>b.menuRow<0).map(b=>b.id),[1,15]);
+  assert.equal(sfx.length,57);
+  const word=a=>ram[a]|ram[a+1]<<8;
+  const base=call.save();
+  for(const sound of [...bgm,...sfx]){
+    call.restore(base);
+    ram.fill(0,0xc000);
+    ram[0xff88]=14;
+    const music=sound.ch2!==undefined;
+    ram[music?0xffb0:0xffb2]=sound.id;
+    assert.throws(()=>call(0x4000),e=>e===stop);
+    if(music){
+      if(sound.menuRow>=0)assert.equal(menu[sound.menuRow].value,sound.id);
+      assert.equal(ram[0xffb3],sound.id);
+      assert.deepEqual([word(0xcb1c),word(0xcb04),word(0xcb34)],[sound.ch1,sound.ch2,sound.ch3]);
+    }else{
+      assert.equal(ram[0xffb2],0);
+      assert.deepEqual([word(0xcbc4),word(0xcbc6)],[sound.ch1,sound.ch4]);
+      assert.equal(ram[0xcb1a],1);
+      assert.equal(ram[0xcb4a],1);
+    }
+  }
+});

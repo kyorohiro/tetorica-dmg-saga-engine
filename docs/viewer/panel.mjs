@@ -79,6 +79,36 @@ export function projectPanel({selectMap,current,previewScript}) {
     line.append(...children);
     out.append(line);
   }
+  function soundView(path,data,focusId) {
+    const menu=project.files.get('sound/music-menu.json');
+    const links=element('header','');
+    for(const [label,name] of [['選曲','music-menu'],['BGM','bgm'],['SFX','sfx']]){
+      const target='sound/'+name+'.json';
+      const b=button(label,()=>show('sound',target));
+      b.disabled=path===target;
+      links.append(b);
+    }
+    out.append(links);
+    if(data===menu){
+      out.append(element('h2','選曲メニュー · '+menu.length+' 行'),
+        element('p','命令 47 の選択行から、BGM の各チャンネルの開始番地を確認できます。'));
+      menu.forEach(({name,value},i)=>row(button('BGM $'+hex(value),()=>show('sound','sound/bgm.json',value)),i+'　'+name));
+      return;
+    }
+    const music=path==='sound/bgm.json';
+    out.append(element('h2',(music?'BGM':'SFX')+' · '+data.length+' 件'),
+      element('p',music?'曲番号 → CH 別のシーケンス開始番地。表は 0E:49F5 から CH2、CH1、CH3 の順。':
+        '効果音番号 → CH 別の開始番地。CH1 表は 0E:7AC5、CH4 表は 0E:7B37。番号が違っても同じ番地を参照する場合があります。'));
+    for(const item of data){
+      const channels=music?[1,2,3]:[1,4];
+      const id=element(item.id===focusId?'mark':'strong','$'+hex(item.id));
+      row(id,...channels.map(ch=>{
+        const pc=item['ch'+ch];
+        return button('CH'+ch+' · 0E:'+hex(pc),()=>show('banks','banks/0E.bin',pc-0x4000,{path,id:item.id}));
+      }),music?(menu[item.menuRow]?.name??'選曲メニュー外'):'');
+      if(item.id===focusId)id.scrollIntoView({block:'nearest'});
+    }
+  }
   function battleView(data) {
     out.append(element('h2','戦闘命令への参照 · '+data.events.length+' 件'),
       element('p','命令 09 に届く仮入力を示します。実際にその位置で操作できるとは限りません。'));
@@ -422,18 +452,21 @@ export function projectPanel({selectMap,current,previewScript}) {
       if(selected) $('nav').scrollTop=selected.offsetTop-$('nav').clientHeight/2;
       return;
     }
-    if(folder==='sound') {
-      out.append(element('h2','選曲メニュー · '+data.length+' 行'),
-        element('p','命令 47 が選択行から参照する曲番号。曲本体・効果音の一覧ではありません。'));
-      data.forEach(({name,value},i)=>out.append(element('div',i+'　→　$'+hex(value)+'　'+name)));
-      return;
-    }
+    if(folder==='sound') return soundView(path,data,focusIndex);
     if(folder==='banks') {
       out.append(element('h2','原本 · 16 KiB'),element('p','コードとデータを含む編集前のバンク。左端はバンク内の位置です。'));
       const lines=[];
       for(let i=0;i<data.length;i+=16)
         lines.push(hex(i).padStart(4,'0')+'   '+Array.from(data.subarray(i,i+16),hex).join(' '));
-      out.append(element('pre',lines.join('\n')));
+      const pre=element('pre',lines.join('\n'));
+      if(replay?.path){
+        out.append(button('← Sound · $'+hex(replay.id),()=>show('sound',replay.path,replay.id)));
+        const offset=Math.floor(focusIndex/16)*(lines[0].length+1)+7+3*(focusIndex%16);
+        const text=pre.textContent;
+        pre.replaceChildren(text.slice(0,offset),element('mark',text.slice(offset,offset+2)),text.slice(offset+2));
+      }
+      out.append(pre);
+      pre.querySelector('mark')?.scrollIntoView({block:'center'});
       return;
     }
     if(folder!=='formations' && view!=='enemies')

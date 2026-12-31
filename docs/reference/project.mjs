@@ -4,7 +4,7 @@ import {hex, openRom} from '../viewer/maps.mjs';
 import {commands} from '../viewer/terrain.mjs';
 
 import {scriptEntry} from '../viewer/movement.mjs';
-import {musicChoices} from '../viewer/dialogue.mjs';
+import {indexSound} from '../viewer/sound.mjs';
 
 function link(rom, type, number) {
   const entry=scriptEntry(rom,type,number);
@@ -39,7 +39,7 @@ export async function importProject(file) {
   indexRecruitments(files,rom);
   indexDepartures(files,rom);
   partyTransitions(files,rom);
-  files.set('sound/music-menu.json',musicChoices(rom));
+  indexSound(files,rom);
   function assemble() {
     const bytes = new Uint8Array(16*size);
     for (let i=0; i<16; i++) bytes.set(files.get('banks/'+hex(i)+'.bin'),i*size);

@@ -124,6 +124,7 @@ try {
   assert.match(await resource.textContent(),/マサムネ.*使用回数 FE.*次のターンも選べます/);
   await page.click('[data-path="abilities/4F.json"]');
   assert.match(await resource.textContent(),/味方のパンチ.*同じ組の生き残り.*残り回数も減りません/);
+  assert.match(await resource.textContent(),/メカ.*残り85回.*命中してもダメージは0.*使用回数は1減ります/);
   await page.click('[data-path="abilities/7F.json"]');
   await click('敵 EC · はにわ');
   assert.match(await resource.textContent(),/すばやさ 90/);

@@ -374,6 +374,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     if([1,4,8,0x0a,0x0f,0x15,0x6d,0x71].includes(data.id)) {
       out.append(element('p','味方の攻撃 · 先のパンチで指定した敵組が全滅すると、別の組には移らず、この武器の残り回数も減りません。同じ組に敵が残ると1回消費します。'));
     }
+    if(data.id===0x4f) out.append(element('p','メカ（種別 03）· パンチの威力計算には常に残り85回を使い、最後の1回でも3倍になりません。例として、攻撃値21から敵のぼうぎょ6の5倍を引くと、命中してもダメージは0です。使用回数は1減ります。'));
     if([1,0x13,0x4f].includes(data.id)) out.append(element('p','最後の1回 · 攻撃直後に残り0回になり、次のターンでは選べません。戦闘終了時に装備者の種別 00・01 は空欄に、02・03 は残り0回で装備欄に残ります。'));
     if(data.id===0x7a) out.append(element('p','使用回数 FE · 攻撃しても回数を減らす処理を通らず、次のターンも選べます。勝利・逃走後も FE のままです。'));
     out.append(element('h2','この能力を持つ敵 · '+data.enemies.length));

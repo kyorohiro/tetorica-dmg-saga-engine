@@ -3863,3 +3863,61 @@ test('Local SM83: last use and FE from attack to menu and field writeback',local
     }
   }
 });
+
+test('Local SM83: last punch against enemy 00 separates misses from zero damage',local,async()=>{
+  const done=new Error('after attack');
+  let applied=false;
+  const {ram,rom,call}=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+    if(bank===12 && pc===0x694e) applied=true;
+    if(bank===13 && pc===0x41f1) throw done;
+  });
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xc2a0]=0xe4;
+  ram[0xc205]=3;
+  ram.fill(255,0xc20f,0xc21f);
+  ram.set([0x4f,1],0xc20f);
+  for(let i=0;i<5;i++) ram.set([100,0,100,0],0xc207+32*i);
+  ram[0xd500]=ram[0xd501]=1;
+  call(0x4038);
+  assert.deepEqual([ram[0xd00b],ram[0xd50f],ram[0xd511],ram[0xc0a5]],[3,3,6,0]);
+  ram.set([231,3,20,50,20,10],0xd00c);
+  ram.set([0,231,3,0x4f,0,5,0],0xd040);
+  ram.set([0,0,255],0xd803);
+  ram.set([15,39],0xd541);
+  const initial=ram.slice(),regs=call.save();
+  const word=p=>ram[p]+256*ram[p+1];
+  const random=i=>rom[0x3c000+(i&255)];
+  assert.deepEqual([random(1),random(2)],[180,154]);
+  // Only the battle record changes. Speed 70 is a positive control for misses.
+  for(const [type,speed,defense,...expected] of [
+    [0,3,6,0,0,256],[1,3,6,0,0,256],[2,3,6,0,0,256],
+    [3,3,6,0,56,200],[3,3,4,0,6,250],[3,3,5,0,31,225],[3,70,6,82,40,134]
+  ]){
+    let misses=0,zeros=0,positive=0;
+    for(let seed=0;seed<256;seed++){
+      ram.set(initial);
+      call.restore(regs);
+      ram[0xd00b]=type;
+      ram[0xd50f]=speed;
+      ram[0xd511]=defense;
+      ram[0xc0a5]=seed;
+      applied=false;
+      assert.throws(()=>call(0x417b),e=>e===done);
+      const count=type===3?85:1;
+      const threshold=97-2*Math.max(0,speed-50);
+      const hit=random(seed+1)%(count+1)<=threshold;
+      const power=(90-count)*4+random(seed+2)%51;
+      const damage=hit?Math.max(0,power-defense*5)*(count===1?3:1):0;
+      const label=[type,speed,defense,seed].join('/');
+      assert.deepEqual([ram[0xcfab],ram[0xcfb9],ram[0xcfb3],ram[0xc0a5],ram[0xd014]],
+        [50,count,threshold,(seed+1+Number(hit))&255,0],label);
+      assert.deepEqual([word(0xcf74),word(0xd541),applied],[damage,9999-damage,damage>0],label);
+      if(!hit) misses++;
+      else if(!damage) zeros++;
+      else positive++;
+    }
+    assert.deepEqual([misses,zeros,positive],expected);
+  }
+});

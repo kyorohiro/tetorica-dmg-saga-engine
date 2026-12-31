@@ -2,7 +2,7 @@ import {stock,advanceTown,hasWalkers,position,actors,bridgeOpen,directions,enabl
 
 // Once inside a walkable area, all adjacent interactions are available.
 // Only the bridge can change the area boundaries.
-export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
+export function analyze(world,{maxStates=16384,maxSteps=100000}={}){
   const ids=stateIds(world), targets=[], locations=new Map(), areas=new Map();
   const reached=new Set(), visited=new Set(), outcomes=new Map();
   const cell=(x,y)=>y*16+x;

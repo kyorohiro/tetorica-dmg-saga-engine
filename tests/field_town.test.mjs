@@ -83,3 +83,32 @@ test('reachability allows crossing a vacated cell after two steps',()=>{
   assert.ok(demo.complete);
   assert.deepEqual(demo.issues,[]);
 });
+
+test('the family at the ferry sees the boat return after the lighthouse battle',async()=>{
+  const w=parseProject(JSON.stringify(adventure));
+  const wasm=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
+  const s=start(w), draw=renderer(w);
+  function walk(keys){
+    for(const ch of keys){
+      const key=({a:'action',l:'left',r:'right',u:'up'})[ch];
+      input(w,s,key);
+      wasm.send(key);
+      assert.ok(wasm.check(s),key);
+      const {video}=wasm.frame(),frame=draw(s);
+      for(const k of ['oam','vram']) assert.ok(Buffer.from(frame[k]).equals(video[k]),key+' '+k);
+    }
+    return s.dialogue;
+  }
+  assert.match(walk('llrua'),/ふねが こない/);
+  assert.equal(s.event.actor,'river/3,4');
+  assert.equal(s.x,4);
+  walk('aruaaa');
+  assert.ok(s.items.includes('pass'));
+  assert.match(walk('llrua'),/ふなのり/);
+  assert.match(walk('a'+'r'.repeat(8)+'ua'),/くらくて/);
+  walk('a'+'r'.repeat(12)+'uaaralaaaa');
+  assert.ok(s.flags.light);
+  assert.match(walk('l'.repeat(12)+'ua'),/なわを ようい/);
+  assert.match(walk('a'+'l'.repeat(8)+'ua'),/おとうさんの ふねだ/);
+  assert.equal(s.event.actor,'river/3,4');
+});

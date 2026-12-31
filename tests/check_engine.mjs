@@ -465,6 +465,13 @@ try {
   await page.click('#nextDot');
   await page.click('#acceptPaint');
   await page.locator('#cells button').nth(6*16+5).click();
+  assert.match(await read('editStatus'),/合計6個/);
+  assert.ok(await page.isHidden('#actorEdit'));
+  await page.locator('#cells button').nth(4*16+12).click();
+  assert.equal(await page.inputValue('#npcName'),'船乗り');
+  await page.click('#deleteNpc');
+  await page.locator('#cells button').nth(6*16+5).click();
+  assert.equal(await page.inputValue('#npcName'),'村人');
   await page.fill('#npcName','旅人');
   await page.selectOption('#npcWalk','right');
   await page.selectOption('#copyNpc',{index:1});

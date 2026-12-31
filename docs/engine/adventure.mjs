@@ -1,4 +1,5 @@
 import {ferry,readData} from './ferry.mjs';
+import {actorPixels,npcDirections} from './sprites.mjs';
 import {parseProject} from './project.mjs';
 
 // The original field fixture stays available for editor and parity tests.
@@ -39,6 +40,45 @@ river.npcs=[river.npc,{kind:'chest',name:'宝箱',script:'weapon',openWhen:'spea
 delete river.npc;
 river.npcs.push({kind:'chest',name:'盾の宝箱',script:'shield',openWhen:'shield',x:7,y:6});
 river.npcs.push({name:'釣り人',script:'angler',x:2,y:6,walk:'down'});
+// Store the villager art in the same editable 16×16 views as user projects.
+function villagerViews(hat,short=false){
+  return Object.fromEntries(npcDirections.map(direction=>{
+    const rows=actorPixels('npc',direction).match(/.{16}/g);
+    rows.splice(0,5,...hat);
+    if(short) rows.splice(9,2);
+    return [direction,rows.join('').padStart(256,'0')];
+  }));
+}
+river.npcs.push({
+  name:'子ども',script:'child',x:3,y:4,walk:'right',
+  views:villagerViews([
+    '0000003333000000',
+    '0000032222300000',
+    '0000333333330000',
+    '0003111111113000',
+    '0003333333333000'
+  ],true)
+},{
+  name:'船乗り',script:'sailor',x:12,y:4,
+  views:villagerViews([
+    '0000333333330000',
+    '0003111111113000',
+    '0003111331113000',
+    '0003222222223000',
+    '0003333333333000'
+  ])
+});
+story.scripts.child=[
+  ['IF','light',6],['HAS','pass',4],
+  ['SAY','おとうさんの ふねが こないの。\nわたしもりに きいてみて。'],['END'],
+  ['SAY','はしの むこうに ふなのりが\nいるよ。こえを かけてね。'],['END'],
+  ['SAY','あっ！ しろい ほだ！\nおとうさんの ふねだよ！'],['END']
+];
+story.scripts.sailor=[
+  ['IF','light',3],
+  ['SAY','くらくて ふねが はいれない。\nひがしの とうだいを たのむ！'],['END'],
+  ['SAY','ふねを つなぐ なわを よういだ！\nにしの わたしもりに しらせて。'],['END']
+];
 story.state.flags.shown='釣り人にこうらを見せた';
 story.quests=[
   {name:'とうだい',done:'report',steps:[

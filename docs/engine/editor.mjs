@@ -434,6 +434,8 @@ export function editProject(world,map,apply){
     const m=current(),n=at(x,y);
     if(tool==='npc'&&n) npc=n;
     else if(['npc','move','start'].includes(tool)){
+      // An invalid placement must not leave the previous actor editable.
+      if(tool==='npc'&&npc) selectTool('npc');
       if(n||isStart(x,y)||!'.:f'.includes(m.rows[y][x])) throw Error('空いている地面・道・花を選んでください。');
       if(tool!=='start'&&reserved(m,x,y,tool==='move'?npc:null)) throw Error('ここは人物の往復先です。');
       if(tool==='start') Object.assign(draft.start,{map,x,y});
@@ -485,7 +487,9 @@ export function editProject(world,map,apply){
     refreshEncounter();
     preview();
     for(const b of $('brushes').children) b.setAttribute('aria-pressed',b.dataset.tool===tool);
-    $('toolHint').textContent=tool==='npc'?'空き地を押して追加し、下の「種類」で人物・宝箱・扉を選びます。':
+    const placement=actors(current()).length>=6?'配置は6個までです。人物・宝箱・扉を選んで編集または削除できます。':
+      '空き地を押して追加し、下の「種類」で人物・宝箱・扉を選びます。';
+    $('toolHint').textContent=tool==='npc'?placement:
       tool==='move'?'移動先を選んでください。':tools[tool]+'を置くマスを選んでください。';
     $('actorEdit').hidden=!npc;
     if(npc){

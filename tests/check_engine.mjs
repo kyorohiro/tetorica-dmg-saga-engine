@@ -67,6 +67,24 @@ try {
   await click('target');
   assert.match(await read('speech'),/▶ 左 潮ガニ/);
   await click('reset');
+  for(const k of 'aaa'+'r'.repeat(19)+'uaaralaaaaruut') await press(({r:'ArrowRight',u:'ArrowUp',l:'ArrowLeft'})[k]??k);
+  assert.match(await read('speech'),/▶ 右 小ガニ.*あなた→左 \/ 灯台守→右/);
+  await checkShades();
+  await page.click('#checkpoint');
+  await page.reload();
+  await page.click('#resume');
+  assert.match(await read('speech'),/あなた→左 \/ 灯台守→右/);
+  await press('ArrowUp');
+  assert.match(await read('speech'),/▶ 左 潮ガニ.*あなた→左 \/ 灯台守→右/);
+  await page.evaluate(()=>{
+    const slot='tetorica.field.save.1',data=JSON.parse(localStorage.getItem(slot));
+    delete data.individualTargets;
+    localStorage.setItem(slot,JSON.stringify(data));
+  });
+  await page.reload();
+  await page.click('#resume');
+  assert.match(await read('speech'),/あなた→右 \/ 灯台守→右/);
+  await click('reset');
   await press('m');
   await checkShades();
   assert.match(await read('speech'),/HP 9.*装備なし.*仲間なし/);

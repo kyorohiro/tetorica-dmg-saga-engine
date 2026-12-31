@@ -1,4 +1,4 @@
-import {skills,party,equipped,move,alive,targetsAlly} from './combat.mjs';
+import {skills,party,equipped,move,alive,selectedTarget,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer,shortName} from './menu.mjs';
 import {scene} from './scene.mjs';
@@ -161,6 +161,7 @@ function render(previous=s){
   control('action').textContent=s.cleared?'A　タイトルへ':b?(alive(b)?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
   const target=control('target');
   target.hidden=!alive(b)||!b.partner;
+  if(!target.hidden) target.textContent=b.allyMax?'T　'+(b.selectAlly?c.ally.name:'あなた')+'の標的を変更':'T　ねらう敵を変更';
   target.disabled=target.hidden||s.paused||!b.enemy||!b.partnerHp;
   const skill=skills[b?.skill];
   $('#skillBar').hidden=!skill||!alive(b);
@@ -176,12 +177,13 @@ function render(previous=s){
     control('step').disabled=true;
     function forecast(foe,hp,right){
       if(!hp) return '';
-      const side=b.partner?((b.target===right?'▶ ':'')+(right?'右 ':'左 ')):'';
+      const side=b.partner?((selectedTarget(b)===right?'▶ ':'')+(right?'右 ':'左 ')):'';
       return side+foe.name+' '+hp+'/'+foe.hp+' → '+(targetsAlly(b,foe)?c.ally.name:'あなた')+
         (b.partner?' '+move(b,foe).cue:'');
     }
     const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
       (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+[forecast(b.foe,b.enemy,false),forecast(b.partner,b.partnerHp,true)].filter(Boolean).join(' / ')+
+      (b.partner&&b.allyMax?' · '+[b.hp&&('あなた→'+(b.target?'右':'左')),b.allyHp&&(c.ally.name+'→'+(b.allyTarget?'右':'左'))].filter(Boolean).join(' / '):'')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
       '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
       ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(!b.selectAlly&&b.selected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
@@ -488,7 +490,7 @@ $('#checkpoint').onclick=()=>{
   try{
     if(historyKeys.length>limit) throw Error('保存可能な操作数を超えました。');
     parseProject(JSON.stringify(world));
-    localStorage.setItem(slot,JSON.stringify({version:1,world,fileName,keys:historyKeys}));
+    localStorage.setItem(slot,JSON.stringify({version:1,individualTargets:true,world,fileName,keys:historyKeys}));
     $('#saved').textContent='進行を保存しました';
   }catch(e){$('#saved').textContent='保存失敗　'+e.message;}
 };
@@ -501,10 +503,22 @@ $('#resume').onclick=()=>{
     const allowed=fieldKeys(next);
     if(data.keys.some(k=>!allowed.includes(k))) throw Error('保存された操作を確認してください。');
     const restored=start(next);
-    for(const key of data.keys) input(next,restored,key);
+    const replay=[];
+    for(const key of data.keys){
+      input(next,restored,key);
+      replay.push(key);
+      // Earlier saves used T for both members. Mirror it without changing the cursor.
+      const b=restored.battle;
+      if(!data.individualTargets&&key==='target'&&b?.hp&&b.allyHp&&b.enemy&&b.partnerHp&&!restored.paused){
+        for(const extra of ['up','target','up']){
+          input(next,restored,extra);
+          replay.push(extra);
+        }
+      }
+    }
     replaceWorld(next,data.fileName);
     s=restored;
-    historyKeys=data.keys;
+    historyKeys=replay;
     if(pending) pending=historyKeys.slice();
     if(wasm){
       for(const key of historyKeys) wasm.send(key);

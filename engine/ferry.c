@@ -258,11 +258,11 @@ API const uint8_t *ferry_frame(int progress) {
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_vram(void) { return video.vram; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *ferry_oam(void) { return video.oam; }
 EMSCRIPTEN_KEEPALIVE const int *ferry_state(void) {
-    static int state[16+3*TRACE_SIZE+MAX_MAPS+12+3+MAX_ACTORS+15];
+    static int state[16+3*TRACE_SIZE+MAX_MAPS+12+3+MAX_ACTORS+16];
     int *town=state+16+3*TRACE_SIZE+MAX_MAPS+12;
     town[0]=game.phase; town[1]=game.away; town[2]=game.moved;
     memcpy(town+3,game.look,sizeof game.look);
-    int trade[]={game.gold,game.wounds,game.service,game.price,game.choice,game.receipt,game.equipped,game.armor,game.xp,game.rng,game.skill_selected,game.skill_spent,game.partner,game.partner_hp,game.target};
+    int trade[]={game.gold,game.wounds,game.service,game.price,game.choice,game.receipt,game.equipped,game.armor,game.xp,game.rng,game.skill_selected,game.skill_spent,game.partner,game.partner_hp,game.target,game.ally_target};
     memcpy(town+3+MAX_ACTORS,trade,sizeof trade);
     int combat[]={game.hp,game.enemy,game.turn,game.guard,game.cleared,game.foe,
         game.ally_hp,game.ally_guard,game.select_ally,game.medicine,game.stock,game.heal};

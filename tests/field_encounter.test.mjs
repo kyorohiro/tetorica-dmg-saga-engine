@@ -149,10 +149,43 @@ test('both party members focus the same foe while enemies can attack separate me
   w.maps.river.encounter={enemy:0,partner:2,chance:100};
   w.combat.enemies[2].moves[0].target='ally';
   const go=await run(w);
-  const s=go('adta');
+  const s=go('adtuta');
   assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.hp,s.battle.allyHp],[12,2,7,7]);
-  go('urt');
+  go('rt');
   assert.equal(s.battle.allyGuard,true);
-  go('ura');
+  go('urta');
   assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.hp,s.battle.allyHp],[9,2,7,7]);
+});
+
+test('split attacks, independent counters and automatic retargeting',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['END']];
+  w.maps.river.encounter={enemy:0,partner:2,chance:100};
+  w.combat.enemies[2].moves[0].target='ally';
+  const go=await run(w);
+  const s=go('aduta');
+  const health=()=>[s.battle.enemy,s.battle.partnerHp,s.battle.hp,s.battle.allyHp];
+  assert.deepEqual(health(),[9,5,7,7]);
+  go('rura');
+  assert.deepEqual(health(),[6,4,7,7]);
+  go('lala');
+  assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.target,s.battle.allyTarget],[0,2,true,true]);
+  go('a');
+  assert.equal(s.battle,undefined);
+  assert.equal(s.xp,10);
+});
+
+test('split attacks can end both foes in one turn, passive assists follow the hero',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['END']];
+  w.maps.river.encounter={enemy:0,partner:2,chance:100};
+  w.combat.enemies[0].hp=3;
+  w.combat.enemies[2].hp=1;
+  const s=(await run(w))('aduta');
+  assert.equal(s.battle,undefined);
+  assert.equal(s.gold,12);
+  delete w.combat.ally.hp;
+  w.combat.enemies[2].hp=4;
+  const b=(await run(w))('adta').battle;
+  assert.deepEqual([b.enemy,b.partnerHp,b.target,b.allyTarget],[3,0,false,false]);
 });

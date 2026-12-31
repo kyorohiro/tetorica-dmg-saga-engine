@@ -5,7 +5,8 @@ const classic={hp:9,attack:3,enemies:[{name:'潮ガニ',kana:'しおがに',hp:1
 ]}]};
 export const rules=w=>w.combat??classic;
 export const spriteFor=(enemy,index)=>enemy.sprite??(index===1?'rock':'crab');
-export const focus=b=>b.target?b.partner:b.foe;
+export const selectedTarget=b=>b.selectAlly?b.allyTarget:b.target;
+export const focus=b=>selectedTarget(b)?b.partner:b.foe;
 export const move=(b,foe=focus(b))=>foe.moves[(b.turn-1)%foe.moves.length];
 export const weapons=w=>w.combat?.weapons??(w.combat?.weapon?[w.combat.weapon]:[]);
 export const skills={
@@ -32,7 +33,7 @@ export function battle(w,s,index=0,partnerIndex){
   const partner=rules(w).enemies[partnerIndex];
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=team.assist?rules(w).ally.hp??0:0;
-  return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
+  return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,allyTarget:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
     allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
@@ -50,7 +51,8 @@ export function fight(w,s,key){
   delete b.notice;
   if(key!=='action'){
     if(key==='target'){
-      if(b.enemy&&b.partnerHp) b.target=!b.target;
+      const slot=ally?'allyTarget':'target';
+      if(b.enemy&&b.partnerHp) b[slot]=!b[slot];
       return;
     }
     if(key==='skill'&&!ally&&b.skill&&!b.spent){
@@ -73,7 +75,10 @@ export function fight(w,s,key){
     return;
   }
   const target=b.target?'partnerHp':'enemy';
-  const action=move(b),hitAlly=targetsAlly(b);
+  function counters(right,ally){
+    const foe=right?b.partner:b.foe;
+    return move(b,foe).counter&&targetsAlly(b,foe)===ally;
+  }
   if(b.heal!==null){
     const heal=w.combat.medicine.heal;
     if(b.heal) b.allyHp=Math.min(b.allyMax,b.allyHp+heal);
@@ -86,10 +91,12 @@ export function fight(w,s,key){
     b.selected=false;
     if(skill==='double') b[target]-=b.team.attack;
   }
-  if(b.hp&&b.heal!==false&&(!b.guard||(!hitAlly&&action.counter))) b[target]-=b.team.attack;
+  if(b.hp&&b.heal!==false&&(!b.guard||counters(b.target,false))) b[target]-=b.team.attack;
   // Older projects use a passive assist without individual HP.
-  if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b[target]-=b.team.assist;
-  b[target]=Math.max(0,b[target]);
+  const assistTarget=b.allyMax?(b.allyTarget?'partnerHp':'enemy'):target;
+  if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||counters(b.allyTarget,true))) b[assistTarget]-=b.team.assist;
+  b.enemy=Math.max(0,b.enemy);
+  b.partnerHp=Math.max(0,b.partnerHp);
   if(!b.enemy&&!b.partnerHp){
     const gold=s.gold;
     const drop=b.foe.drop;
@@ -110,7 +117,7 @@ export function fight(w,s,key){
     delete s.battle;
     return;
   }
-  if(!b[target]) b.target=!b.target;
+  if(!b.enemy||!b.partnerHp) b.target=b.allyTarget=!b.enemy;
   let parry=skill==='parry';
   for(const foe of [b.enemy&&b.foe,b.partnerHp&&b.partner]){
     if(!foe||!alive(b)) continue;

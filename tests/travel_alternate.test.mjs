@@ -154,13 +154,7 @@ test('SM83 消去前の 06:BF から 00:04 を越えて 00:8E へ',local,async()
       talk('U',1);
     }
   }
-  probe=false;
-
-  for(const id of [0x90,0x75]){
-    enter(id,3);
-    const origin=map();
-    assert.deepEqual([origin,...position()],id===0x90?[0x634c,54,57]:[0x628c,0,0]);
-    assert.equal(ram[0xc2fd],0xe3);
+  function explore(origin){
     const seen=new Map(),ends=new Map();
     function add(){
       assert.equal(map(),origin);
@@ -177,8 +171,27 @@ test('SM83 消去前の 06:BF から 00:04 を越えて 00:8E へ',local,async()
         ends.set(ram[0xc443]*256+ram[0xc442],position());
       }
     }
+    return {seen,ends};
+  }
 
+  // Check every reachable neighbor of NPC 2, stopping before a transfer
+  // or another event. BF resumes after the forced corridor and event 04.
+  for(const id of [0x4e,0xbf,0xca]){
+    enter(id,3);
+    if(id===0xbf) walk('U'.repeat(27));
+    const {seen}=explore(0x6233);
+    assert.equal(seen.size,id===0x4e?1:312);
+    assert.equal(seen.has('32,11'),id===0x4e);
+    for(const neighbor of ['32,10','32,12','31,11','33,11']) assert.ok(!seen.has(neighbor));
+  }
+  probe=false;
 
+  for(const id of [0x90,0x75]){
+    enter(id,3);
+    const origin=map();
+    assert.deepEqual([origin,...position()],id===0x90?[0x634c,54,57]:[0x628c,0,0]);
+    assert.equal(ram[0xc2fd],0xe3);
+    const {seen,ends}=explore(origin);
     assert.equal(seen.size,id===0x90?438:1);
     assert.deepEqual([...ends],id===0x90?[[0x91,[54,56]],[0x42,[32,11]]]:[]);
   }

@@ -355,7 +355,7 @@ export function projectPanel({selectMap,current,previewScript}) {
         element('div','状態 0D ≠ 0、11 = 1 → NPC 7 · 01:E6'),
         element('div','状態 0D = 3、11 = 0 → NPC 9 · 01:E6'),
         element('div','その他（11 = 0）→ 空きマス'),
-        element('p','06:4E で状態 0D = 0 のときは、北向きでも NPC 1 から 00:8E を起動できます。NPC 2 への会話は未確認です。'));
+        element('p','06:4E で状態 0D = 0 のときは、北向きでも NPC 1 から 00:8E を起動できます。状態 0D・11 がともに 0 のとき、3 入口の徒歩探索では NPC 2 に隣接できませんでした。'));
       out.append(note);
     }
   }

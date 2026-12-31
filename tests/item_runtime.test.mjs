@@ -3943,7 +3943,10 @@ test('Local SM83: Battle replay inputs place the NPC or floor at each indexed en
     for(let i=0;i<32;i+=2)ram[0xc2f6+i/2]=state[i]<<4|state[i+1];
     for(const ptr of [0xc2a5,0xc44b])ram.set([address&255,address>>8],ptr);
     ram.set([0,0,80,64],0xc42c);
+    // 1B30 restores both state nibbles from the transfer buffer.
+    ram[0xc463]=ram[0xc305];
     call(0x1b00);
+    assert.equal(ram[0xc305],state[30]*16+state[31]);
     if(entrance.cells){
       assert.ok(entrance.cells.length,label);
       floors++;
@@ -3958,8 +3961,66 @@ test('Local SM83: Battle replay inputs place the NPC or floor at each indexed en
       ram.fill(255,0xc442,0xc444);
       ram[0xff89]=1;
       call(entrance.cells?0x27d2:0x3039);
+      if(state[31] && !entrance.cells){
+        // Mounted A checks the current cell, not the NPC in front.
+        assert.deepEqual([...ram.slice(0xc442,0xc444)],map==='5A89'?[255,255]:[5,0xf0],label);
+        continue;
+      }
       assert.deepEqual([...ram.slice(0xc442,0xc444)],[event.number,event.type],label);
     }
   }
   assert.deepEqual([actors,floors],[71,21]);
+});
+
+test('Local SM83: race re-entry separates NPC placement, mounted A and the battle branch',local,async()=>{
+  const {raceMaps}=await import('../docs/viewer/race.mjs');
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const paths=[];
+  const {ram,call,rom}=await routeMachine(pc=>{
+    if(pc===0x3162 || pc===0x3183)paths.push(pc);
+  },true,true);
+  const maps=inventory(rom.subarray(0x1c000,0x20000));
+  const start=call.save();
+  for(const [stage,address] of raceMaps.entries()){
+    const event=0xc9+stage;
+    const battle=[6,0x86,7,0x87][stage];
+    assert.equal(rom[0x36c70+5*(battle&127)+3+(battle>>7)]&32,32);
+    const {x,y}=maps.find(m=>m.address===address).rows.find(r=>r.type===1 && r.event===event);
+    const entry=scriptEntry(rom,1,event);
+    for(let mount=0;mount<=4;mount++)for(let progress=0;progress<=2;progress++){
+      const label=[stage,mount,progress].join('/');
+      call.restore(start);
+      ram.fill(0);
+      ram[0xff88]=ram[0x2100]=7;
+      ram.set([0xcb,0,0xc9],0xc0e9);
+      seedDialogueStack(ram);
+      ram[0xc2a0]=0xe4;
+      ram[0xc300+(stage>>1)]=progress<<(stage%2?0:4);
+      ram[0xc2ff]=ram[0xc463]=ram[0xc305]=mount;
+      for(const ptr of [0xc2a5,0xc44b])ram.set([address&255,address>>8],ptr);
+      ram.set([0,0,80,64],0xc42c);
+      call(0x1b00);
+      assert.equal(ram[0xc305],mount,label);
+      assert.equal(ram[0xd000+y*64+x]>>7,Number(progress===1),label);
+      if(progress!==1)continue;
+      ram.set([x-5,y-3,80,64],0xc42c);
+      ram[0xc436]=ram[0xc438]=1;
+      ram.fill(255,0xc442,0xc444);
+      ram[0xff89]=1;
+      paths.length=0;
+      call(0x3039);
+      assert.deepEqual(paths,[mount?0x3162:0x3183],label);
+      const reserved=ram[0xc443]===1 && ram[0xc442]===event;
+      assert.equal(reserved,!mount,label);
+      if(reserved){
+        const state=new Uint8Array(32);
+        state[0x14+stage]=progress;
+        const {steps,end}=dialogue(rom,entry,state);
+        assert.equal(end,'finished');
+        assert.equal(steps[2].pc,0x6d88);
+        assert.ok(!steps.some(s=>s.op===9));
+      }
+    }
+  }
 });

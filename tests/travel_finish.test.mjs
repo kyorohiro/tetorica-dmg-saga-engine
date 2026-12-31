@@ -37,16 +37,23 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
   const calls=[],partyChanges=[];
   const gates=[], gateCells=[[57,37],[44,6],[6,20],[24,20]];
   const actors=[[58,35],[45,5],[5,21],[25,20]];
+  let pendingStage;
+  const progressAt=stage=>(ram[0xc300+(stage>>1)]>>(stage%2?0:4))&15;
   const call=createCpu(a=>{
+    if(pendingStage!==undefined && (a===0x3039 || a===0x1a43)){
+      assert.equal(progressAt(pendingStage),2,'first field poll after race battle '+pendingStage);
+      pendingStage=undefined;
+    }
     const gate=a===0x391d && ram[0xc443]===1 && ram[0xc442]>=0xc9 && ram[0xc442]<=0xcc;
     if(gate || a===0xede){
       const stage=raceMaps.indexOf(map());
       if(stage>=0){
         const [x,y]=actors[stage];
-        const progress=(ram[0xc300+(stage>>1)]>>(stage%2?0:4))&15;
+        const progress=progressAt(stage);
         const occupied=ram[0xd000+64*y+x]>>7;
         assert.deepEqual(position(),gateCells[stage]);
         if(gate)assert.equal(ram[0xc442],0xc9+stage);
+        if(!gate)pendingStage=stage;
         gates.push([stage,progress,occupied]);
       }
     }
@@ -156,6 +163,7 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     }
     gates.length=0;
     raceTo67({ram,call,walk,at,events,transfers,calls,battles,control,i,initialMoney:1000,checkInventory});
+    assert.equal(pendingStage,undefined);
     // Enter on terrain, then the actor appears before opcode 09 only on combat routes.
     assert.deepEqual(gates,raceMaps.flatMap((_,stage)=>stage<i
       ? [[stage,0,0]] : [[stage,0,0],[stage,1,1]]));

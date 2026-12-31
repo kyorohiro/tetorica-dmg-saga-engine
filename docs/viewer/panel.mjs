@@ -80,14 +80,16 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.append(line);
   }
   function battleView(data) {
-    out.append(element('h2','イベントからの戦闘 · '+data.events.length+' 経路'),
-      element('p','入口ごとに命令 09 に届く仮入力を1例ずつ表示します。座標と配置枠は初期配置で、そこまでの移動は仮定しています。'));
+    out.append(element('h2','戦闘命令への参照 · '+data.events.length+' 件'),
+      element('p','命令 09 に届く仮入力を示します。実際にその位置で操作できるとは限りません。'));
     const stage=raceMaps.indexOf(current().address);
     if(stage>=0) out.append(element('p','レース初回（乗車枠1）では地形が先に起動。状態 '+hex(0x14+stage)+
-      ' が 0 → 1 になり、戦闘の直前に NPC が現れます。NPC と地形は同じイベントを呼びます。'));
+      ' が 0 → 1（NPC 出現）→ 2（勝利後）に進みます。逃走不可。乗車中の A は足元を調べ、徒歩での会話は戦闘に進みません。'));
     for(const call of data.events) {
       const {source,index}=events()[call.eventIndex];
-      row(button(source+' '+index+' → Event',()=>show('events',null,call.eventIndex,call)),
+      const scriptOnly=stage>=0 && source==='NPC';
+      row(button(source+' '+index+' → Event',()=>show('events',null,call.eventIndex,{...call,scriptOnly})),
+        ...(scriptOnly?['命令参照のみ · 乗車中は会話不可']:[]),
         assumptions(call),entranceText({...call,map:id()},index),hex(call.bank)+':'+hex(call.pc)+'　09 '+hex(call.argument),
         call.argument===255?'抽選（FF）':formationLink(call.argument));
     }
@@ -481,6 +483,7 @@ export function projectPanel({selectMap,current,previewScript}) {
             list.querySelector('.active')?.classList.remove('active');
             b.classList.add('active');
             preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?' · Battle · '+assumptions(replay)+'。再選択で Map の状態を使用。':'');
+            if(replay?.scriptOnly) preview.append(" 地形と共通の命令です。乗車中は NPC に話しかけられません。");
             previewScript(preview,entry,undefined,undefined,replay);
             if(replay?.selection) preview.prepend(memberLink(replay.returnState??replay.selection.at(-1).state),' ← Party　');
             replay=undefined;

@@ -1,3 +1,4 @@
+import {soundRequest} from './sound.mjs';
 import {raceMaps} from './race.mjs';
 import {departureEntrance} from './party.mjs';
 import {abilityRecord,apolloFC,apolloSetsFlag,enemyAction} from './enemies.mjs';
@@ -79,6 +80,30 @@ export function projectPanel({selectMap,current,previewScript}) {
     line.append(...children);
     out.append(line);
   }
+  function linkSound(node,event) {
+    const request=soundRequest(event);
+    if(!request)return;
+    const {kind,id}=request;
+    node.append(button(kind.toUpperCase()+' $'+hex(id),()=>show('sound','sound/'+kind+'.json',id)));
+  }
+  function soundSources(item) {
+    if(!item.refs.length)return '参照未検出';
+    const list=element('details','');
+    list.append(element('summary','イベント参照 '+item.refs.length+' 件'));
+    list.ontoggle=()=>{
+      if(!list.open || list.childElementCount>1)return;
+      for(const ref of item.refs){
+        const e=project.files.get('events/'+ref.map+'.json')[ref.eventIndex];
+        const label='07:'+ref.map+' · '+e.source+' '+e.index+' → '+hex(ref.bank)+':'+hex(ref.commandPc);
+        list.append(button(label,()=>{
+          $('#filter').value='';
+          selectMap(mapWithId(ref.map));
+          show('events',null,ref.eventIndex,ref);
+        }));
+      }
+    };
+    return list;
+  }
   function soundView(path,data,focusId) {
     const menu=project.files.get('sound/music-menu.json');
     const links=element('header','');
@@ -99,13 +124,14 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.append(element('h2',(music?'BGM':'SFX')+' · '+data.length+' 件'),
       element('p',music?'曲番号 → CH 別のシーケンス開始番地。表は 0E:49F5 から CH2、CH1、CH3 の順。':
         '効果音番号 → CH 別の開始番地。CH1 表は 0E:7AC5、CH4 表は 0E:7B37。番号が違っても同じ番地を参照する場合があります。'));
+    out.append(element('p','イベント参照は会話命令 19 内の種類 07 を検索した結果です。仮入力での参照で、実際の発音や使用回数を示すものではありません。'));
     for(const item of data){
       const channels=music?[1,2,3]:[1,4];
       const id=element(item.id===focusId?'mark':'strong','$'+hex(item.id));
       row(id,...channels.map(ch=>{
         const pc=item['ch'+ch];
         return button('CH'+ch+' · 0E:'+hex(pc),()=>show('banks','banks/0E.bin',pc-0x4000,{path,id:item.id}));
-      }),music?(menu[item.menuRow]?.name??'選曲メニュー外'):'');
+      }),music?(menu[item.menuRow]?.name??'選曲メニュー外'):'',soundSources(item));
       if(item.id===focusId)id.scrollIntoView({block:'nearest'});
     }
   }
@@ -515,7 +541,7 @@ export function projectPanel({selectMap,current,previewScript}) {
           const b=button(title,()=>{
             list.querySelector('.active')?.classList.remove('active');
             b.classList.add('active');
-            preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?' · Battle · '+assumptions(replay)+'。再選択で Map の状態を使用。':'');
+            preview.textContent=title+(replay?.selection?' · Party · '+assumptions(replay):replay?(replay.commandPc!=null?' · Sound · ':' · Battle · ')+assumptions(replay)+'。再選択で Map の状態を使用。':'');
             if(replay?.scriptOnly) preview.append(" 地形と共通の命令です。乗車中は NPC に話しかけられません。");
             previewScript(preview,entry,undefined,undefined,replay);
             if(replay?.selection) preview.prepend(memberLink(replay.returnState??replay.selection.at(-1).state),' ← Party　');
@@ -548,5 +574,5 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.append(raw);
   }
   for(const b of tabs.children) b.onclick=()=>b.dataset.view==='maps' ? selectMap(current()) : show(b.dataset.view);
-  return {show,load,linkBattle,onMap:()=>show('maps'),confirmReplace:()=>!project||(!dirty&&!$('#gameStatus').textContent)||confirm('編集とゲームの状態を破棄して開きますか？')};
+  return {show,load,linkBattle,linkSound,onMap:()=>show('maps'),confirmReplace:()=>!project||(!dirty&&!$('#gameStatus').textContent)||confirm('編集とゲームの状態を破棄して開きますか？')};
 }

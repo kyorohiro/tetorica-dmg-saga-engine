@@ -15,7 +15,7 @@
 - enemies/XX.json は最大人数が 1 以上の組が参照する 197 種類。[敵の初期能力](TRAVEL-ENEMIES.md) と名前、基準 HP、個体 HP の計算範囲、能力枠を表示する。
 - party/01.json〜0B.json は [5 人目の加入時の初期値](TRAVEL-ENEMIES.md)。ファイル名は状態 00 の値。同名の仲間も別々に表示し、初期装備から能力に移動できる。
 - abilities/XX.json は敵の能力 181 種類と仲間の初期装備を合わせた 195 種類。敵・仲間と能力を相互参照できる。名前の未解読記号は [$3C] などと表示する。戦闘・加入関連の 5 フォルダーは読み取り専用。
-- sound/music-menu.json は [命令47の曲選択](PHASE-1.md#命令47の曲選択と再読) で確認したメニューの 17 行と曲番号。sound/bgm.json（19件）と sound/sfx.json（57件）から[CH ごとの開始番地](SOUND.md)を開ける。
+- sound/music-menu.json は [命令47の曲選択](PHASE-1.md#命令47の曲選択と再読) で確認したメニューの 17 行と曲番号。sound/bgm.json（19件）と sound/sfx.json（57件）から[CH ごとの開始番地](SOUND.md)を開ける。[イベント参照](SOUND.md#イベントからの逆引き)から要求元の命令に移動できる。
 
 Files は解析結果を整理した仮想フォルダーで、原作にファイル名はない。例として maps/56CB.json を選び、NPC の Event ボタンで同じマップの参照先を開ける。Game の現在地と解析対象は独立している。
 

@@ -4136,3 +4136,43 @@ test('Local SM83: sound requests load the indexed BGM and SFX pointers in bank 0
     }
   }
 });
+
+test('Local SM83: event sound references replay and dispatch to the expected mailbox',local,async()=>{
+  const {importProject}=await import('../docs/reference/project.mjs');
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const stop=Symbol('after request');
+  const {rom,ram,call}=await machine(7,[],false,pc=>{
+    if(pc===0x3c93)throw stop;
+  });
+  const {files}=await importProject(new Blob([rom]));
+  const base=call.save();
+  for(const [kind,mailbox,ids,count,sites] of [['bgm',0xffb0,17,174,64],['sfx',0xffb2,13,199,31]]){
+    const items=files.get('sound/'+kind+'.json').filter(i=>i.refs.length);
+    assert.equal(items.length,ids);
+    const unique=new Set(),routes=new Set();
+    for(const item of items)for(const ref of item.refs){
+      const {map,eventIndex,bank,pc,commandPc,initial,answers}=ref;
+      const {entry}=files.get('events/'+map+'.json')[eventIndex];
+      const {steps}=dialogue(rom,entry,Object.assign(new Uint8Array(32),initial),answers);
+      const step=steps.find(s=>s.bank===bank && s.pc===pc);
+      const command=step.events.find(e=>e.pc===commandPc);
+      assert.equal(command.type,7);
+      const offset=(bank-1)*0x4000+commandPc;
+      assert.equal(rom[offset],7);
+      assert.equal(rom[offset+1],command.arg);
+      routes.add([map,eventIndex,offset].join('/'));
+      if(unique.has(offset))continue;
+      unique.add(offset);
+      call.restore(base);
+      ram.fill(0,0xc000);
+      ram[0xff88]=7;
+      ram.set([command.arg,command.type],0xc442);
+      assert.throws(()=>call(0x391d),e=>e===stop);
+      assert.equal(ram[mailbox],item.id);
+      assert.equal(ram[mailbox===0xffb0?0xffb2:0xffb0],0);
+    }
+    assert.equal(unique.size,sites);
+    assert.equal(routes.size,count);
+    assert.equal(items.reduce((n,item)=>n+item.refs.length,0),count);
+  }
+});

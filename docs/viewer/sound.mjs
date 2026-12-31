@@ -1,18 +1,51 @@
 // Japanese Rev 0 only. Store CPU addresses, never a copy of a stream.
-import {musicChoices} from './dialogue.mjs';
+import {musicChoices,eventRoutes} from './dialogue.mjs';
 
 export function indexSound(files,rom){
   const menu=musicChoices(rom);
   const word=pc=>rom[0x34000+pc]|rom[0x34000+pc+1]<<8;
   const bgm=Array.from({length:19},(_,i)=>{
     const pc=0x49f5+6*i;
-    return {id:i+1,pc,menuRow:menu.findIndex(m=>m.value===i+1),
+    return {id:i+1,pc,refs:[],menuRow:menu.findIndex(m=>m.value===i+1),
       ch1:word(pc+2),ch2:word(pc),ch3:word(pc+4)};
   });
   const sfx=Array.from({length:(0x7b37-0x7ac5)/2},(_,i)=>({
-    id:i+1,ch1:word(0x7ac5+2*i),ch4:word(0x7b37+2*i)
+    id:i+1,refs:[],ch1:word(0x7ac5+2*i),ch4:word(0x7b37+2*i)
   }));
   files.set('sound/music-menu.json',menu);
   files.set('sound/bgm.json',bgm);
   files.set('sound/sfx.json',sfx);
+  indexRequests(files,rom);
+}
+
+// Only explicit type 07 requests. Zero is not an entry in either table.
+export function soundRequest(event){
+  if(event.type!==7)return;
+  const [address,id]=event.writes[0];
+  if(address===0xffb0 && id>=1 && id<=19)return {kind:'bgm',id};
+  if(address===0xffb2 && id>=1 && id<=57)return {kind:'sfx',id};
+}
+
+function indexRequests(files,rom){
+  for(const [path,events] of files){
+    if(!path.startsWith('events/'))continue;
+    const map=path.slice(7,-5);
+    events.forEach(({entry},eventIndex)=>{
+      if(entry.kind!=='script')return;
+      const seen=new Set();
+      for(const {steps,initial,answers,inputs} of eventRoutes(rom,entry,{battleIndex:true})){
+        for(const {bank,pc,events:commands} of steps){
+          for(const command of commands??[]){
+            const request=soundRequest(command);
+            if(!request)continue;
+            const key=bank+':'+command.pc;
+            if(seen.has(key))continue;
+            seen.add(key);
+            const sound=files.get('sound/'+request.kind+'.json')[request.id-1];
+            sound.refs.push({map,eventIndex,bank,pc,commandPc:command.pc,initial,answers,inputs});
+          }
+        }
+      }
+    });
+  }
 }

@@ -30,3 +30,18 @@ FFB2 が非ゼロなら 0E:4920 が同じ要求番号で次の2表を引き、CB
 - [Square GB SD の FFL2 版判別と読出位置](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/analyzer/gbs_sequence.js)、[CH の順序](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/sequence.js)、[効果音の表](https://github.com/kyorohiro/hello_ymfm_wasm/blob/e8ce2172a5c078f18854f92fb2bc6d2bce84fa93/docs/synth-square-gb-sd/project/effect_layouts.js) を調査の起点とした。GBS と日本版 ROM の収録内容が一致するとは仮定しない。
 - [参照索引](viewer/sound.mjs) と [SM83 試験](../tests/item_runtime.test.mjs) は独立に番地を取得する。手元の ROM で `node --test --test-name-pattern='sound requests' tests/item_runtime.test.mjs`。各回 RAM を初期化し、FFB0 または FFB2 に番号を与え、0E:4000 から 0E:4251 直前まで実行。19件と57件で RAM の参照先がすべて一致した。CH の名称は先行解析を参照。発音・終端・実際の使用箇所はこの試験の対象外。
 - [ブラウザー試験](../tests/check_reference.mjs) は `node tests/check_reference.mjs`。選曲、BGM、SFX、原本への移動と ROM 再構成時の一致を検査。音声や曲データを同梱しない。
+
+## イベントからの逆引き
+
+Sound → SFX または BGM →「イベント参照」を開き、マップと入口を選ぶ。Event に移動し、その仮入力で通る会話命令19と要求行を強調する。行の SFX / BGM ボタンで同じ番号に戻れる。選曲メニュー17行と、イベント中に確認したBGM番号17種類は別集計。
+
+| 要求 | 番号の種類 | 種類07の番地数 | マップ・入口・番地の組 |
+|---|---:|---:|---:|
+| SFX（FFB2） | 13 | 31 | 199 |
+| BGM（FFB0） | 17 | 64 | 174 |
+
+[命令19のフィールド処理](PHASE-1.md#会話中のフィールド処理と日本語)のうち、種類07で表の範囲内を指したものを集計した。会話命令の番地は pc、種類07の番地は commandPc。別の入口から同じ処理を呼ぶ場合は両方を残し、同じ入口から同じ番地に届く仮入力は1例に絞る。
+
+[探索](viewer/dialogue.mjs)は Battle と同じく、非ゼロの初期状態は最大1項目、回答は最大6個。NPCの出現や入口までの移動、実際の発音は保証しない。要求があっても再生処理が読む前に上書きされる可能性がある。「参照未検出」にはメニュー操作や戦闘など別経路から使われる番号もあり得る。
+
+[追試](../tests/item_runtime.test.mjs)は `node --test --test-name-pattern='sound requests|event sound references' tests/item_runtime.test.mjs`。全373組で仮入力から要求行を再確認。95番地で原本の種類と引数を C443・C442 に与え、00:391D から 00:3C93 まで実行し、FFB0 または FFB2 に対応する番号が入ることを照合した。入口からの全操作をCPUで実行した試験ではない。

@@ -251,6 +251,19 @@ try {
   assert.equal(await resource.locator('pre mark').textContent(),rom[0x34000+pc].toString(16).padStart(2,'0').toUpperCase());
   await click('← Sound · $39');
   assert.equal(await resource.locator('mark').textContent(),'$39');
+  for(const [tab,kind,addr] of [['SFX','sfx','FFB2'],['BGM','bgm','FFB0']]){
+    if(tab==='BGM')await click(tab);
+    const item=project.files.get('sound/'+kind+'.json').find(i=>i.refs.length);
+    const ref=item.refs[0];
+    const group=resource.locator('.fileRow').nth(item.id-1).locator('details');
+    await group.locator('summary').click();
+    await group.locator('button').first().click();
+    assert.equal(await page.textContent('#path'),'events/'+ref.map+'.json');
+    const line=resource.locator('article li div').filter({has:page.locator('mark')}).first();
+    assert.ok((await line.textContent()).includes(addr));
+    await line.locator('button').click();
+    assert.equal(await resource.locator('mark').textContent(),'$'+item.id.toString(16).padStart(2,'0').toUpperCase());
+  }
   await page.click('[data-folder=banks] summary');
   await page.click('[data-path="banks/00.bin"]');
   assert.match(await page.textContent('#resource pre'),/^0000/);

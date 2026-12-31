@@ -650,6 +650,12 @@ function previewScript(out,result,player,talk,replay) {
         for (const event of s.events) {
           const line=document.createElement('div');
           line.textContent=describeFieldEvent(event);
+          if(replay?.commandPc===event.pc && s.bank===replay?.bank){
+            const mark=document.createElement('mark');
+            mark.textContent=line.textContent;
+            line.replaceChildren(mark);
+          }
+          if(out.matches('#resource article'))panel.linkSound(line,event);
           item.append(line);
         }
         if (s.terminator!=null) item.append(hex(s.terminator)+' · FF 終端 ');
@@ -734,7 +740,11 @@ function previewScript(out,result,player,talk,replay) {
       out.append(back);
     }
     if (end==='battle' && out.matches('#resource article')) panel.linkBattle(out,last.encounter);
-    if (replay) {out.append(trace);return;}
+    if (replay) {
+      out.append(trace);
+      if(replay.commandPc!=null)trace.querySelector('li div mark')?.scrollIntoView({block:'nearest'});
+      return;
+    }
     const moves=transfers(rom,steps,values,bits,{player,saved:assumedReturn});
     if (end==='battle') out.append(defeatView(steps,player));
     const canApply=end==='finished' && !moves.length && steps.some(s=>s.after!=null || s.bit!=null);

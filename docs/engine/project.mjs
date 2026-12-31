@@ -65,12 +65,20 @@ export function parseProject(text){
     if('medicine' in c) check(fields(c.medicine,['count','heal'])&&byte(c.medicine.count)&&byte(c.medicine.heal),'medicine');
     if('growth' in c){
       const g=c.growth;
-      check(fields(g,['flag','thresholds','hp','attack'])&&byte(g.hp)&&byte(g.attack),'growth');
+      check(fields(g,['flag','thresholds','hp','attack','ally'])&&byte(g.hp)&&byte(g.attack),'growth');
+      function validSteps(rule,hp){
+        const t=rule.thresholds;
+        return Array.isArray(t)&&t.length>0&&t.length<=8&&
+          t.every((n,i)=>byte(n)&&(!i||n>t[i-1]))&&hp+t.length*rule.hp<=999;
+      }
       if('thresholds' in g){
-        const t=g.thresholds;
-        check(!('flag' in g)&&Array.isArray(t)&&t.length>0&&t.length<=8&&
-          t.every((n,i)=>byte(n)&&(!i||n>t[i-1]))&&c.hp+t.length*g.hp<=999,'成長に必要な累計経験値・最大HP');
+        check(!('flag' in g)&&validSteps(g,c.hp),'成長に必要な累計経験値・最大HP');
       }else check(ref('flags',g.flag),'growth.flag');
+      if('ally' in g){
+        const a=g.ally;
+        check(c.ally?.hp&&g.thresholds&&fields(a,['thresholds','hp','attack'])&&
+          byte(a.hp)&&byte(a.attack)&&validSteps(a,c.ally.hp),'仲間の成長');
+      }
     }
     check(Array.isArray(c.enemies)&&c.enemies.length>=1&&c.enemies.length<=8,'敵の数');
     for(const e of c.enemies){

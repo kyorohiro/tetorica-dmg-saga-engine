@@ -84,6 +84,16 @@ try {
   await page.reload();
   await page.click('#resume');
   assert.match(await read('speech'),/あなた→右 \/ 灯台守→右/);
+  for(const k of ['ArrowUp','a','ArrowRight','a','ArrowLeft','a','ArrowRight','a','ArrowLeft','a']) await press(k);
+  assert.match(await read('speech'),/灯台守 経験値 \+10.*Lv 1 → 2/);
+  await checkShades();
+  await page.click('#checkpoint');
+  await page.reload();
+  await page.click('#resume');
+  assert.match(await read('party'),/灯台守 Lv 2 最大HP 10（攻撃 2）/);
+  await press('m');
+  assert.match(await read('speech'),/仲間の経験値 10 · 次まで 2/);
+  await press('m');
   await click('reset');
   await press('m');
   await checkShades();
@@ -290,7 +300,8 @@ try {
   assert.match(await read('branch'),/PC 0 · HAS pass/);
   assert.match(await read('paths'),/0 → PC 1.*1 → PC 5/);
   assert.match(await read('party'),/Lv 3.*経験値 25/);
-  assert.match(await read('speech'),/経験値 \+15.*Lv 2 → 3/);
+  assert.match(await read('speech'),/経験値 \+15.*Lv 2 → 3.*灯台守 経験値 \+15.*Lv 1 → 3/);
+  assert.match(await read('party'),/仲間 灯台守 Lv 3 最大HP 12（攻撃 3）/);
   if(process.env.FIELD_SCREENSHOT) await page.screenshot({path:process.env.FIELD_SCREENSHOT});
   await press('a');
   assert.match(await read('speech'),/クリア/);

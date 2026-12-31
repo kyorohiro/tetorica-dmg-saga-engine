@@ -1,4 +1,4 @@
-import {party,weapons,equipped} from './combat.mjs';
+import {party,companion,weapons,equipped} from './combat.mjs';
 import {stock,saleItem,enabled,hintText} from './field.mjs';
 import {layout} from './kana.mjs';
 
@@ -41,19 +41,20 @@ export function menuPages(w,s){
   const weapon=equipped(w,s);
   if(c){
     const hp=team.hp-s.wounds;
-    const ally=team.assist?c.ally:null;
+    const ally=team.assist?c.ally:null,stats=companion(w,s);
     const rows=[
       ['れべる '+team.level,'たいりょく'+hp+'/'+team.hp],
       ['こうげき '+team.attack,'ぼうぎょ '+team.defense],
       ['ぶき',weapon?itemName(weapon.item):'なし'],
       ['ぼうぐ',s.armor?itemName(s.armor):'なし'],
-      ['なかま',ally?shortName(ally.name,'ひとり'):'なし']
+      [stats?.level?'なかま れべる'+stats.level:'なかま',ally?shortName(ally.name,'ひとり'):'なし']
     ];
-    if(ally) rows.push(['こうげき '+team.assist,ally.hp?'たいりょく '+ally.hp:'おてつだい']);
+    if(ally) rows.push(['こうげき '+team.assist,ally.hp?'たいりょく '+stats.hp:'おてつだい']);
     const detail=['Lv '+team.level,'HP '+hp+'/'+team.hp,'攻撃 '+team.attack,
       weapon?'装備 '+names[weapon.item]+'（攻撃 +'+weapon.attack+'）':'装備なし',
       s.armor?'防具 '+names[s.armor]+'（防御 +'+team.defense+'）':'防具なし',
-      ally?'仲間 '+ally.name+'（攻撃 '+team.assist+(ally.hp?' · HP '+ally.hp:'')+'）':'仲間なし'];
+      ally?'仲間 '+ally.name+'（攻撃 '+team.assist+(ally.hp?' · HP '+stats.hp:'')+'）':'仲間なし'];
+    if(stats?.level) detail.push('仲間の経験値 '+s.allyXp+(stats.next?' · 次まで '+(stats.next-s.allyXp):' · 最高レベル'));
     const thresholds=c.growth?.thresholds;
     const next=thresholds?.find(n=>n>s.xp);
     const progress=thresholds?'けいけん '+s.xp+(next?' / '+next:''):'';

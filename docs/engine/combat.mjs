@@ -26,18 +26,27 @@ export function give(world,s,id){
   if(!s.equipped&&weapons(world).some(v=>v.item===id)) s.equipped=id;
 }
 
+export function companion(w,s){
+  const {ally,growth}=rules(w);
+  if(!ally||!s.flags[ally.flag]) return null;
+  const rule=growth?.ally;
+  const gains=rule?.thresholds.filter(n=>s.allyXp>=n).length??0;
+  return {hp:(ally.hp??0)+gains*(rule?.hp??0),attack:ally.attack+gains*(rule?.attack??0),
+    level:rule?1+gains:null,next:rule?.thresholds[gains]};
+}
+
 export function party(w,s){
-  const {hp,attack,ally,growth}=rules(w);
-  const joined=ally&&s.flags[ally.flag],weapon=equipped(w,s);
+  const {hp,attack,growth}=rules(w);
+  const weapon=equipped(w,s);
   const gains=growth?.thresholds?.filter(n=>s.xp>=n).length??Number(!!(growth&&s.flags[growth.flag]));
   return {defense:w.combat?.armor?.find(v=>v.item===s.armor)?.defense??0,
     hp:hp+gains*(growth?.hp??0),attack:attack+(weapon?.attack??0)+gains*(growth?.attack??0),
-    assist:joined?ally.attack:0,level:1+gains};
+    assist:companion(w,s)?.attack??0,level:1+gains};
 }
 export function battle(w,s,index=0,partnerIndex){
   const partner=rules(w).enemies[partnerIndex];
   const foe=rules(w).enemies[index],team=party(w,s);
-  const allyMax=team.assist?rules(w).ally.hp??0:0;
+  const allyMax=companion(w,s)?.hp??0;
   return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,allyTarget:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
     recovered:0,poison:0,allyPoison:0,allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
@@ -121,6 +130,11 @@ export function fight(w,s,key){
       const before=s.xp;
       s.xp=Math.min(9999,s.xp+(b.foe.xp??0));
       s.victory={gain:s.xp-before,from:b.team.level,to:party(w,s).level};
+      if(b.allyMax&&w.combat.growth.ally){
+        const previous=s.allyXp,from=companion(w,s).level;
+        s.allyXp=Math.min(9999,previous+(b.foe.xp??0));
+        s.victory.ally={gain:s.allyXp-previous,from,to:companion(w,s).level};
+      }
     }
     if(!s.event) s.hint=b.foe.name+'を倒した！　'+(s.gold-gold)+' G 獲得';
     delete s.battle;
@@ -171,7 +185,9 @@ export function combatBytes(w,bits){
   const dropOffset=skillOffset+16;
   const partners=dropOffset+8;
   const recoveryOffset=partners+16;
-  const bytes=new Uint8Array(recoveryOffset+16);
+  const allyOffset=recoveryOffset+16;
+  const bytes=new Uint8Array(allyOffset+10);
+  if(growth?.ally) bytes.set([growth.ally.hp,growth.ally.attack,...growth.ally.thresholds],allyOffset);
   enemies.forEach(({recovery:r},i)=>{
     if(r) bytes.set([r.percent,r.heal],recoveryOffset+2*i);
   });

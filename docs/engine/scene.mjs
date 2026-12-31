@@ -82,13 +82,16 @@ export function scene(ctx,s,menu,offer,loot){
     return;
   }
   if((s.victory||loot)&&!s.battle&&!s.cleared){
-    rect(0,0,160,loot&&s.victory?39:23);
+    const a=s.victory?.ally;
+    const extra=a&&a.to>a.from?16:0;
+    rect(0,0,160,(loot&&s.victory?39:23)+extra);
+    if(extra) label(8,27,'なかま れべる '+a.to+'！',3);
     if(s.victory){
       const {gain,from,to}=s.victory;
       label(8,11,'けいけん '+gain,3);
       if(to>from) label(84,11,'れべる '+to+'！',3);
     }
-    if(loot) label(8,s.victory?27:11,loot+' をてにいれた！',3);
+    if(loot) label(8,s.victory?27+extra:11,loot+' をてにいれた！',3);
     return;
   }
   rect(0,0,160,144,3);

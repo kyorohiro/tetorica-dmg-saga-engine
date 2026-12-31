@@ -1,4 +1,4 @@
-import {skills,party,equipped,move,alive,recovery,selectedTarget,targetsAlly} from './combat.mjs';
+import {skills,party,companion,equipped,move,alive,recovery,selectedTarget,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer,shortName} from './menu.mjs';
 import {scene} from './scene.mjs';
@@ -137,6 +137,8 @@ function render(previous=s){
   if(s.victory){
     const {gain,from,to}=s.victory;
     $('#speech').textContent='経験値 +'+gain+(to>from?' · レベルアップ！ Lv '+from+' → '+to:'')+' · '+$('#speech').textContent;
+    const a=s.victory.ally;
+    if(a) $('#speech').textContent+=' · '+world.combat.ally.name+' 経験値 +'+a.gain+(a.to>a.from?' · Lv '+a.from+' → '+a.to:'');
   }
   if(s.loot) $('#speech').textContent+=' · '+world.state.items[s.loot]+' を入手';
   control('pause').textContent=s.paused?'Resume':'Pause';
@@ -150,11 +152,12 @@ function render(previous=s){
   const team=party(world,s);
   const weapon=equipped(world,s);
   const c=world.combat;
+  const stats=companion(world,s);
   $('#party').textContent=c?[
     'Lv '+team.level,c.growth?.thresholds?'経験値 '+s.xp:'',c.reward?'HP '+(b?.hp??team.hp-s.wounds)+'/'+team.hp:'最大HP '+team.hp,c.reward?s.gold+' G':'','攻撃 '+team.attack,
     weapon?'装備 '+world.state.items[weapon.item]+'（攻撃 +'+weapon.attack+'）':'',
     s.armor?'防具 '+world.state.items[s.armor]+'（防御 +'+team.defense+'）':'',
-    team.assist?'仲間 '+c.ally.name+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',
+    team.assist?'仲間 '+c.ally.name+(stats.level?' Lv '+stats.level+' 最大HP '+stats.hp:'')+(c.ally.hp?'（攻撃 '+team.assist+'）':'（毎ターン +'+team.assist+'）'):'',
     c.medicine?'薬草 ×'+s.medicine+'（HP +'+c.medicine.heal+'）':''
   ].filter(Boolean).join(' · '):'';
   control('pause').disabled=!!s.cleared;

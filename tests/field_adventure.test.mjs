@@ -34,6 +34,7 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   assert.ok(s.flags.victory);
   assert.equal(s.xp,10);
   assert.ok(!s.flags.light);
+  assert.equal(s.allyXp,0);
   play('aaa');
   assert.equal(s.battle,undefined);
   assert.ok(s.flags.light);
@@ -47,6 +48,7 @@ test('crossing, loss, retry, counterattack, revisit and return agree with C afte
   play('aa');
   assert.ok(s.flags.report);
   assert.equal(s.xp,25);
+  assert.equal(s.allyXp,15);
   assert.ok(!s.cleared);
   play('a');
   assert.ok(s.cleared);

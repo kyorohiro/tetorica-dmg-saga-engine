@@ -49,7 +49,7 @@ export function objective(w,s){
 }
 
 export function start(world) {
-  return {...world.start, away:0,phase:0,moved:0,look:[],equipped:null,armor:null,gold:0,xp:0,rng:42,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
+  return {...world.start, away:0,phase:0,moved:0,look:[],equipped:null,armor:null,gold:0,xp:0,allyXp:0,rng:42,wounds:0,service:0,price:0,choice:0,receipt:0,medicine:world.combat?.medicine?.count??0, items:[], flags:{}, visits:{[world.start.map]:1},
     event:null, dialogue:null, trace:[], comparisons:{}, paused:false, hint:''};
 }
 

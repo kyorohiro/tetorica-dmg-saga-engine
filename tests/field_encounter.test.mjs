@@ -184,6 +184,7 @@ test('split attacks can end both foes in one turn, passive assists follow the he
   const s=(await run(w))('aduta');
   assert.equal(s.battle,undefined);
   assert.equal(s.gold,12);
+  delete w.combat.growth.ally;
   delete w.combat.ally.hp;
   w.combat.enemies[2].hp=4;
   const b=(await run(w))('adta').battle;
@@ -280,4 +281,43 @@ test('recovery rejects invalid thresholds and healing amounts',()=>{
     w.combat.enemies[0].recovery={percent,heal};
     assert.throws(()=>parseProject(JSON.stringify(w)),/回復/);
   }
+});
+
+test('keeper gains from joined battles and heals above the original HP cap',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['END']];
+  w.maps.river.encounter={enemy:2,chance:100};
+  w.combat.enemies[2].moves[0].target='ally';
+  const go=await run(w);
+  const s=go('adaa');
+  assert.deepEqual(s.victory.ally,{gain:3,from:1,to:2});
+  assert.equal(s.allyXp,3);
+  const b=go('d').battle;
+  assert.deepEqual([b.allyMax,b.allyHp,b.team.assist],[10,10,2]);
+  go('a');
+  assert.deepEqual([b.allyHp,b.enemy],[9,1]);
+  go('uda');
+  assert.equal(b.allyHp,10);
+  assert.equal(s.allyXp,6);
+  assert.deepEqual(s.victory.ally,{gain:3,from:2,to:2});
+  delete w.combat.growth.ally;
+  const legacy=(await run(w))('adaa');
+  assert.equal(legacy.allyXp,0);
+  assert.equal(legacy.victory.ally,undefined);
+});
+
+test('keeper growth rejects unordered levels, excessive HP and passive helpers',()=>{
+  const w=structuredClone(adventure);
+  const a=w.combat.growth.ally;
+  const parse=()=>parseProject(JSON.stringify(w));
+  for(const t of [[],[0],[4,4],[5,2],[256],[1,2,3,4,5,6,7,8,9]]){
+    a.thresholds=t;
+    assert.throws(parse,/仲間の成長/);
+  }
+  a.thresholds=[1,2,3,4];
+  a.hp=250;
+  assert.throws(parse,/仲間の成長/);
+  a.hp=2;
+  delete w.combat.ally.hp;
+  assert.throws(parse,/仲間の成長/);
 });

@@ -37,11 +37,18 @@ static void tick_poison(int *hp,int *remaining,bool hit){
     else if(hit) *remaining=2;
     else if(*remaining) --*remaining;
 }
+static int levels(const unsigned char *steps,int xp){
+    int n=0;
+    while(n<8 && steps[n] && xp>=steps[n]) n++;
+    return n;
+}
 static int gains(const unsigned char *c,const Field *s){
     if(!c[XP_OFFSET]) return field_enabled(s,c[6])?1:0;
-    int n=0;
-    while(n<8 && c[XP_OFFSET+n] && s->xp>=c[XP_OFFSET+n]) n++;
-    return n;
+    return levels(c+XP_OFFSET,s->xp);
+}
+static int ally_stat(const unsigned char *c,const Field *s,bool attack){
+    int base=attack?c[3]:c[9];
+    return base+levels(c+ALLY_OFFSET+2,s->ally_xp)*c[ALLY_OFFSET+attack];
 }
 static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
@@ -59,7 +66,7 @@ static void battle(const World *w,Field *s,int id) {
     s->guard=s->ally_guard=s->select_ally=false;
     s->heal=0;
     s->stock=s->medicine;
-    s->ally_hp=field_enabled(s,c[2])?c[9]:0;
+    s->ally_hp=field_enabled(s,c[2])?ally_stat(c,s,false):0;
 }
 
 static void give(const World *w, Field *s, int id){
@@ -243,7 +250,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             bool legacy=!c[10] && !(c[9] && field_enabled(s,c[2]));
             if(key==DOWN && c[10]){
                 if(s->medicine && (!s->heal || s->heal==actor) &&
-                   (actor==2?s->ally_hp<c[9]:s->hp<max_hp)){
+                   (actor==2?s->ally_hp<ally_stat(c,s,false):s->hp<max_hp)){
                     if(actor==1) s->skill_selected=false;
                     s->heal=actor;
                     *guard=false;
@@ -259,7 +266,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         int *assist=c[9]?(s->ally_target?&s->partner_hp:&s->enemy):target;
         if(s->heal){
             int *hp=s->heal==2?&s->ally_hp:&s->hp;
-            int cap=s->heal==2?c[9]:max_hp;
+            int cap=s->heal==2?ally_stat(c,s,false):max_hp;
             *hp+=c[11];
             if(*hp>cap) *hp=cap;
             if(s->heal==2) s->ally_poison=0;
@@ -267,7 +274,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->medicine--;
         }
         if(field_enabled(s,c[2]) && (!c[9] || s->ally_hp) && s->heal!=2 &&
-           (!s->ally_guard || (!heals[s->ally_target] && counters(w,s,s->ally_target,true)))) *assist-=c[3];
+           (!s->ally_guard || (!heals[s->ally_target] && counters(w,s,s->ally_target,true)))) *assist-=ally_stat(c,s,true);
         int use=s->skill_selected?skill:0;
         if(use) s->skill_spent=true;
         s->skill_selected=false;
@@ -309,6 +316,10 @@ void field_input(const World *w, Field *s, enum Key key) {
         }
         int drop=c[DROP_OFFSET+s->foe];
         if(drop) give(w,s,drop-1);
+        if(c[ALLY_OFFSET] && field_enabled(s,c[2])){
+            s->ally_xp+=c[XP_OFFSET+8+s->foe];
+            if(s->ally_xp>9999) s->ally_xp=9999;
+        }
         s->xp+=c[XP_OFFSET+8+s->foe];
         if(s->xp>9999) s->xp=9999;
         int reward=c[GOLD_OFFSET+s->foe];

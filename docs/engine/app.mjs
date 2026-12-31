@@ -1,6 +1,7 @@
 import {skills,spark,party,companion,equipped,move,alive,recovery,selectedTarget,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
 import {menuPages,shopOffer,shortName} from './menu.mjs';
+import {turnReport} from './turn.mjs';
 import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
 import {editProject} from './editor.mjs';
@@ -77,6 +78,18 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let frame,foot=0;
 function paint(previous){
   cancelAnimationFrame(frame);
+  const report=previous.report;
+  if(report&&$('#motion').checked){
+    const started=performance.now();
+    const snapshot={battle:report.before,medicine:s.medicine};
+    function hit(now){
+      const elapsed=Math.max(0,now-started);
+      if(elapsed>=650) return draw(s);
+      scene(ctx,snapshot,null,null,null,report,elapsed);
+      frame=requestAnimationFrame(hit);
+    }
+    return hit(started);
+  }
   const dx=s.x-previous.x, dy=s.y-previous.y;
   if(previous.map!==s.map || Math.abs(dx)+Math.abs(dy)!==1){
     draw(s);
@@ -305,7 +318,11 @@ function send(key){
 
   const previous={map:s.map,x:s.x,y:s.y};
   if(key==='reset'){s=start(world);foot=0;}
-  else input(world,s,key);
+  else {
+    if(key==='action'&&!s.paused&&alive(s.battle))
+      previous.report=turnReport(s.battle,world.combat?.ally?.name);
+    input(world,s,key,previous.report?.observe);
+  }
   if(pending) pending.push(key);
   if(wasm){
     wasm.send(key);
@@ -314,6 +331,7 @@ function send(key){
   if(menu?.options) return openPage(menu.page);
   if(key==='herb') return openPage(menu.page,menu.heal);
   render(key==='reset'?s:previous);
+  if(previous.report) $('#speech').textContent+='\n'+previous.report.summary();
 }
 for(const b of document.querySelectorAll('[data-key]')) b.onclick=()=>{
   if (b.matches(':focus') && !b.matches(':focus-visible')) b.blur();
@@ -471,6 +489,7 @@ function highlight(i){
 }
 options.forEach((button,i)=>button.onfocus=()=>highlight(i));
 function showTitle(){
+  cancelAnimationFrame(frame);
   menu=null;
   request++;
   $('main').hidden=true;

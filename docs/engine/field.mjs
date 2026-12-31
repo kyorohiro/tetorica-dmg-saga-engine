@@ -167,7 +167,7 @@ function interact(world,s,key) {
 }
 
 // One input per call. A paused event advances only with Step.
-export function input(world,s,key) {
+export function input(world,s,key,observeTurn) {
   if(!s.paused&&(key==='action'||Object.hasOwn(directions,key))) {delete s.victory; delete s.loot;}
   s.moved=0;
   if(s.cleared) return;
@@ -219,7 +219,7 @@ export function input(world,s,key) {
     s.service=s.price=s.choice=s.receipt=0;
   } else if(s.battle){
     if(key==='pause') s.paused=!s.paused;
-    else if(!s.paused) fight(world,s,key);
+    else if(!s.paused) fight(world,s,key,observeTurn);
     if(s.battle) return;
   } else if (key==='pause') s.paused=!s.paused;
   else if (key==='step') {

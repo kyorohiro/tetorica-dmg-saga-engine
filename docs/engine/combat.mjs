@@ -53,7 +53,7 @@ export function battle(w,s,index=0,partnerIndex){
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
 export const targetsAlly=(b,foe=focus(b))=>!b.hp||!!(b.allyHp&&move(b,foe).target==='ally');
-export function fight(w,s,key){
+export function fight(w,s,key,observeTurn){
   const b=s.battle;
   if(!alive(b)){
     if(key==='action'){
@@ -105,6 +105,7 @@ export function fight(w,s,key){
     b[b.heal?'allyPoison':'poison']=0;
     s.medicine--;
   }
+  if(b.heal!==null) observeTurn?.('herb',b);
   const skill=b.selected?b.skill:null;
   if(skill){
     b.spent=true;
@@ -122,6 +123,7 @@ export function fight(w,s,key){
   }else if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||counters(b.allyTarget,true))) b[assistTarget]-=b.team.assist;
   b.enemy=Math.max(0,b.enemy);
   b.partnerHp=Math.max(0,b.partnerHp);
+  observeTurn?.('attack',b);
   if(!b.enemy&&!b.partnerHp){
     const gold=s.gold;
     const drop=b.foe.drop;
@@ -169,6 +171,7 @@ export function fight(w,s,key){
       poison ||= !!strike.poison;
     }
   }
+  observeTurn?.('response',b);
   // Resolve the previous dose once per turn before refreshing it.
   function tick(hp,status,hit){
     if(b[status]&&b[hp]) b[hp]--;
@@ -176,6 +179,7 @@ export function fight(w,s,key){
   }
   tick('hp','poison',poison);
   tick('allyHp','allyPoison',allyPoison);
+  observeTurn?.('poison',b);
   b.heal=null;
   if(!b.hp||!b.allyHp) b.selectAlly=!!b.allyHp;
   b.turn++;

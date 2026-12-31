@@ -3,7 +3,7 @@ import {skills,spark,move,alive,recovery,selectedTarget,targetsAlly,spriteFor} f
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
-export function scene(ctx,s,menu,offer,loot){
+export function scene(ctx,s,menu,offer,loot,report,elapsed){
   function rect(x,y,w,h,color=0){
     ctx.fillStyle=['#000','#555','#aaa','#fff'][color];
     ctx.fillRect(x,y,w,h);
@@ -48,7 +48,7 @@ export function scene(ctx,s,menu,offer,loot){
     }
     return;
   }
-  function message(text){dialogue((x,y,w,h,c)=>rect(x,y+100,w,h,c),text);}
+  function message(text){dialogue((x,y,w,h,c)=>rect(x,y+100,w,Math.min(h,44-y),c),text);}
   if(offer){
     rect(0,0,160,144);
     rect(2,2,156,140,3);
@@ -131,10 +131,12 @@ export function scene(ctx,s,menu,offer,loot){
   }
   member(b.allyMax?72:84,false,b.hp,b.team.hp,b.guard);
   if(b.allyMax) member(88,true,b.allyHp,b.allyMax,b.allyGuard);
-  function sprite(foe,index,x,y,scale){
+  function sprite(foe,index,x,y,scale,right=false){
+    const slot=right?'partnerHp':'enemy';
+    const flash=elapsed<90&&report.events.some(e=>e.key===slot&&e.delta<0);
     const dots=foe.pixels??enemyPixels(spriteFor(foe,index));
     for(let i=0;i<dots.length;i++) if(dots[i]!=='0')
-      rect(x+i%32*scale,y+(i>>5)*scale,scale,scale,3-Number(dots[i]));
+      rect(x+i%32*scale,y+(i>>5)*scale,scale,scale,flash?2:3-Number(dots[i]));
   }
   if(b.partner){
     function side(x,foe,index,hp,selected){
@@ -145,11 +147,37 @@ export function scene(ctx,s,menu,offer,loot){
       rect(x+7,19,66,6);
       rect(x+8,20,64,4,3);
       rect(x+8,20,Math.ceil(64*hp/foe.hp),4,1);
-      sprite(foe,index,x+8,29,2);
+      sprite(foe,index,x+8,29,2,x>0);
     }
     side(0,b.foe,b.index,b.enemy,!selectedTarget(b));
     side(80,b.partner,b.partnerIndex,b.partnerHp,selectedTarget(b));
   }else sprite(b.foe,b.index,32,24,3);
+  if(report){
+    const {events,actions}=report;
+    const signed=n=>(n>0?'+':'')+n;
+    for(const right of [false,true]){
+      const slot=right?'partnerHp':'enemy';
+      const changes=events.filter(e=>e.key===slot);
+      if(!changes.length) continue;
+      const text=changes.map(e=>signed(e.delta)).join(' ');
+      const x=(b.partner?(right?120:40):80)-text.length*4;
+      const y=43-Math.min(6,Math.floor(elapsed/30));
+      rect(x-3,y-2,text.length*8+5,11);
+      label(x,y,text,3);
+    }
+    function result(key,name){
+      const values=events.filter(e=>e.key===key).map(e=>(e.stage==='poison'?'どく':'')+signed(e.delta));
+      return values.length?name+' '+values.join(' '):'';
+    }
+    const title=actions.map(a=>a.kana+'！').join(' ')||'たーん '+b.turn;
+    const rows=[result('hp','あなた'),result('allyHp','なかま')].filter(Boolean);
+    if(rows.length===2&&rows.join('  ').length>17){
+      message(rows.join('\n'));
+      rect(0,52,160,18);
+      label(80-title.length*4,61,title,3);
+    }else message(title+'\n'+rows.join('  '));
+    return;
+  }
   if(!alive(b)) return message('たおれた！\nもういちど いどむ');
   const attack=(b.selectAlly?b.allySelected:b.selected)?'わざ  ':'たたかう';
   const heal=recovery(b);

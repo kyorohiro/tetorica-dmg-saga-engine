@@ -75,6 +75,15 @@ export function firstDifference(history) {
   return null;
 }
 
+// Services 1 and 2 are inn and herb shop. Higher IDs encode the item slot.
+export const saleItem=(w,s)=>s.service>=3?Object.keys(w.state.items)[s.service-3]:null;
+function give(world,s,id){
+  if(s.items.includes(id)) return;
+  s.items.push(id);
+  if(!s.armor&&world.combat?.armor?.some(v=>v.item===id)) s.armor=id;
+  if(!s.equipped&&weapons(world).some(v=>v.item===id)) s.equipped=id;
+}
+
 export function execute(world,s,onBranch) {
   const {script,pc}=s.event;
   const [op,a,b,c]=world.scripts[script][pc];
@@ -91,11 +100,7 @@ export function execute(world,s,onBranch) {
     }
     case 'SAY': s.dialogue=a; result=a; break;
     case 'GIVE':
-      if (!s.items.includes(a)){
-        s.items.push(a);
-        if(!s.armor&&world.combat?.armor?.some(v=>v.item===a)) s.armor=a;
-        if(!s.equipped&&weapons(world).some(v=>v.item===a)) s.equipped=a;
-      }
+      give(world,s,a);
       result=a; break;
     case 'SET': s.flags[a]=true; result=a+' = 1'; break;
     case 'WARP':
@@ -103,6 +108,11 @@ export function execute(world,s,onBranch) {
       s.lastActor=null; s.map=a; s.x=b; s.y=c;
       s.visits[a]=(s.visits[a]??0)+1;
       result=a+' ('+b+', '+c+')'; break;
+    case 'BUY':
+      s.service=3+Object.keys(world.state.items).indexOf(a);
+      s.price=b;
+      result=a+' · '+b+' G';
+      break;
     case 'INN': case 'SHOP':
       s.service=op==='INN'?1:2;
       s.price=a;
@@ -174,12 +184,13 @@ export function input(world,s,key) {
     if(!s.receipt&&(key==='left'||key==='right')) s.choice=Number(key==='left');
     if(key!=='action') return;
     if(!s.receipt&&s.choice){
-      const inn=s.service===1;
-      if(inn?!s.wounds:s.medicine>=255) s.receipt=3;
+      const inn=s.service===1,item=saleItem(world,s);
+      if(item?s.items.includes(item):inn?!s.wounds:s.medicine>=255) s.receipt=3;
       else if(s.gold<s.price) s.receipt=2;
       else {
         s.gold-=s.price;
         if(inn) s.wounds=0;
+        else if(item) give(world,s,item);
         else s.medicine++;
         s.receipt=1;
       }

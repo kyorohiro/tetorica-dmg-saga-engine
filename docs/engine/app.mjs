@@ -1,6 +1,6 @@
 import {party,equipped,move,alive,targetsAlly} from './combat.mjs';
 import {adventure} from './adventure.mjs';
-import {menuPages} from './menu.mjs';
+import {menuPages,shopOffer} from './menu.mjs';
 import {scene} from './scene.mjs';
 import {drawTitle} from './title.mjs';
 import {editProject} from './editor.mjs';
@@ -56,7 +56,7 @@ async function load(){
 }
 function draw(previous,progress=16){
   drawField(previous,progress);
-  if(menu||s.service||s.battle||s.cleared) scene(ctx,s,menu);
+  if(menu||s.service||s.battle||s.cleared) scene(ctx,s,menu,shopOffer(world,s));
 }
 function drawField(previous,progress){
   if(!active){
@@ -172,10 +172,10 @@ function render(previous=s){
     control('action').disabled=s.paused;
     control('action').textContent=s.receipt?'A　次へ':'A　決定';
     control('step').disabled=true;
-    const inn=s.service===1;
-    const result=['← はい / → いいえ · '+(s.choice?'はい':'いいえ'),inn?'HP 全回復':'薬草 +1',
-      '所持金が足りません',inn?'HP は満タンです':'薬草は持ちきれません'][s.receipt];
-    const status=(s.paused?'Resume で再開 · ':'')+(inn?'宿屋':'薬屋')+' · '+s.price+' G · '+result;
+    const inn=s.service===1,offer=shopOffer(world,s);
+    const result=['← はい / → いいえ · '+(s.choice?'はい':'いいえ'),offer?'購入しました':inn?'HP 全回復':'薬草 +1',
+      '所持金が足りません',offer?'すでに持っています':inn?'HP は満タンです':'薬草は持ちきれません'][s.receipt];
+    const status=(s.paused?'Resume で再開 · ':'')+(offer?.detail??(inn?'宿屋':'薬屋'))+' · '+s.price+' G · '+result;
     $('#speech').textContent=status;
     ctx.canvas.setAttribute('aria-label',status);
   }

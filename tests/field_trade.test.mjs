@@ -84,3 +84,32 @@ test('field herbs use the configured strength and cannot be spent twice at zero 
   play('l'.repeat(19)+'ua');
   assert.deepEqual([s.battle.hp,s.battle.stock],[10,0]);
 });
+
+test('gear shops sell once, keep equipped gear and reject unaffordable purchases',async()=>{
+  const play=await run();
+  const s=play(win+'lllldaa');
+  assert.equal(s.gold,12);
+  play('ala');
+  assert.deepEqual([s.gold,s.equipped,s.receipt],[4,'sword',1]);
+  play('aala');
+  assert.deepEqual([s.gold,s.receipt],[4,3]);
+  play('aldala');
+  assert.deepEqual([s.gold,s.armor,s.receipt],[4,null,2]);
+  const armor=await run();
+  const t=armor(win+'llllldala');
+  assert.deepEqual([t.gold,t.armor,t.receipt],[6,'mail',1]);
+  const armed=await run();
+  const u=armed('aaarruaa'+'r'.repeat(17)+'uaaralaaa');
+  assert.equal(u.gold,12);
+  armed('lllldala');
+  assert.equal(u.equipped,'spear');
+  assert.ok(u.items.includes('sword'));
+});
+
+test('BUY verifies item and byte price',()=>{
+  for(const row of [['BUY','bad',5],['BUY','sword',0],['BUY','sword',256],['BUY','mail',1.5]]){
+    const w=structuredClone(adventure);
+    w.scripts.smith[0]=row;
+    assert.throws(()=>parseProject(JSON.stringify(w)),/商品/);
+  }
+});

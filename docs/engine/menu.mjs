@@ -1,14 +1,33 @@
 import {party,weapons,equipped} from './combat.mjs';
+import {saleItem} from './field.mjs';
 import {layout} from './kana.mjs';
 
 // The inspector keeps project labels even when the tile font cannot draw them.
-const readings=new Map([['通行証','つうこうしょう'],['銛','もり'],['斧','おの'],['盾','たて'],['灯台守','とうだいもり']]);
+const readings=new Map([['通行証','つうこうしょう'],['銛','もり'],['斧','おの'],['盾','たて'],['剣','けん'],['鎧','よろい'],['灯台守','とうだいもり']]);
 function shortName(name,fallback){
   const text=readings.get(name)??name;
   if(text.length<=8&&!/\s/.test(text)){
     try { layout(text); return text; } catch { /* use a numbered label */ }
   }
   return fallback;
+}
+
+export function shopOffer(w,s){
+  const id=saleItem(w,s);
+  if(!id) return null;
+  const name=w.state.items[id],label=shortName(name,'どうぐ '+(s.service-2));
+  const weapon=weapons(w).find(v=>v.item===id);
+  const armor=w.combat.armor?.find(v=>v.item===id);
+  const team=party(w,s);
+  const current=weapon?team.attack:team.defense;
+  const next=weapon?current-(equipped(w,s)?.attack??0)+weapon.attack:armor?.defense;
+  const shop=weapon?'武器屋':armor?'防具屋':'道具屋';
+  const stat=weapon?'攻撃':'防御';
+  const owned=s.items.includes(id);
+  return {label,owned,title:weapon?'ぶきや':armor?'ぼうぐや':'どうぐや',
+    comparison:next===undefined?'':(weapon?'こうげき':'ぼうぎょ')+' '+current+' / '+next,
+    detail:shop+' · '+name+(next===undefined?'':' · 装備時の'+stat+' '+current+' → '+next)+
+      ' · 所持金 '+s.gold+' G'+(owned?' · 所持済み':'')};
 }
 
 export function menuPages(w,s){

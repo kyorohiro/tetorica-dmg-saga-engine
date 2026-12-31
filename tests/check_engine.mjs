@@ -188,6 +188,18 @@ try {
   await page.click('#resume');
   await switchTo('wasm');
   assert.match(await read('party'),/HP 12\/12.*12 G.*薬草 ×1/);
+  for(const k of [...Array(4).fill('ArrowLeft'),'ArrowDown','a']) await press(k);
+  assert.match(await read('speech'),/武器屋.*剣.*攻撃 4 → 9.*12 G.*8 G.*いいえ/);
+  await press('ArrowLeft');
+  await press('a');
+  assert.match(await read('party'),/4 G.*装備 剣/);
+  await page.click('#checkpoint');
+  await page.reload();
+  await page.click('#resume');
+  await switchTo('wasm');
+  assert.match(await read('speech'),/購入しました/);
+  for(const k of ['a','ArrowLeft','ArrowDown','a','ArrowLeft','a']) await press(k);
+  assert.match(await read('speech'),/防具屋.*鎧.*所持金が足りません/);
   // Restore the injured party for the independent inn route.
   await page.evaluate(data=>localStorage.setItem('tetorica.field.save.1',data),beforeHerb);
   await page.click('#home');

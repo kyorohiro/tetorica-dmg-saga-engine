@@ -57,6 +57,10 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
     return area;
   }
 
+  // Only purchases that can affect a path need an extra search branch.
+  const conditions=new Set([world.state.bridge]);
+  for(const rows of Object.values(world.scripts))
+    for(const [op,id] of rows) if(op==='HAS') conditions.add(id);
   const queue=[], seen=new Set();
   let steps=0,complete=true;
   function enqueue(s){
@@ -85,15 +89,25 @@ export function analyze(world,{maxStates=8192,maxSteps=100000}={}){
       reached.add(target);
       const s={...start(world),map,phase,away,...pos,items:[...items],flags:{...flags},
         event:{script:target.script,pc:0}};
-      // SAY pauses input, but has no choice. Finish the event before walking.
-      while(s.event){
-        if(steps>=maxSteps){complete=false;break search;}
-        steps++;
-        execute(world,s,branch);
+      // Explore both buying and declining. As with combat, this is a
+      // structural reachability check, not a proof of sufficient gold.
+      const paths=[s];
+      while(paths.length){
+        const path=paths.pop();
+        while(path.event){
+          if(steps>=maxSteps){complete=false;break search;}
+          steps++;
+          const [op,id]=world.scripts[path.event.script][path.event.pc];
+          execute(world,path,branch);
+          if(op==='BUY'&&conditions.has(id)&&!path.items.includes(id)){
+            const bought=structuredClone(path);
+            bought.items.push(id);
+            paths.push(bought);
+          }
+        }
+        if(!path.cleared) enqueue(path);
+        if(!complete) break search;
       }
-      // Assume a win after any retries. A clear has no outgoing moves.
-      if(!s.cleared) enqueue(s);
-      if(!complete) break search;
     }
   }
 

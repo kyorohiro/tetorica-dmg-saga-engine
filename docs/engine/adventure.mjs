@@ -18,6 +18,13 @@ story.scripts.axe=[
 const cape=story.maps.cape;
 cape.npcs=[cape.npc,{name:'宿屋',script:'inn',x:9,y:6},{name:'薬屋',script:'shop',x:8,y:6}];
 cape.npcs.push({kind:'chest',name:'斧の宝箱',script:'axe',openWhen:'axe',x:7,y:6});
+story.state.items.sword='剣';
+story.state.items.mail='鎧';
+story.combat.weapons.push({item:'sword',attack:5});
+story.combat.armor.push({item:'mail',defense:3});
+cape.npcs.push({name:'武器屋',script:'smith',x:6,y:6},{name:'防具屋',script:'armorer',x:5,y:6});
+story.scripts.smith=[['BUY','sword',8],['END']];
+story.scripts.armorer=[['BUY','mail',6],['END']];
 delete cape.npc;
 story.scripts.inn=[['INN',8],['END']];
 story.scripts.shop=[['SHOP',4],['END']];
@@ -52,6 +59,6 @@ story.scripts.guard.splice(8,3,
   ['SAY','ここからも あかりが みえるよ！\nふねが かえってきた！'],
   ['CLEAR'],['END']);
 story.hints[0].text='渡し守への報告を終えました。';
-story.hints[1].text='灯台の南西に宿屋・薬屋と斧の宝箱。M で装備変更。西岸の渡し守へ戻ろう。';
+story.hints[1].text='灯台の南西に宿・薬・斧・武器屋・防具屋。M で装備。西岸の渡し守へ。';
 story.hints[3].text='橋の手前の宝箱に銛がある。橋を渡って東の灯台へ。';
 export const adventure=parseProject(JSON.stringify(story));

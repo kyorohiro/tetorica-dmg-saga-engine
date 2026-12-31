@@ -9,7 +9,7 @@ export const maxBytes=128*1024;
 export const maxMaps=16;
 const maxActors=6, mapSize=3+6*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
-const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR','INN','SHOP'];
+const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR','INN','SHOP','BUY'];
 const facing=npcDirections;
 // Projects written before state declarations had these implicit IDs.
 function legacyState(){
@@ -130,6 +130,11 @@ export function parseProject(text){
       const at=name+' PC '+pc;
       check(Array.isArray(row)&&ops.includes(row[0]),at+' の命令');
       const [op,a,b,c]=row;
+      if(op==='BUY'){
+        check(row.length===3&&typeof a==='string'&&Object.hasOwn(w.state.items,a)&&
+          Number.isInteger(b)&&b>=1&&b<=255&&w.combat?.reward,at+' の商品・料金・報酬設定');
+        return;
+      }
       if(op==='INN'||op==='SHOP'){
         check(row.length===2&&Number.isInteger(a)&&a>=1&&a<=255&&w.combat?.reward&&
           (op==='INN'||w.combat.medicine),at+' の料金・報酬・薬草設定');

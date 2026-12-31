@@ -32,17 +32,21 @@ static void battle(const World *w,Field *s,int id) {
     s->ally_hp=field_enabled(s,c[2])?c[9]:0;
 }
 
+static void give(const World *w, Field *s, int id){
+    if(s->items & (1u<<id)) return;
+    if(!s->armor && defense(w,id+1)) s->armor=id+1;
+    if(!s->equipped && bonus(w,id+1)) s->equipped=id+1;
+    s->items |= 1u<<id;
+}
+
 static void execute(const World *w, Field *s) {
     int pc=s->pc, next=pc+1;
     Instruction i=w->scripts[s->script][pc];
     switch(i.op) {
     case HAS:     if (s->items & (1u<<i.a)) next=i.b; break;
     case IF_FLAG: if (s->flags & (1u<<i.a)) next=i.b; break;
-    case GIVE:
-        if(!s->armor && !(s->items & (1u<<i.a)) && defense(w,i.a+1)) s->armor=i.a+1;
-        if(!s->equipped && !(s->items & (1u<<i.a)) && bonus(w,i.a+1)) s->equipped=i.a+1;
-        s->items |= 1u<<i.a;
-        break;
+    case GIVE: give(w,s,i.a); break;
+    case BUY: s->service=3+i.a; s->price=i.b; break;
     case SET: s->flags |= 1u<<i.a; break;
     case SAY: s->dialogue=true; break;
     case WARP:
@@ -141,11 +145,13 @@ void field_input(const World *w, Field *s, enum Key key) {
         if(key!=ACTION) return;
         if(!s->receipt && s->choice){
             bool inn=s->service==1;
-            if(inn?!s->wounds:s->medicine>=255) s->receipt=3;
+            int item=s->service-3;
+            if(item>=0 ? (s->items & (1u<<item)) : inn?!s->wounds:s->medicine>=255) s->receipt=3;
             else if(s->gold<s->price) s->receipt=2;
             else {
                 s->gold-=s->price;
                 if(inn) s->wounds=0;
+                else if(item>=0) give(w,s,item);
                 else s->medicine++;
                 s->receipt=1;
             }

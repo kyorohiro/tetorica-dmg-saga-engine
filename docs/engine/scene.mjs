@@ -3,7 +3,7 @@ import {move,alive,targetsAlly,spriteFor} from './combat.mjs';
 import {layout,dialogue} from './kana.mjs';
 
 // Presentation layer shared by both interpreters. The inspector retains the field VRAM.
-export function scene(ctx,s,menu){
+export function scene(ctx,s,menu,offer){
   function rect(x,y,w,h,color=0){
     ctx.fillStyle=['#000','#555','#aaa','#fff'][color];
     ctx.fillRect(x,y,w,h);
@@ -49,6 +49,21 @@ export function scene(ctx,s,menu){
     return;
   }
   function message(text){dialogue((x,y,w,h,c)=>rect(x,y+100,w,h,c),text);}
+  if(offer){
+    rect(0,0,160,144);
+    rect(2,2,156,140,3);
+    rect(4,4,152,21);
+    label(12,13,offer.title,3);
+    const money=s.gold+'G';
+    label(148-money.length*8,13,money,3);
+    label(12,37,offer.label);
+    const price=s.price+'G';
+    label(148-price.length*8,37,price);
+    if(offer.comparison) label(12,60,offer.comparison);
+    if(s.receipt) message(['','てにいれた！','おかねが たりない。','もう もっている。'][s.receipt]);
+    else confirmUse(offer.owned?'もう もっている。':'かいますか？',s.choice);
+    return;
+  }
   if(s.service){
     const inn=s.service===1;
     if(s.receipt){

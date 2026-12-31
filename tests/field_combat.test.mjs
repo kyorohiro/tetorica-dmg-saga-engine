@@ -46,6 +46,7 @@ test('legacy battle and customized one-move enemy both replay through WASM',asyn
     w.scripts.guard=[['BATTLE'],['END']];
     if(legacy){
       delete w.combat;
+      w.scripts.smith=w.scripts.armorer=[['END']];
       w.scripts.inn=[['END']];
       w.scripts.shop=[['END']];
     }
@@ -158,7 +159,7 @@ test('weapon edits survive JSON reload, change damage and leave chest events int
   setWeapon(draft,'axe',null);
   setWeapon(draft,'spear',6);
   const w=parseProject(JSON.stringify(draft));
-  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:6}]);
+  assert.deepEqual(w.combat.weapons,[{item:'spear',attack:6},{item:'sword',attack:5}]);
   assert.deepEqual(w.scripts,adventure.scripts);
   const s=start(w),c=await createFerry(readFileSync('docs/engine/ferry.wasm'),w);
   const a='action';
@@ -193,10 +194,10 @@ test('armor and weapons are mutually exclusive and protect item references',()=>
   assert.throws(parse,/armor/);
   draft.combat.armor.pop();
   setEquipment(draft,'spear','defense',4);
-  assert.deepEqual(parse().combat.weapons,[{item:'axe',attack:4}]);
+  assert.deepEqual(parse().combat.weapons,[{item:'axe',attack:4},{item:'sword',attack:5}]);
   assert.throws(()=>removeState(draft,'items','spear'),/装備/);
   setEquipment(draft,'spear','defense',0);
   assert.throws(parse,/armor/);
   setWeapon(draft,'spear',3);
-  assert.deepEqual(parse().combat.armor,[{item:'shield',defense:1}]);
+  assert.deepEqual(parse().combat.armor,[{item:'shield',defense:1},{item:'mail',defense:3}]);
 });

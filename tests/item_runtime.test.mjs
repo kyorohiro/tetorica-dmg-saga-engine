@@ -3799,3 +3799,67 @@ test('Local SM83: allied punches and weapons stay in the selected enemy group af
     }
   }
 });
+
+test('Local SM83: last use and FE from attack to menu and field writeback',local,async()=>{
+  const menu=await machine(1,[0x6b9f,0x6bed]);
+  const path=[],done=new Error('battle checkpoint');
+  let item,gear;
+  const {ram,rom,call}=await machine(13,[0x01e3],true,(pc,r,bank)=>{
+    if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+    if(bank!==13) return;
+    if(pc===0x20) return 0xc9;
+    if([0x41ed,0x41f0,0x41f1,0x4288,0x40e9,0x437e,0x4292,0x4149].includes(pc))
+      path.push([pc,r[gear],r[gear+2],r[item],r[item+1]]);
+    if([0x40e9,0x4292,0x4149].includes(pc)) throw done;
+  },false,true);
+  assert.equal(rom[0x33e80+0x13],1);
+  assert.equal(rom[0x33e80+0x7a],0xfe);
+  const start=call.save(),blank=ram.slice();
+  for(const [id,uses] of [[1,1],[1,2],[1,0xfe],[0x4f,1],[0x13,1],[0x7a,0xfe]]) {
+    for(let type=0;type<4;type++) for(let slot=0;slot<8;slot++) for(const hp of [1,9999]){
+      call.restore(start);
+      ram.set(blank);
+      path.length=0;
+      ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+      ram[0xff8b]=1;
+      ram[0xc2a0]=0xe4;
+      ram[0xc205]=type;
+      ram.fill(255,0xc20f,0xc21f);
+      item=0xc20f+2*slot;
+      gear=0xd012+3*slot;
+      ram.set([id,uses],item);
+      for(let i=0;i<5;i++) ram.set([100,0,100,0],0xc207+32*i);
+      ram[0xd500]=ram[0xd501]=1;
+      call(0x4038);
+      ram.set([231,3,20,50,20,10],0xd00c);
+      ram.set([0,231,3,id,0,5,slot],0xd040);
+      ram.set([0,0,255],0xd803);
+      ram.set([hp,hp>>8],0xd541);
+      assert.throws(()=>call(0x417b),e=>e===done);
+      const left=uses===0xfe?uses:uses-1;
+      const victory=hp===1 && !(type===3 && id===0x4f);
+      if(type===3 && id===0x4f) assert.equal(ram[0xd541]+ram[0xd542]*256,hp);
+      const context=JSON.stringify({id,uses,type,slot,hp,path});
+      assert.equal(ram[0xd501],victory?0:1,context);
+      if(!victory){
+        menu.ram.set(ram.subarray(0xd000,0xd100),0xd000);
+        menu.ram[0xff8b]=1;
+        menu.ram[0xff8c]=slot;
+        menu.ram.fill(255,0xd043,0xd047);
+        menu.call(0x6bac);
+        assert.equal(menu.reached.pop(),left?0x6bed:0x6b9f,context);
+        // Enter the successful escape path without rolling escape odds.
+        call.restore(start);
+        assert.throws(()=>call(0x4146),e=>e===done);
+      }
+      const after=[id,left,id,uses];
+      const field=type<2 && !left?[255,255]:[id,left];
+      assert.deepEqual(path,[
+        [0x41ed,id,uses,id,uses],
+        ...(uses===0xfe?[]:[[0x41f0,id,uses,id,uses]]),
+        [0x41f1,...after],[victory?0x4288:0x40e9,...after],
+        [0x437e,...after],[victory?0x4292:0x4149,id,field[1],...field]
+      ],context);
+    }
+  }
+});

@@ -119,6 +119,9 @@ try {
   assert.equal(await page.textContent('#path'),'abilities/7F.json');
   await page.click('[data-path="abilities/01.json"]');
   assert.match(await resource.textContent(),/ロングソード.*敵組が全滅.*残り回数も減りません/);
+  assert.match(await resource.textContent(),/最後の1回.*次のターンでは選べません.*空欄.*残り0回/);
+  await page.click('[data-path="abilities/7A.json"]');
+  assert.match(await resource.textContent(),/マサムネ.*使用回数 FE.*次のターンも選べます/);
   await page.click('[data-path="abilities/4F.json"]');
   assert.match(await resource.textContent(),/味方のパンチ.*同じ組の生き残り.*残り回数も減りません/);
   await page.click('[data-path="abilities/7F.json"]');

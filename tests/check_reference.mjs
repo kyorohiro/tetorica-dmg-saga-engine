@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {chromium} from 'playwright';
+import {importProject} from '../docs/reference/project.mjs';
+import {inventory} from '../docs/viewer/maps.mjs';
+
+const path='w/roms/SaGa2.gb';
+const rom=readFileSync(path);
+const project=await importProject(new Blob([rom]));
+assert.equal(project.ids.length,219);
+assert.deepEqual(Buffer.from(project.assemble()),rom);
+const rows=project.ids.flatMap(id=>project.files.get('npc/'+id+'.json'));
+assert.equal(rows.length,660);
+const npc=rows[0];
+npc.x=64;
+assert.throws(()=>project.assemble(),RangeError);
+npc.x=rom[6*16384+npc.pc+2]^1;
+npc.x&=63;
+const edited=project.assemble();
+assert.equal(edited.filter((v,i)=>v!==rom[i]).length,1);
+const maps=inventory(edited.subarray(7*16384,8*16384),{include0E:true});
+assert.equal(maps.flatMap(m=>m.rows)[0].x,npc.x);
+await assert.rejects(importProject(new Blob([edited])),/Rev 0/);
+
+const browser=await chromium.launch();
+try {
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.host!=='localhost'||!/^\/(reference|viewer)\/[a-z]+\.(html|wasm|mjs)$/.test(url.pathname)) return route.abort();
+    return route.fulfill({path:resolve('docs',url.pathname.slice(1))});
+  });
+  await page.goto('http://localhost/reference/index.html');
+  await page.setInputFiles('#file',path);
+  await page.waitForSelector('#lcd');
+  const screen=()=>page.locator('#lcd').evaluate(c=>c.toDataURL());
+  await page.waitForTimeout(900);
+  const title=await screen();
+  await page.waitForTimeout(180);
+  assert.equal(await screen(),title);
+  await page.keyboard.down('z');
+  await page.waitForTimeout(150);
+  await page.keyboard.up('z');
+  await page.waitForTimeout(600);
+  assert.notEqual(await screen(),title);
+  await page.click('#map');
+  await page.click('#npc');
+  const x=page.locator('#edit input').first();
+  await x.fill(String(npc.x));
+  await x.press('Tab');
+  assert.match(await page.textContent('#status'),/座標変更/);
+  await page.click('#game');
+  assert.equal(await page.textContent('#pause'),'再開');
+  page.on('dialog',d=>d.accept());
+  await page.click('#reset');
+  await page.waitForTimeout(900);
+  assert.equal(await screen(),title);
+  assert.deepEqual(errors,[]);
+  console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');
+} finally {await browser.close();}

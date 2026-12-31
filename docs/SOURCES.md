@@ -78,3 +78,7 @@
 2026-12-30 追記。[初代の版の識別](SAGA1-VERSIONS.md)で [RRPG](https://rrpg.jp/saga/basic.html) と [サガ用語辞典 Wiki](https://wikiwiki.jp/sagadic/【バージョン異同】) の画面表記、[Game Boy hardware database](https://gbhwdb.gekkio.fi/cartridges/gb.html) の登録情報を照合した。記事・写真の転載条件は未確認。Tower Reversed の配布案内と Icedrive のファイル名を確認。配布物の取り込みなし。
 
 2026-12-30 追記。[ゲーム攻略メモ「SaGa2 秘宝伝説の第1世界（最初の世界）ワールドマップ」](https://saga.opatil.com/saga2/data/w01.html) を[07:4807の表示確認](PHASE-1.md#第1世界の地形表示の再検査)に参照。ユーザー提供の比較画像で町・洞窟・山と森の位置を目視確認。記事の対象リビジョンと転載条件は未確認。画像の同梱なし。
+
+## 原作挙動の比較用エミュレーター
+
+[Peanut-GB](https://github.com/deltabeard/Peanut-GB/blob/d0bcca771c83a2638c93a9ae61f3d51f226dc905/peanut_gb.h)（Mahyar Koshkouei、MIT、SameBoy 由来部分は Lior Halphon）。比較用 player.wasm に使用。[権利表示](reference/LICENSE.txt)・[用途と再ビルド手順](REFERENCE.md)。

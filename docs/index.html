@@ -30,19 +30,13 @@ article a:after{content:'↗'}
 </style>
 <header><b>Tetorica DMG</b><a href="https://github.com/kyorohiro/tetorica-dmg-saga-engine">GitHub ↗</a></header>
 <main>
-<section>
-<div>
-<small>PHASE 01　/　GAME BOY</small>
-<h1>Sa・Ga の世界を<br>動かす仕組みを読む</h1>
-<p>地形が描かれ、町に人が現れ、会話が変わる。ゲームボーイ版『Sa・Ga2 秘宝伝説』のデータを手がかりに、進行状態とイベントの関係を調べています。</p>
-<nav><a href="viewer/?demo">渡し場のデモを試す</a><a href="engine/">灯台の渡し場を歩く →</a><a href="viewer/">ROM で調べる</a></nav>
-<p>デモは自作データで動きます。実データの調査には日本版 Rev 0 が必要です。ファイルはブラウザー内で処理します。</p>
+<div style="padding:4vh 0">
+<small>GAME BOY　/　日本版 Rev 0</small>
+<h1>Sa・Ga2 のデータと動作を調べる</h1>
+<p>手元の ROM を Files に展開し、原作のプログラムをエミュレーターで起動します。NPC の座標を変え、再起動して配置を確認できます。JavaScript・C だけで原作を動かす段階にはまだ達していません。</p>
+<nav><a href="reference/">ROM を開いて動かす →</a><a href="viewer/">マップ・会話を調べる</a></nav>
+<p>ROM はブラウザー内で処理します。動作確認は無音で、セーブは保持されません。</p>
 </div>
-<figure>
-<canvas width="512" height="320" aria-label="渡し場の地図"></canvas>
-<figcaption>渡し場 · 自作デモ <div><button aria-pressed="true">橋の工事中</button> <button aria-pressed="false">開通後</button></div></figcaption>
-</figure>
-</section>
 <aside>
 <small>解析済み　/　SOUND DRIVER</small>
 <h2>『Sa・Ga2』の音が鳴る仕組み</h2>
@@ -58,25 +52,10 @@ article a:after{content:'↗'}
 <a href="https://github.com/kyorohiro/tetorica-dmg-saga-engine/blob/main/docs/SOURCES.md">先行研究・作者・ライセンス</a>
 <a href="https://github.com/kyorohiro/tetorica-dmg-saga-engine/blob/main/docs/TODO.md">検証状況と次の課題</a>
 </article>
+<details><summary>別枠の可視化実験（自作ゲーム）</summary>
+<p>独自のルールと素材で作った試作です。Sa・Ga2 の画面・戦闘・メニューの再現ではありません。</p>
+<a href="viewer/?demo=1">渡し場の状態変化（開通後）</a> · <a href="engine/">灯台の渡し場を歩く</a>
+</details>
 </main>
 <footer>非公式の調査プロジェクト · ROM は同梱していません。<a href="https://github.com/kyorohiro/tetorica-dmg-saga-engine/blob/main/docs/README.md">調査記録一覧</a></footer>
-<script type="module">
-import {crossing} from './viewer/demo.mjs';
-import {commands,drawTiles,render} from './viewer/terrain.mjs';
-const {rom,maps}=crossing();
-const terrain=commands(rom,maps[0].address);
-const canvas=document.querySelector('canvas');
-const buffer=document.createElement('canvas');
-buffer.width=buffer.height=1024;
-const buttons=document.querySelectorAll('button');
-function preview(state){
-  render(buffer,rom,terrain,drawTiles(terrain,[state],rom),0);
-  canvas.getContext('2d').drawImage(buffer,-256,-352);
-  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===state)));
-  canvas.setAttribute('aria-label','渡し場の地図 · '+buttons[state].textContent);
-  document.querySelector('nav a').href='viewer/?demo='+state;
-}
-buttons.forEach((b,i)=>b.onclick=()=>preview(i));
-preview(0);
-</script>
 </html>

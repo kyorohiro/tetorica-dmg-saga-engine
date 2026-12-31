@@ -19,11 +19,9 @@ try {
     return route.fulfill({path:resolve('docs',file)});
   });
   await page.goto('http://localhost/tetorica-dmg-saga-engine/');
-  const bridge = () => page.locator('canvas').evaluate(c=>c.getContext('2d').getImageData(256,160,1,1).data.join());
-  const water=await bridge();
-  await page.getByRole('button',{name:'開通後'}).click();
-  assert.notEqual(await bridge(),water);
-  await page.click('nav a:first-child');
+  assert.equal(await page.getAttribute('nav a:first-child','href'),'reference/');
+  await page.click('details summary');
+  await page.click('a[href="viewer/?demo=1"]');
   await page.waitForSelector('tbody tr');
   await page.click('#visits summary');
   assert.equal(await page.textContent('#visits .different dt'),'配置');

@@ -1,5 +1,7 @@
 # tetorica-dmg-saga-engine
 
+**現在の優先事項**　[Sa・Ga2 原作の動作確認とデータの差し替え](docs/REFERENCE.md)。ローカルでは [reference/](http://127.0.0.1:8080/reference/) で日本版 Rev 0 を開く。渡し場は独自仕様の可視化デモで、原作互換の評価には含めない。
+
 GB版『魔界塔士Sa・Ga』と『Sa・Ga2 秘宝伝説』のゲームシステムを調べ、RPGの内部状態を可視化するための調査ノート。
 
 [Phase 1 日本版の調査](docs/PHASE-1.md) · [Phase 0 総括・次の試作](docs/PHASE-0.md) · [初代と2の比較](docs/COMPARISON.md) · [調査記録](docs/README.md) · [先行研究・作者・ライセンス](docs/SOURCES.md) · [調査の残件](docs/TODO.md)

@@ -1,13 +1,13 @@
 import {npcDirections,npcSheet,actorSheet,frames} from './sprites.mjs';
 import {combatBytes,rules,skills} from './combat.mjs';
 import {layout,glyphs,marks} from './kana.mjs';
-import {directions,actors,exitFor,stateIds,actorKinds} from './field.mjs';
+import {directions,actors,exitTiles,exitFor,stateIds,actorKinds} from './field.mjs';
 import {buildingHeights,terrainKeys,terrainBytes} from './art.mjs';
 import {renderer} from './draw.mjs';
 
 export const maxBytes=128*1024;
 export const maxMaps=16, maxScripts=32;
-const maxActors=6, mapSize=3+6*maxActors+160, codeStart=6+maxMaps*mapSize;
+const maxActors=6, mapSize=1+exitTiles.length+6*maxActors+160, codeStart=6+maxMaps*mapSize;
 const validId=k=>/^[a-z][a-z0-9_]{0,30}$/.test(k)&&!(k in Object.prototype);
 const ops=['HAS','IF','SAY','GIVE','SET','WARP','END','BATTLE','CLEAR','INN','SHOP','BUY','GOODS'];
 const facing=npcDirections;
@@ -128,7 +128,7 @@ export function parseProject(text){
     (!('map' in h)||ids.includes(h.map))),'hints');
   for(const [key,m] of Object.entries(w.maps)){
     check(fields(m,['name','rows','npc','npcs','exit','exits','encounter'])&&label(m.name)&&Array.isArray(m.rows)&&m.rows.length===10&&
-      m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL#BS]{16}$/.test(r)),key+' の地図（16 × 10）');
+      m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL#BS^v]{16}$/.test(r)),key+' の地図（16 × 10）');
     if('encounter' in m){
       const e=m.encounter;
       check(fields(e,['enemy','partner','chance'])&&(!('partner' in e)||(Number.isInteger(e.partner)&&e.partner>=0&&e.partner<w.combat?.enemies.length))&&Number.isInteger(e.enemy)&&e.enemy>=0&&e.enemy<w.combat?.enemies.length&&
@@ -153,8 +153,8 @@ export function parseProject(text){
       }
     });
     check(!('exit' in m && 'exits' in m) && (!('exit' in m)||names.includes(m.exit)) &&
-      (!('exits' in m)||fields(m.exits,['<','>'])&&Object.values(m.exits).every(v=>names.includes(v))),key+'.exit');
-    for(const t of '<>') if(m.rows.some(r=>r.includes(t))) check(names.includes(exitFor(m,t)),key+' '+t);
+      (!('exits' in m)||fields(m.exits,exitTiles)&&Object.values(m.exits).every(v=>names.includes(v))),key+'.exit');
+    for(const t of exitTiles) if(m.rows.some(r=>r.includes(t))) check(names.includes(exitFor(m,t)),key+' '+t);
     const covered=new Set();
     m.rows.forEach((row,y)=>[...row].forEach((t,x)=>{
       if(!['H','L'].includes(t)||covered.has(y*16+x)) return;
@@ -243,7 +243,7 @@ export function encodeProject(w){
       if((n.kind??'npc')==='npc') facing.forEach((d,k)=>
         bytes.set(npcSheet(w,n,d).data,portraits+((i*maxActors+j)*4+k)*64));
     });
-    bytes.set([npcs.length,...['<','>'].map(t=>scripts.indexOf(exitFor(m,t))),
+    bytes.set([npcs.length,...exitTiles.map(t=>scripts.indexOf(exitFor(m,t))),
       ...npcs.flatMap(n=>[n.x,n.y,scripts.indexOf(n.script),actorKinds.indexOf(n.kind??"npc"),bits.indexOf(n.openWhen)+1,
         facing.indexOf(n.walk)+1])],offset);
     bytes.set([...m.rows.join('')].map(c=>c.charCodeAt(0)),offset+mapSize-160);

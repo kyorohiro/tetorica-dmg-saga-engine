@@ -144,10 +144,62 @@ story.scripts.guard.splice(8,3,
   ['SAY','ここからも あかりが みえるよ！\nふねが かえってきた！'],
   ['CLEAR'],['END']);
 story.hints[0].text='渡し守への報告を終えました。';
-story.hints[1].text='灯台の南西に宿・薬・斧・武器屋・防具屋。M で装備。西岸の渡し守へ。';
+story.hints[1].text='南西に宿と店、東に潮の洞窟。M で装備。西岸の渡し守へ。';
 story.hints[3].text='橋の手前の宝箱に銛。小ガニのこうらは釣り人へ。橋を渡って東の灯台へ。';
 story.hints.at(-1).text='東の灯台に明かりを取り戻そう。まずは目の前の渡し守に A で話しかけよう。';
 story.hints.unshift(...['inn','smith'].map(map=>({
   map,text:story.maps[map].name+'。上を向いて A で話す。下の矢印から外へ。'
 })));
+// Optional tidal cave. Each landing is beside the stairs, never on a warp.
+story.hints.find(h=>h.map==='cape').text+='東の階段は潮の洞窟。';
+cape.rows[5]='<::::::::::::v~~';
+cape.exits={'<':cape.exit,v:'cave_in'};
+delete cape.exit;
+story.maps.cave={
+  name:'潮の洞窟 地下1階',exits:{'^':'cave_out',v:'descend'},
+  rows:[
+    '################',
+    '##:::::###::::##',
+    '##:###:###:##:##',
+    '##:##:::::::####',
+    '#####:#~~~#:####',
+    '#####:#~~~#:####',
+    '#####:#~~~#::v##',
+    '#^::::#####::###',
+    '################',
+    '################'
+  ]
+};
+story.maps.vault={
+  name:'潮の洞窟 地下2階',exits:{'^':'ascend'},
+  rows:[
+    '################',
+    '#:::::#####::^##',
+    '#:###:#####::###',
+    '#:###:######:###',
+    '#####:#~~~~#:###',
+    '##::::#~~~~#:###',
+    '##:##:######:###',
+    '##:##::::::::###',
+    '################',
+    '################'
+  ],
+  npcs:[{kind:'chest',name:'潮の宝箱',script:'treasure',openWhen:'scale',x:2,y:7}]
+};
+story.scripts.cave_in=[['WARP','cave',2,7],['END']];
+story.scripts.cave_out=[['WARP','cape',12,5],['END']];
+story.scripts.descend=[['WARP','vault',12,1],['END']];
+story.scripts.ascend=[['WARP','cave',12,6],['END']];
+story.state.items.scale='うろこのたて';
+story.combat.armor.push({item:'scale',defense:4});
+story.scripts.treasure=[
+  ['HAS','scale',6],['SAY','はこの なかで おとがする！'],
+  ['BATTLE'],['GIVE','scale'],['SAY','うろこのたてを てにいれた！'],['END'],
+  ['SAY','からっぽだ。'],['END']
+];
+story.hints.unshift(
+  {map:'cave',text:'潮の洞窟 地下1階。東の階段で下へ。西の階段で町へ。'},
+  {map:'vault',when:'scale',text:'北東の階段で戻ろう。M で防具を選べる。'},
+  {map:'vault',text:'地下2階。南西の宝箱から音がする。'}
+);
 export const adventure=parseProject(JSON.stringify(story));

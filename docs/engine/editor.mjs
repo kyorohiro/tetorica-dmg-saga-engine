@@ -2,7 +2,7 @@ import {layout} from './kana.mjs';
 import {skills,weapons} from './combat.mjs';
 import {editEnemies} from './enemies.mjs';
 import {editHistory} from './history.mjs';
-import {directions,actors,exitFor,stateIds} from './field.mjs';
+import {directions,actors,exitTiles,exitFor,stateIds} from './field.mjs';
 import {parseProject,destination,maxMaps,maxScripts} from './project.mjs';
 import {background} from './draw.mjs';
 import {pixel} from './video.mjs';
@@ -12,7 +12,7 @@ import {prop} from './art.mjs';
 import {reserved,generateProp,paintTile,spliceCommand,addMap,checkRemoval,removeMap,bindExit,connect,addState,setEquipment,removeState,scriptUses,removeScript} from './editing.mjs';
 
 const $=id=>document.getElementById(id);
-const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','#':'石壁',B:'ベッド',S:'剣立て','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →'};
+const tools={npc:'人物・宝箱・扉',start:'開始地点','.':'地面',':':'道',f:'花',T:'木','#':'石壁',B:'ベッド',S:'剣立て','~':'水','=':'橋',H:'家',L:'灯台','<':'出口 ←','>':'出口 →','^':'上り階段','v':'下り階段'};
 function options(el,values,current){
   el.replaceChildren(...values.map(v=>new Option(v,v)));
   el.value=current;
@@ -449,14 +449,14 @@ export function editProject(world,map,apply){
         editableActors().push(npc);
       }
     } else {
-      if('<>'.includes(tool)&&!m.rows.some(r=>r.includes(tool))){
+      if(exitTiles.includes(tool)&&!m.rows.some(r=>r.includes(tool))){
         if(n||isStart(x,y)) throw Error('先に人物か開始地点を移動してください。');
         return pickTarget(tool,{x,y});
       }
       paintTile(draft,map,x,y,tool);
     }
     refresh();
-    showScript(npc?.script??('<>'.includes(tool)?exitFor(m,tool):script));
+    showScript(npc?.script??(exitTiles.includes(tool)?exitFor(m,tool):script));
   }
   const foe=$('encounterEnemy'),partner=$('encounterPartner'),chance=$('encounterChance');
   function refreshEncounter(){
@@ -517,7 +517,7 @@ export function editProject(world,map,apply){
     }
     const m=current();
     $('exits').replaceChildren();
-    for(const t of '<>') if(m.rows.some(r=>r.includes(t))){
+    for(const t of exitTiles) if(m.rows.some(r=>r.includes(t))){
       const el=document.createElement('select');
       el.setAttribute('aria-label',tools[t]);
       options(el,scripts(),exitFor(m,t));

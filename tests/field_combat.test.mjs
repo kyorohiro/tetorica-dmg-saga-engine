@@ -205,7 +205,7 @@ test('armor and weapons are mutually exclusive and protect item references',()=>
   setEquipment(draft,'spear','defense',0);
   assert.throws(parse,/armor/);
   setWeapon(draft,'spear',3);
-  assert.deepEqual(parse().combat.armor,[{item:'shield',defense:1},{item:'mail',defense:3}]);
+  assert.deepEqual(parse().combat.armor,[{item:'shield',defense:1},{item:'mail',defense:3},{item:'scale',defense:4}]);
 });
 
 test('XP thresholds, multiple gains, cap and old flag growth agree after each action',async()=>{

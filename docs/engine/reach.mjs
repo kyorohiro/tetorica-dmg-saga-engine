@@ -1,8 +1,8 @@
-import {stock,advanceTown,hasWalkers,position,actors,bridgeOpen,directions,enabled,execute,exitFor,start,stateIds,tileAt} from './field.mjs';
+import {stock,advanceTown,hasWalkers,position,actors,bridgeOpen,directions,enabled,execute,exitTiles,exitFor,start,stateIds,tileAt} from './field.mjs';
 
 // Once inside a walkable area, all adjacent interactions are available.
 // Only the bridge can change the area boundaries.
-export function analyze(world,{maxStates=16384,maxSteps=100000}={}){
+export function analyze(world,{maxStates=32768,maxSteps=100000}={}){
   const ids=stateIds(world), targets=[], locations=new Map(), areas=new Map();
   const reached=new Set(), visited=new Set(), outcomes=new Map();
   const cell=(x,y)=>y*16+x;
@@ -16,7 +16,7 @@ export function analyze(world,{maxStates=16384,maxSteps=100000}={}){
     }
     for(const n of actors(m)) add(n.x,n.y,n.kind??'npc',n.name,n.script);
     m.rows.forEach((row,y)=>[...row].forEach((t,x)=>{
-      if(t==='<'||t==='>') add(x,y,'exit',t,exitFor(m,t));
+      if(exitTiles.includes(t)) add(x,y,'exit',t,exitFor(m,t));
     }));
   }
   function region(s){
@@ -34,7 +34,7 @@ export function analyze(world,{maxStates=16384,maxSteps=100000}={}){
           return p.x===x&&p.y===y;
         });
         const t=tileAt(world,s,x,y);
-        if(n||t==='<'||t==='>') area.actions.set(lookup.get(n?cell(n.x,n.y):cell(x,y)),{x:s.x,y:s.y});
+        if(n||exitTiles.includes(t)) area.actions.set(lookup.get(n?cell(n.x,n.y):cell(x,y)),{x:s.x,y:s.y});
         else if(['.',':','f','='].includes(t)) area.moves.push({x,y});
       }
       return area;

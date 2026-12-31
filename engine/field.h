@@ -13,7 +13,7 @@ typedef struct { enum Opcode op; int a,b,c; } Instruction;
 typedef struct { int x,y,script,kind,open_when,walk; } Actor;
 typedef struct {
     const char **rows;
-    int width,height,count,left,right;
+    int width,height,count,left,right,up,down;
     Actor actors[MAX_ACTORS];
 } Map;
 typedef struct {

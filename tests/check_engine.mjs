@@ -249,6 +249,23 @@ try {
   assert.match(await read('speech'),/通行証/);
   await page.click('#checkpoint');
   const beforeHerb=await page.evaluate(()=>localStorage.getItem('tetorica.field.save.1'));
+  // Explore from the lighthouse, then restore the independent herb route.
+  await press('m');
+  for(const k of 'rrrrrruuuurrrrrrdddrrddddddllllllluullldaa')
+    await press(({r:'ArrowRight',u:'ArrowUp',l:'ArrowLeft',d:'ArrowDown'})[k]??k);
+  assert.match(await read('speech'),/潮ガニ/);
+  await page.click('#checkpoint');
+  await page.reload();
+  await page.click('#resume');
+  await switchTo('js');
+  for(const k of ['a','ArrowRight','a','ArrowLeft','a']) await press(k);
+  assert.match(await read('speech'),/うろこのたて/);
+  await checkShades();
+  await page.evaluate(data=>localStorage.setItem('tetorica.field.save.1',data),beforeHerb);
+  await page.click('#home');
+  await page.click('#resume');
+  await switchTo('wasm');
+  for(const k of ['m','ArrowLeft','ArrowLeft']) await press(k);
   await click('action');
   assert.match(await read('speech'),/4 回復.*いいえ$/);
   await click('action');

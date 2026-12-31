@@ -1,7 +1,7 @@
 import {npcDirections,npcSheet,actorSheet,frames} from '../docs/engine/sprites.mjs';
 import {combatBytes} from '../docs/engine/combat.mjs';
 import assert from 'node:assert/strict';
-import {actors,exitFor,stateIds,actorKinds,fieldKeys} from '../docs/engine/field.mjs';
+import {actors,exitTiles,exitFor,stateIds,actorKinds,fieldKeys} from '../docs/engine/field.mjs';
 import {ferry} from '../docs/engine/ferry.mjs';
 import {glyphs,marks} from '../docs/engine/kana.mjs';
 import {terrainKeys,terrainBytes,ground,building,marker,prop} from '../docs/engine/art.mjs';
@@ -30,7 +30,7 @@ export function fixture(art=false,world=ferry){
     const m=world.maps[name],npcs=actors(m);
     const people=npcs.map(n=>'{'+[n.x,n.y,id(scripts,n.script),id(actorKinds,n.kind??'npc'),bits.indexOf(n.openWhen)+1,
       keys.indexOf(n.walk)+1].join()+'}').join()||'{0,0,0,0,0,0}';
-    const exits=['<','>'].map(t=>scripts.indexOf(exitFor(m,t)));
+    const exits=exitTiles.map(t=>scripts.indexOf(exitFor(m,t)));
     rows.push('{rows'+i+','+[16,10,npcs.length,...exits].join()+',{'+people+'}},');
   });
   rows.push('};');

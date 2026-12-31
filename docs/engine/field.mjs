@@ -6,6 +6,7 @@ export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 // The original two-map JSON used a single npc and one common exit.
 export const actorKinds=['npc','chest','door'];
 export const actors=m=>m.npcs??(m.npc?[m.npc]:[]);
+export const exitTiles=['<','>','^','v'];
 export const exitFor=(m,t)=>m.exits?.[t]??m.exit;
 export const opposite={up:'down',down:'up',left:'right',right:'left'};
 export function position(n,s,i){
@@ -154,7 +155,7 @@ function interact(world,s,key) {
   } else if (npc) s.hint=npc.name+(npc.kind&&npc.kind!=='npc'?'を調べる':'に話す')+'には A を押します。';
   else {
     const tile=tileAt(world,s,x,y);
-    if (tile==='>' || tile==='<') s.event={script:exitFor(m,tile),pc:0};
+    if (exitTiles.includes(tile)) s.event={script:exitFor(m,tile),pc:0};
     else if (['.',':','f','='].includes(tile)) {
       s.x=x; s.y=y; advanceTown(m,s);
       // Advance only for a successful step onto a flower in an encounter area.

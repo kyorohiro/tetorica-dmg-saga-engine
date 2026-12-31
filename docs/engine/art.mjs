@@ -2,7 +2,7 @@ import {tiles,pixel} from './video.mjs';
 
 const ink=3, dark=2, light=1, paper=0;
 
-export const terrainKeys=[...'.:fT~=<>#BS'];
+export const terrainKeys=[...'.:fT~=<>#BS^v'];
 
 export function terrainPixels(t){
   const sheet=tiles(2,2);
@@ -52,6 +52,16 @@ export function drawTerrain(box,x,y,pixels,width=16){
 }
 
 export function ground(box,x,y,t,seed,shore){
+  if(t==='^'||t==='v'){
+    const up=t==='^';
+    box(x,y,16,16,ink);
+    for(let i=0;i<4;i++){
+      const inset=up?4-i:1+i;
+      box(x+inset,y+2+i*3,16-2*inset,2,up?light:dark);
+      box(x+inset,y+2+i*3,16-2*inset,1,paper);
+    }
+    return;
+  }
   if(t==='#'){
     box(x,y,16,16,ink);
     for(let j=0;j<16;j+=8){

@@ -149,8 +149,8 @@ static void interact(const World *w, Field *s, enum Key key) {
     }
     if (key==ACTION || x<0 || y<0 || x>=m->width || y>=m->height) return;
     char t=m->rows[y][x];
-    if (t=='<' || t=='>') {
-        s->script=t=='<'?m->left:m->right;
+    if (t=='<' || t=='>' || t=='^' || t=='v') {
+        s->script=t=='<'?m->left:t=='>'?m->right:t=='^'?m->up:m->down;
         s->pc=0;
     } else if (strchr(".:f",t) || (t=='=' && field_bridge(w,s))) {
         s->x=x;

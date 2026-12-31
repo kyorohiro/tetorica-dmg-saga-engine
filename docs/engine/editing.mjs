@@ -1,6 +1,6 @@
 import {rules,weapons} from './combat.mjs';
 import {destination,maxMaps,maxScripts} from './project.mjs';
-import {directions,actors,exitFor,stateIds} from './field.mjs';
+import {directions,actors,exitTiles,exitFor,stateIds} from './field.mjs';
 
 export function reserved(m,x,y,except){
   return actors(m).some(a=>{
@@ -77,7 +77,7 @@ export function removeMap(w,id){
 
 export function bindExit(m,t,id){
   if(m.exit){
-    m.exits=Object.fromEntries(['<','>'].filter(k=>m.rows.some(r=>r.includes(k))).map(k=>[k,m.exit]));
+    m.exits=Object.fromEntries(exitTiles.filter(k=>m.rows.some(r=>r.includes(k))).map(k=>[k,m.exit]));
     delete m.exit;
   }
   m.exits??={};
@@ -89,7 +89,7 @@ export function connect(w,map,t,dest,x,y){
   const m=w.maps[map],old=exitFor(m,t),code=w.scripts[old];
   // A shared event or one containing story logic must stay intact.
   const shared=old&&Object.entries(w.maps).some(([k,other])=>
-    actors(other).some(n=>n.script===old)||['<','>'].some(side=>
+    actors(other).some(n=>n.script===old)||exitTiles.some(side=>
       (k!==map||side!==t)&&(other.exits?.[side]===old||
         other.exit===old&&other.rows.some(r=>r.includes(side)))));
   let id=old;
@@ -157,7 +157,7 @@ export function scriptUses(w,id){
   const uses=[];
   for(const [k,m] of Object.entries(w.maps)){
     for(const n of actors(m)) if(n.script===id) uses.push(k+' · '+n.name);
-    for(const t of '<>') if(m.rows.some(r=>r.includes(t))&&exitFor(m,t)===id) uses.push(k+' · 出口 '+(t==='<'?'←':'→'));
+    for(const t of exitTiles) if(m.rows.some(r=>r.includes(t))&&exitFor(m,t)===id) uses.push(k+' · 出口 '+(({'<':'←','>':'→','^':'上り階段',v:'下り階段'})[t]));
   }
   return uses;
 }
@@ -167,7 +167,7 @@ export function removeScript(w,id){
   // An erased arrow can leave an inactive binding in either map format.
   for(const m of Object.values(w.maps)){
     if(m.exit===id) delete m.exit;
-    for(const t of '<>') if(m.exits?.[t]===id) delete m.exits[t];
+    for(const t of exitTiles) if(m.exits?.[t]===id) delete m.exits[t];
   }
   delete w.scripts[id];
 }

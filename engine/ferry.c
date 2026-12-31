@@ -13,11 +13,11 @@ typedef struct { int x,y,w,h,color; } Rect;
 typedef struct { int first,count; } Brush;
 #include "ferry.h"
 
-enum { MAX_SCRIPTS=32, TERRAIN_SIZE=11*65, HOUSE_SIZE=1+32*8, TOWER_SIZE=1+48*8 };
+enum { MAX_SCRIPTS=32, TERRAIN_SIZE=13*65, HOUSE_SIZE=1+32*8, TOWER_SIZE=1+48*8 };
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 // Validated by project.mjs before transfer. No pointers cross the JS boundary.
-enum { MAP_HEADER=3+6*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
+enum { MAP_HEADER=5+6*MAX_ACTORS, MAP_SIZE=MAP_HEADER+160 };
 static uint8_t project[6+MAX_MAPS*MAP_SIZE+MAX_SCRIPTS*64*4+64*70+TERRAIN_SIZE+HOUSE_SIZE+2*TOWER_SIZE+MAX_MAPS*MAX_ACTORS*4*64+13*64+COMBAT_SIZE];
 static const char *grid[MAX_MAPS][10];
 static Map maps[MAX_MAPS];
@@ -34,9 +34,9 @@ EMSCRIPTEN_KEEPALIVE void ferry_configure(void) {
     world=(World){maps,scripts,project[0],project[1],project[2],project[3],project[4],project[5],project+sizeof project-(COMBAT_SIZE)};
     const uint8_t *p=project+6;
     for(int i=0;i<MAX_MAPS;i++,p+=MAP_SIZE){
-        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],{{0}}};
+        maps[i]=(Map){grid[i],16,10,p[0],p[1],p[2],p[3],p[4],{{0}}};
         for(int j=0;j<MAX_ACTORS;j++){
-            const uint8_t *a=p+3+j*6;
+            const uint8_t *a=p+5+j*6;
             maps[i].actors[j]=(Actor){a[0],a[1],a[2],a[3],a[4],a[5]};
         }
         for(int y=0;y<10;y++) grid[i][y]=(const char *)(p+MAP_HEADER+y*16);

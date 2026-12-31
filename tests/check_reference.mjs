@@ -109,8 +109,8 @@ try {
   assert.match(await decision.textContent(),/F7 · イージスのたて/);
   await resource.getByLabel('ターン値 D848').fill('6');
   assert.match(await decision.textContent(),/F8 · マサムネ/);
-  await resource.getByLabel('味方5').check();
-  for(let i=1;i<=4;i++) await resource.getByLabel('味方'+i).uncheck();
+  await resource.getByLabel('味方5',{exact:true}).check();
+  for(let i=1;i<=4;i++) await resource.getByLabel('味方'+i,{exact:true}).uncheck();
   assert.match(await resource.textContent(),/味方5 × 256/);
   await resource.getByLabel('ターン値 D848').fill('7');
   assert.match(await decision.textContent(),/FA · フレア/);
@@ -120,6 +120,13 @@ try {
   assert.match(await resource.textContent(),/次の行動選択は FC/);
   await resource.getByLabel(/CFC0/).check();
   assert.match(await decision.textContent(),/FC .*全体指定 09/);
+  assert.match(await resource.textContent(),/味方5　250 → 0　敗北/);
+  await resource.getByLabel('味方5 HP').fill('950');
+  assert.match(await resource.textContent(),/味方5　950 → 2　勝利/);
+  await resource.getByLabel('味方1',{exact:true}).check();
+  assert.match(await resource.textContent(),/味方1　250 → 250.*味方5　950 → 0　勝利/);
+  await resource.getByLabel(/CFC0/).uncheck();
+  assert.equal(await resource.getByLabel('乱数位置 C0A5').isVisible(),false);
   await page.click('[data-view=sound]');
   assert.equal(await page.locator('#resource>div').count(),17);
   await page.click('[data-folder=banks] summary');

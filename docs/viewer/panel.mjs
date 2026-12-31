@@ -1,4 +1,4 @@
-import {abilityRecord,apolloSetsFlag,enemyAction} from './enemies.mjs';
+import {abilityRecord,apolloFC,apolloSetsFlag,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -110,6 +110,44 @@ export function projectPanel({selectMap,current,previewScript}) {
     const path='enemies/'+hex(n)+'.json';
     return button('敵 '+hex(n)+' · '+project.files.get(path).name,()=>show('enemies',path));
   }
+  function fcPreview(options) {
+    const panel=element('section','');
+    const inputs=element('div','');
+    inputs.className='fileRow';
+    const result=element('p','');
+    const field=(title,value,max)=>{
+      const input=document.createElement('input');
+      Object.assign(input,{type:'number',min:0,max,value});
+      input.oninput=update;
+      const label=element('label',title+' ');
+      label.append(input);
+      inputs.append(label);
+      return input;
+    };
+    const seed=field('乱数位置 C0A5',0,255);
+    const life=Array.from({length:5},(_,i)=>{
+      const input=field('味方'+(i+1)+' HP',250,65535);
+      input.min=1;
+      return input;
+    });
+    panel.append(element('h2','FC · 行動直後の予測'),inputs,result);
+    function update() {
+      panel.hidden=!options.cfc0;
+      if(panel.hidden) return;
+      life.forEach((input,i)=>{input.disabled=!(options.party&(1<<i));});
+      if([seed,...life].some(input=>!input.disabled && (!input.value || !input.validity.valid))) {
+        result.textContent='乱数位置は 0〜255、対象の HP は 1〜65535 で指定してください。';
+        return;
+      }
+      const hp=life.map(input=>input.disabled?0:input.valueAsNumber);
+      const t=apolloFC(project.rom,hp,seed.valueAsNumber);
+      const changes=hp.map((h,i)=>h?'味方'+(i+1)+'　'+h+' → '+t.remaining[i]:'').filter(Boolean);
+      result.textContent=changes.join('　／　')+'　'+(t.victory?'勝利':'敗北')+
+        '（アポロン単独）　次の C0A5 $'+hex(t.seed)+
+        (t.protectedParty?'　味方5 は HP 0 でも D401 は 1 のまま。':'');
+    }
+    return {panel,update};
+  }
   function choices(enemy) {
     const options={party:15,turn:0,cfc0:0,groups:1};
     const hp=document.createElement('input');
@@ -118,6 +156,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     const labels=['味方1','味方2','味方3','味方4','味方5','敵組1','敵組2','敵組3','全体指定 08','全体指定 09'];
     const name=n=>hex(n)+' · '+abilityRecord(project.rom,n).name;
     const special=enemy.id===0xfe;
+    const preview=special?fcPreview(options):null;
     out.append(element('h2','行動選択 · 処理 02'),
       element('p','敵組1の先頭、状態異常なし。対象になれる枠を選択。乱数の開始位置 256 通りの集計で、実戦の確率とは異なります。'));
     const slots=labels.slice(0,5).map((text,i)=>{
@@ -179,6 +218,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     function refresh() {
       trials=Array.from({length:256},(_,i)=>enemyAction(project.rom,enemy,i,options));
       if(special) {
+        preview.update();
         followup.textContent=options.cfc0?'CFC0 がすでに 1 のため、今回は FC を選択。':
           !hp.value||!hp.validity.valid?'残りHPは 1〜'+enemy.hp+' を指定してください。':
           apolloSetsFlag(trials[0].ability,hp.valueAsNumber,options.turn)
@@ -201,6 +241,7 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
     refresh();
     row('乱数位置 C0A6',seed,result);
+    if(preview) out.append(preview.panel);
   }
   function enemyView(data) {
     out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),

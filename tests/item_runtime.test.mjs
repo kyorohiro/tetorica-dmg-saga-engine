@@ -3122,3 +3122,52 @@ test('Local SM83: Apollo script 05 sets CFC0 before the next script 02 decision'
     assert.equal(ram[0xd543],enemyAction(rom,apollo,0,{turn:turn+1,cfc0}).ability);
   }
 });
+
+test('Local SM83: Apollo FC through the victory or defeat branch',local,async()=>{
+  const {apolloFC}=await import('../docs/viewer/enemies.mjs');
+  const values=Array(5);
+  const {ram,rom,call,reached}=await machine(13,[0x405b,0x01e3,0x4251,0x4274],true,(pc,r,bank)=>{
+    if(bank===12 && (pc===0x694e || pc===0x6085))
+      values[r[0xcf15]]=r[0xcf74]+256*r[0xcf75];
+    if(bank===12 && [0x1e0,0x1e3].includes(pc)) return 0xc9;
+  });
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xd500]=ram[0xd501]=1;
+  ram[0xd50a]=0xfe;
+  call(0x4038);
+  ram[0xcfc0]=1;
+  ram.set([0,5,255],0xd803);
+  const init=call.save(),snapshot=ram.slice();
+  init.registers[7]=2;
+  for(let mask=1;mask<=31;mask++) for(let seed=0;seed<256;seed++) {
+    ram.set(snapshot);
+    call.restore(init);
+    reached.length=0;
+    values.fill(0);
+    ram[0xc0a5]=seed;
+    const hp=Array.from({length:5},(_,i)=>mask&(1<<i)?[100,237,250,1000,950][i]:0);
+    for(const [i,h] of hp.entries()) {
+      const p=0xd000+i*256;
+      ram[p]=1;
+      ram[p+1]=Number(h>0);
+      ram.set([h,h>>8],p+65);
+    }
+    call(0x4361);
+    assert.equal(ram[0xd543],0xfc);
+    call(0x417b);
+    const expected=apolloFC(rom,hp,seed);
+    const info=mask+' / '+seed;
+    assert.deepEqual(values,expected.values,info);
+    for(let i=0;i<5;i++) {
+      const p=0xd000+i*256;
+      assert.equal(ram[p+65]+256*ram[p+66],expected.remaining[i],info);
+      assert.equal(ram[p+1],Number(expected.active[i]),info);
+      assert.equal(ram[p+64],hp[i]&&!expected.active[i]?128:0,info);
+    }
+    assert.equal(ram[0xc0a5],expected.seed,info);
+    assert.equal(ram[0xcfc0],0);
+    assert.equal(ram[0xd501],0);
+    assert.equal(reached.at(-1),expected.victory?0x4274:0x4251,info);
+  }
+});

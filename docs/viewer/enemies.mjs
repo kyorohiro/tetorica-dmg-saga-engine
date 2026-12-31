@@ -82,3 +82,24 @@ export function enemyAction(rom,enemy,seed,{party=15,turn=0,cfc0=0,groups=1}={})
   }
   return {first,slot,ability,target,seed};
 }
+
+// 0C:5F98, isolated group 1. Zero HP denotes an unavailable slot on input.
+// Keep Dn01 separate from HP: 60A7 clears D441 directly, not D401.
+export function apolloFC(rom,hp,seed) {
+  if(hp.length!==5 || !hp.some(Boolean)) throw new RangeError('Expected five slots with a survivor');
+  const count=hp.slice(0,4).filter(Boolean).length;
+  const protectedParty=Boolean(hp[4] && count);
+  const remaining=hp.slice(), active=hp.map(Boolean);
+  const values=hp.map((life,i)=>{
+    if(!life || (i===4 && protectedParty)) return 0;
+    const roll=rom[0x3c000+(seed=(seed+1)&255)];
+    const value=Math.floor((768+roll)/(hp[4]?count||1:4));
+    if(!protectedParty) {
+      remaining[i]=Math.max(0,life-value);
+      active[i]=remaining[i]>0;
+    }
+    return value;
+  });
+  if(protectedParty) remaining[4]=0;
+  return {remaining,active,values,protectedParty,seed,victory:active.some(Boolean)};
+}

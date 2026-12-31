@@ -68,6 +68,7 @@ test('Destination is reserved on first pixel, not when coordinates change',()=>{
 
 test('A-button gate, special routes and posture are independent of walking',()=>{
   const rom=new Uint8Array(262144);
+  rom.set([0x22,0x42],10*16384);
   rom.set([0x34,0x52],10*16384+2*258);
   const row={slot:1,type:2,event:2,direction:0,pose:2,fixed:true};
   const talk=(props={},target=1,mask=2,state=0)=>interaction(rom,{...row,...props},{target,mask},3,state);

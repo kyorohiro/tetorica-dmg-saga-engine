@@ -284,13 +284,11 @@ test('状態11の変更経路を独立した進行値と選択肢で再検査す
         for(let v=0;v<16;v++)pending.push({values:new Map(values).set(check.id,v),answers});
         continue;
       }
-      const last=steps.at(-1);
       const opts=inputs[end];
       if(opts){
         for(const v of opts)pending.push({values,answers:[...answers,v]});
         continue;
       }
-      if(end==='unsupported')assert.deepEqual([id,last.bank,last.pc,last.op],[0xc4,11,0x7b01,0x2e]);
       ends[end]=(ends[end]??0)+1;
       const writes=steps.filter(s=>s.id===0x11 && s.after!=null);
       if(!writes.length)continue;
@@ -306,5 +304,5 @@ test('状態11の変更経路を独立した進行値と選択肢で再検査す
   }
   assert.deepEqual([...writers],[0x14,0x1d,0x30,0x36,0x37,0x38,0x39,0x3a,0x4e,0x5e,0x77,0x85,0xa7,0xa8,
     0x1b6,0x1c2,0x1c3,0x1c4,0x1c5,0x1e6,0x1e8]);
-  assert.deepEqual(ends,{finished:33610,unsupported:1,restart:1});
+  assert.deepEqual(ends,{finished:33560,restart:1});
 });

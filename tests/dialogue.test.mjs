@@ -299,6 +299,7 @@ test('19 0B resumes after an item ID and stops on missing counts or unknown FF',
   const rom=new Uint8Array(0x40000);
   rom.set([0x19,11,0x1d,0x80,0],start.pc);
   rom[0x33e9d]=0xfe;
+  rom.set([0,0x41],0x28000);
   rom.set([0,0x42],0x2800e);
   rom.set([0x22,0,0],0x28200);
   rom.fill(0x82,0x3e728,0x3e730);
@@ -315,6 +316,7 @@ test('19 0B resumes after an item ID and stops on missing counts or unknown FF',
 
 test('0A increments a known C2D9 with wrap and keeps unknown values symbolic',()=>{
   const rom=new Uint8Array(0x2c000);
+  rom.set([0,0x41],0x28000);
   rom.set([0,0x42],0x28004); // notification immediately returns
   rom.set([0x19,10,3,0x1a,0,0,0,0,0,0],start.pc);
   assert.equal(dialogue(rom,start,[]).end,'counter');
@@ -627,6 +629,7 @@ test('Dialogue flags share only C31D–C325 with placement flags',()=>{
 
 test('Relic notification reads each name from the active event, then resumes the caller',()=>{
   const rom=new Uint8Array(0x40000);
+  rom.set([0,0x41],0x28000);
   rom.set([0,0x42],0x28004);
   rom.set([0x1c,0x20,0],0x28200);
   for(let id=0;id<14;id++){
@@ -764,4 +767,47 @@ test('Item and window operands stop at the bank boundary and reject unknown form
   }
   rom.set([0x22,0,0],start.pc);
   assert.deepEqual(dialogueBlocks(dialogue(rom,start,[]).steps),['〔アイテム名 C71D〕']);
+});
+
+test('Dialogue entries cannot read script bytes as pointers or jump into the table',()=>{
+  const rom=new Uint8Array(0x30000);
+  rom.set([0x04,0x40,0x02,0x40,0x10,0x40],0x2c000);
+  assert.equal(scriptEntry(rom,0,0).kind,'script');
+  assert.equal(scriptEntry(rom,0,1).kind,'invalid');
+  assert.equal(scriptEntry(rom,0,2).kind,'invalid');
+  assert.equal(scriptEntry(rom.subarray(0,0x2c004),0,0).kind,'invalid');
+  rom[0x2c000]=5;
+  assert.equal(scriptEntry(rom,0,0).kind,'invalid');
+});
+
+test('Rev 0: 00:C4 overlaps the call to 01:7B inside 00:01',{skip:!existsSync(file)},()=>{
+  const rom=readFileSync(file);
+  for(const [bank,count,final] of [[11,174,0x680b],[10,273,0x7fda]]){
+    const base=bank*0x4000;
+    assert.equal(rom.readUInt16LE(base),0x4000+2*count);
+    let prev=0;
+    for(let i=0;i<count;i++){
+      const pc=rom.readUInt16LE(base+i*2);
+      assert.ok(pc>prev);
+      prev=pc;
+    }
+    assert.equal(prev,final);
+  }
+  const entries=[];
+  for(let id=0;id<1024;id++){
+    if(scriptEntry(rom,id>>8,id&255).kind==='script')entries.push(id);
+  }
+  assert.equal(entries.length,446);
+  assert.equal(scriptEntry(rom,0,0xad).pc,0x680b);
+  assert.equal(scriptEntry(rom,2,0x10).pc,0x7fda);
+  for(const id of [0xae,0xc4,0x211,0x300])assert.equal(scriptEntry(rom,id>>8,id&255).kind,'invalid');
+  const {steps}=dialogue(rom,scriptEntry(rom,0,1),new Uint8Array(32));
+  const call=steps.find(s=>s.bank===11 && s.pc===0x4187);
+  assert.deepEqual([call.op,call.type,call.event],[0x19,1,0x7b]);
+  assert.equal(rom.readUInt16LE(0x2c000+2*0xc4),0x7b01);
+  for(const map of inventory(rom.subarray(0x1c000,0x20000),{include0E:true})){
+    for(const row of [...map.rows,...map.entries]){
+      if(row.type<=3)assert.notEqual(scriptEntry(rom,row.type,row.arg??row.event).kind,'invalid');
+    }
+  }
 });

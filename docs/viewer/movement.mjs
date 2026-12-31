@@ -58,9 +58,16 @@ export function scriptEntry(rom,type,event) {
   if (type>3 || (!type && event===0x70)) return {kind:'exception'};
   const bank = type ? 10 : 11;
   const index = Math.max(0,type-1)*256 + event;
-  const offset = bank*0x4000 + index*2;
+  // Rev 0 packs each pointer table immediately before its first script.
+  // The 0A table spans types 01 and 02. Later bytes can look like pointers.
+  const base=bank*0x4000;
+  const first=rom[base]+256*rom[base+1];
+  if (!Number.isInteger(event) || event<0 || event>255 || !Number.isInteger(type) || type<0 ||
+      !(first>=0x4002 && first<0x8000) || first%2 || 0x4000+index*2>=first)
+    return {kind:'invalid'};
+  const offset = base + index*2;
   const pc = rom[offset] + 256*rom[offset+1];
-  if (!(pc>=0x4000 && pc<0x8000)) return {kind:'invalid'};
+  if (!(pc>=first && pc<0x8000) || offset+1>=rom.length || base+pc-0x4000>=rom.length) return {kind:'invalid'};
   return {kind:'script',bank,table:0x4000+index*2,pc};
 }
 

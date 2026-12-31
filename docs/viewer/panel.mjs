@@ -1,7 +1,7 @@
 import {soundRequest} from './sound.mjs';
 import {raceMaps} from './race.mjs';
 import {departureEntrance} from './party.mjs';
-import {abilityRecord,apolloFC,apolloSetsFlag,enemyAction} from './enemies.mjs';
+import {abilityRecord,apolloFC,apolloSetsFlag,defenseStep,defenseAnimation,enemyAction} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {clearGame,closeGame,openGame} from '../reference/app.mjs';
 
@@ -325,6 +325,33 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
     if(preview) out.append(preview.panel);
   }
+  function defensePreview(maxHP) {
+    const initial={hp:maxHP,phase:0,totals:[0,0,0,0]};
+    let state=initial;
+    const loss=document.createElement('input');
+    loss.type='number';
+    loss.min=1;
+    loss.value=1001;
+    loss.setAttribute('aria-label','今回のダメージ');
+    const result=element('output','');
+    const apply=button('ダメージを適用',()=>{
+      if(!loss.reportValidity()||!loss.value)return;
+      state=defenseStep(state,loss.valueAsNumber);
+      refresh();
+    });
+    function refresh() {
+      loss.max=state.hp-1;
+      loss.disabled=apply.disabled=state.phase===2;
+      const counters=state.totals.map(n=>n+(n>1000?' ✓':'')).join(' ｜ ');
+      result.textContent='段階 '+state.phase+' · HP '+state.hp+' · 最初の演出 $'+hex(defenseAnimation(state))
+        +'　累積 '+counters;
+    }
+    out.append(element('h2','メガスマッシュ · 段階 CFC0'),
+      element('p','段階0では各枠の累積が1000を超えると次へ。毎回 HP が戻り、超過分は持ち越しません。4枠の後は残り HP 5000 以下で段階2。撃破は対象外です。'));
+    row('今回のダメージ',loss,apply,button('段階をリセット',()=>{state=initial;refresh();}));
+    out.append(result);
+    refresh();
+  }
   function enemyView(data) {
     out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),
       element('p','基準 HP '+data.hp+'　初期 HP '+(data.hp===data.minHP?'固定':data.minHP+'〜'+data.hp+'（計算範囲）')),
@@ -338,6 +365,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       row('枠 '+i,button(hex(n)+' · '+ability.name,()=>show('abilities',path)),
         ability.script02Candidate?'行動候補（処理 02）':'処理 02 では選択対象外');
     });
+    if(data.id===255) defensePreview(data.hp);
     choices(data);
     out.append(element('h2','出現できる編成 · '+data.formations.length));
     for(const n of data.formations) out.append(formationLink(n));

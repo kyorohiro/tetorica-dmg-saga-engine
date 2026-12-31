@@ -103,3 +103,21 @@ export function apolloFC(rom,hp,seed) {
   if(protectedParty) remaining[4]=0;
   return {remaining,active,values,protectedParty,seed,victory:active.some(Boolean)};
 }
+
+// Enemy FF, bank 0C:52CE. Input is HP lost before a single post-action check.
+export function defenseStep(state,damage) {
+  if(!Number.isInteger(damage)||damage<0||damage>=state.hp||state.phase===2)
+    throw new RangeError('Expected nonlethal damage before phase 2');
+  if(state.phase===1) {
+    const hp=state.hp-damage;
+    return {...state,hp,phase:hp<=5000?2:1};
+  }
+  const totals=state.totals.slice();
+  const slot=totals.findIndex(n=>n<=1000);
+  totals[slot]+=damage;
+  return {...state,totals,phase:totals.every(n=>n>1000)?1:0};
+}
+
+export function defenseAnimation({phase,totals}) {
+  return phase===2?0x19:phase===1?0:0x15+totals.filter(n=>n>1000).length;
+}

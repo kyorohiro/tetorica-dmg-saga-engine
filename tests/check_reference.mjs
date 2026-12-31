@@ -158,6 +158,16 @@ try {
   assert.match(await resource.locator('output').textContent(),/→ 敵組1/);
   await resource.getByLabel('敵組3').check();
   assert.match(await resource.locator('output').textContent(),/→ 敵組3/);
+  await page.click('[data-path="enemies/FF.json"]');
+  const damage=resource.getByRole('button',{name:'ダメージを適用'});
+  for(let i=0;i<4;i++)await damage.click();
+  assert.match(await resource.textContent(),/段階 1 · HP 10000 · 最初の演出 \$00/);
+  await resource.getByLabel('今回のダメージ').fill('5000');
+  await damage.click();
+  assert.match(await resource.textContent(),/段階 2 · HP 5000 · 最初の演出 \$19/);
+  assert.ok(await damage.isDisabled());
+  await resource.getByText('段階をリセット').click();
+  assert.match(await resource.textContent(),/段階 0 · HP 10000 · 最初の演出 \$15/);
   await page.click('[data-path="enemies/FE.json"]');
   const decision=resource.locator('output');
   assert.match(await decision.textContent(),/F7 · イージスのたて/);

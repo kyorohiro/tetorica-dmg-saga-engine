@@ -4492,3 +4492,51 @@ test('Local SM83: SFX Mega Smash falls through from effect 19 into the 1C body',
     if(phase===2)assert.equal(ram[0xffb2],0x26);
   }
 });
+
+test('Local SM83: SFX Defense System damage counters, script 02 and FD animation',local,async()=>{
+  const {defenseStep,defenseAnimation}=await import('../docs/viewer/enemies.mjs');
+  const check=await machine(12,[],true,pc=>{
+    if(pc>=0x3000&&pc<0x3006)return [0x11,0xce,0x52,0xc3,0,0x40][pc-0x3000];
+  });
+  const end=Symbol('animation');
+  const {ram,rom,call}=await machine(13,[0x405b],true,(pc,r,b)=>{
+    if(b===12&&pc===0x1e0)throw end;
+  });
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xd500]=ram[0xd501]=1;
+  ram[0xd50a]=255;
+  call(0x4038);
+  ram.set([0,5,255],0xd803);
+  ram[0xd000]=ram[0xd001]=1;
+  ram[0xd042]=4;
+  const init=call.save(),snapshot=ram.slice();
+  init.registers[7]=2;
+  const r=check.ram;
+  const word=a=>r[a]+256*r[a+1];
+  r[0xd50a]=255;
+  r.set(snapshot.slice(0xd50c,0xd50e),0xd50c);
+  let state={hp:word(0xd50c),phase:0,totals:[0,0,0,0]};
+  assert.equal(state.hp,10000);
+  for(const damage of [0,1000,1,1001,9999,1001,4999,1]){
+    const hp=state.hp-damage;
+    r.set([hp,hp>>8],0xd541);
+    check.call(0x3000);
+    state=defenseStep(state,damage);
+    assert.deepEqual(state,{phase:r[0xcfc0],hp:word(0xd541),totals:[0,2,4,6].map(i=>word(0xcfc3+i))});
+    assert.deepEqual(Array.from(r.slice(0xcfcb,0xcfcf)),state.totals.map(n=>Number(n>1000)));
+    assert.equal(r[0xcfcf],state.totals.filter(n=>n>1000).length);
+    for(let seed=0;seed<256;seed++){
+      ram.set(snapshot);
+      call.restore(init);
+      ram.set(r.slice(0xcfc0,0xcfd0),0xcfc0);
+      ram.set(r.slice(0xd541,0xd543),0xd541);
+      ram[0xc0a6]=seed;
+      call(0x4361);
+      assert.equal(ram[0xd543],0xfd);
+    }
+    assert.throws(()=>call(0x417b),e=>e===end);
+    assert.equal(ram[0xd910],defenseAnimation(state));
+  }
+  assert.equal(state.phase,2);
+});

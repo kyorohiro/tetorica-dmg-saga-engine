@@ -2829,22 +2829,26 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
   let south=false, encounters=0, victories=0;
   let branchProbe=false;
   let apollo=false;
+  const stage11=[];
+  let initialState11;
   const handoff=[], changes=[], speakers=[], reloads=[];
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
+    if(pc===0x65e && (stage11.at(-1)?.[2]??initialState11)!==(r[0xc2fe]&15))
+      stage11.push([bank,r[0xffa2]+256*r[0xffa3],r[0xc2fe]&15]);
+    if(pc===0x3077 && r[0xc2a5]===0x33 && r[0xc2a6]===0x62){
+      const regs=call.save().registers;
+      const addr=regs[4]*256+regs[5];
+      const values=Uint8Array.from({length:32},(_,i)=>(r[0xc2f6+(i>>1)]>>(i%2?0:4))&15);
+      const slot=1+(addr-0xc600)/16;
+      const row=evaluate(placements,values,[]).find(n=>n.slot===slot);
+      assert.deepEqual([r[addr]&63,r[addr+2]&63,r[addr+10],r[addr+9]],[row.x,row.y,row.type,row.event]);
+      speakers.push([values[13],values[17],slot,row.number,row.type*256+row.event]);
+    }
     if(apollo){
       const d=r[0xc2fc]&15,f=r[0xc2fe]&15;
       if(pc===0x339a && (reloads.at(-1)?.[0]!==d || reloads.at(-1)?.[1]!==f))
         reloads.push([d,f]);
-      if(pc===0x3077){
-        const regs=call.save().registers;
-        const addr=regs[4]*256+regs[5];
-        const values=Uint8Array.from({length:32},(_,i)=>(r[0xc2f6+(i>>1)]>>(i%2?0:4))&15);
-        const slot=1+(addr-0xc600)/16;
-        const row=evaluate(placements,values,[]).find(n=>n.slot===slot);
-        assert.deepEqual([r[addr]&63,r[addr+2]&63,r[addr+10],r[addr+9]],[row.x,row.y,row.type,row.event]);
-        speakers.push([d,f,slot,row.number,row.type*256+row.event]);
-      }
       if(pc===0x65e){
         const next=r[0xffa2]+256*r[0xffa3];
         if(changes.at(-1)?.[2]!==d || changes.at(-1)?.[3]!==f) changes.push([bank,next,d,f]);
@@ -2928,11 +2932,11 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
   },3000000,true);
   const placements=inventory(rom.subarray(0x1c000,0x20000)).find(m=>m.address===0x6233).rows;
   const base=call.save();
-  for(const [id,stage,via,total=67,skipChest=false] of [
+  for(const [id,stage,via,total=67,skipChest=false,initial11=0] of [
     [0xb1,0,false],[0xc5,0,false],[0xb1,0,true],
     [0xb7,3,false],[0xb7,3,true],[0xb7,3,false,1],[0xb7,3,true,1],
     [0xa8,0,false,67],[0xa8,0,true,67],[0xa8,0,false,67,true],[0xa8,0,true,67,true],
-    [0xa3,0,false,59],[0xa3,0,true,59],[0xa3,0,false,67],[0xa3,0,true,67]
+    [0xa3,0,false,59],[0xa3,0,true,59],[0xa3,0,false,67],[0xa3,0,true,67],[0xa8,0,false,67,false,1]
   ]){
     call.restore(base);
     ram.fill(0,0xc000);
@@ -2940,6 +2944,9 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     ram.set([0xcb,0,0xc9],0xc0e9);
     seedDialogueStack(ram);
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    stage11.length=speakers.length=0;
+    initialState11=initial11;
+    ram[0xc2fe]=initial11;
     ram[0xc2fc]=stage<<4;
     ram[0xc302]=0xd0;
     ram[0xc2d9]=total;
@@ -3138,6 +3145,16 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     ram[0xff89]=1;
     call(0x1a43);
     ram[0xff89]=0;
+    // 00:85 and 01:E6 bracket their temporary placements with +1 and -1.
+    assert.deepEqual(stage11,[
+      ...(south?[[11,0x612a,initial11+1],[11,0x6132,initial11]]:[]),
+      [10,0x725a,initial11+1],[10,0x728a,initial11]
+    ]);
+    assert.deepEqual(speakers,[
+      [0,initial11,3,3,0x8e],[2,initial11,1,4,0x8f],
+      [3,initial11,initial11?2:3,initial11?7:9,0x1e6]
+    ]);
+    assert.equal(ram[0xc2fe]&15,initial11);
     assert.deepEqual(calls.slice(-2),[0x8f,0x1e6]);
     assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,progress+4,0]);
     assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
@@ -3192,7 +3209,6 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     [11,0x6515,1,0],[11,0x6544,2,0],[11,0x66c7,3,0],
     [10,0x7258,4,0],[10,0x725a,4,1],[10,0x728a,4,0]
   ]);
-  assert.deepEqual(speakers,[[0,0,3,3,0x8e],[2,0,1,4,0x8f],[3,0,3,9,0x1e6]]);
   assert.deepEqual(reloads,[[1,0],[2,0],[3,0],[4,1],[4,0]]);
   // PC or next event byte, state 00, state 0D, field HP, [battle active, battle HP].
   assert.deepEqual(handoff,[
@@ -3200,7 +3216,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     [0x653e,0,1,1],[0x6544,0,2,1],[0x66c7,0,3,1],[0x728d,11,4,1],
     [0x47cf,11,4,1,0xea]
   ]);
-  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat()]);
+  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat(),1,129,128]);
 });
 
 test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{

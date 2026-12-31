@@ -213,3 +213,28 @@ test('07:634C と 06:75 の参照元',{skip:!existsSync(file)},()=>{
   }
   assert.deepEqual(hits,[[10,0x5c78,0xd8,0x675],[11,0x66d0,0x19,0x5b7]]);
 });
+
+test('状態11を変更する会話の終了値と途中停止を区別する',local,async()=>{
+  const {dialogue}=await import('../docs/viewer/dialogue.mjs');
+  const {scriptEntry}=await import('../docs/viewer/movement.mjs');
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const writers=new Set(), outcomes={};
+  for(let id=0;id<1024;id++){
+    const entry=scriptEntry(rom,id>>8,id&255);
+    if(entry.kind!=='script') continue;
+    for(let n=0;n<16;n++) for(const answer of [0,1,67]){
+      const values=new Uint8Array(32).fill(n);
+      values[0x11]=0;
+      const {steps,end}=dialogue(rom,entry,values,Array(40).fill(answer));
+      const last=steps.findLast(s=>s.id===0x11 && s.after!=null);
+      if(!last) continue;
+      writers.add(id);
+      if(end==='finished') assert.equal(last.after,0,id.toString(16));
+      else assert.deepEqual([id,last.after],end==='battle'?[0x85,1]:[0x1e8,3]);
+      outcomes[end]=(outcomes[end]??0)+1;
+    }
+  }
+  assert.equal(writers.size,21);
+  assert.deepEqual(outcomes,{finished:619,battle:6,restart:48});
+});

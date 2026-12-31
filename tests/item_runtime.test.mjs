@@ -4444,3 +4444,51 @@ test('Local SM83: SFX battle effect lookup distinguishes direct and scripted IDs
   assert.deepEqual(matches,[]);
   assert.deepEqual([...seen].sort((a,b)=>a-b),[1,3,4,6,7,9,11,12,13,14,15,16,17,18,19,27]);
 });
+
+test('Local SM83: SFX Mega Smash falls through from effect 19 into the 1C body',local,async()=>{
+  const log=[],end=Symbol('first animation');
+  const {ram,rom,call}=await machine(13,[0x405b],true,(pc,r,b)=>{
+    if(b===12 && pc===0x1e0){
+      log.push(r[0xd910]);
+      if(r[0xd910]!==0x19)throw end;
+    }
+    if(b!==13)return;
+    if([0x5d3c,0x5d87,0x5dce,0x5fbc].includes(pc))log.push(pc);
+    if(pc===0x5fbc)throw end;
+    // Skip graphics transfer and display waits.
+    if([0x60ce,0x177,0x17a,0x5e38,0x5e20,0x60d3,0x60be,0x5e48].includes(pc))return 0xc9;
+  });
+  // Run the post-action check independently, then carry its result into FD.
+  const check=await machine(12,[],false,pc=>{
+    if(pc>=0x3000 && pc<0x3006)return [0x11,0xce,0x52,0xc3,0,0x40][pc-0x3000];
+  });
+  const base=call.save(),empty=ram.slice();
+  for(const hp of [null,5001,5000,4999]){
+    let phase=0;
+    if(hp!==null){
+      check.ram[0xd50a]=255;
+      check.ram[0xcfc0]=1;
+      check.ram.set([hp,hp>>8],0xd541);
+      check.call(0x3000);
+      phase=check.ram[0xcfc0];
+      assert.equal(phase,hp<=5000?2:1);
+    }
+    call.restore(base);
+    ram.set(empty);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram[0xff8b]=1;
+    ram[0xd500]=ram[0xd501]=1;
+    ram[0xd50a]=255;
+    call(0x4038);
+    ram.set([0,5,255],0xd803);
+    ram[0xd000]=ram[0xd001]=1;
+    ram[0xd042]=4;
+    if(hp!==null)ram.set([hp,hp>>8],0xd541);
+    ram[0xd543]=0xfd;
+    ram[0xcfc0]=phase;
+    log.length=0;
+    assert.throws(()=>call(0x417b),e=>e===end);
+    assert.deepEqual(log,[[0x15],[0],[0x19,0x5d3c,0x5d87,0x5dce,0x5fbc]][phase]);
+    if(phase===2)assert.equal(ram[0xffb2],0x26);
+  }
+});

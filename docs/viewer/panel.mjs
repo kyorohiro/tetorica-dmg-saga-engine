@@ -144,7 +144,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       const changes=hp.map((h,i)=>h?'味方'+(i+1)+'　'+h+' → '+t.remaining[i]:'').filter(Boolean);
       result.textContent=changes.join('　／　')+'　'+(t.victory?'勝利':'敗北')+
         '（アポロン単独）　次の C0A5 $'+hex(t.seed)+
-        (t.protectedParty?'　味方5 は HP 0 でも D401 は 1 のまま。':'');
+        (t.protectedParty?'　味方5 は HP 0 でも D401 は 1 のまま。戦闘 80 の確認例では勝利処理で HP 1 に戻り、復帰後の会話（0B:653B · 14 00 00）で離脱。':'');
     }
     return {panel,update};
   }

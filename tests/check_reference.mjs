@@ -123,7 +123,9 @@ try {
   assert.match(await resource.textContent(),/味方5　250 → 0　敗北/);
   await resource.getByLabel('味方5 HP').fill('950');
   assert.match(await resource.textContent(),/味方5　950 → 2　勝利/);
+  assert.doesNotMatch(await resource.textContent(),/0B:653B/);
   await resource.getByLabel('味方1',{exact:true}).check();
+  assert.match(await resource.textContent(),/勝利処理で HP 1 .*0B:653B .*離脱/);
   assert.match(await resource.textContent(),/味方1　250 → 250.*味方5　950 → 0　勝利/);
   await resource.getByLabel(/CFC0/).uncheck();
   assert.equal(await resource.getByLabel('乱数位置 C0A5').isVisible(),false);

@@ -2626,13 +2626,15 @@ test('Local SM83: approaches to 00:5C before recruitment',local,async()=>{
   assert.deepEqual(approaches,[['06:AE',63,0x5c,0x6af],['06:C4',63,0x5c,0x6af]]);
 });
 
-test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,async()=>{
+test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo FC return',local,async()=>{
   const calls=[];
   const dialogue=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570]);
   let talking=false,terrain,fieldKeys;
   const battles=[], inventoryChanges=[];
   let south=false, encounters=0, victories=0;
   let branchProbe=false;
+  let apollo=false;
+  const handoff=[];
   const boundary=Error('00:4D branch');
   const {rom,ram,call}=await routeMachine((pc,r,bank)=>{
     if(south){
@@ -2656,6 +2658,37 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     if(pc===0x190f){
       battles.push(r[0xc7f3]);
       return 0xc9;
+    }
+    // One 06:B7 route runs the final action instead of assuming victory.
+    if(apollo){
+      const state=()=>[r[0xc2f6]>>4,r[0xc2fc]&15,r[0xc287]+256*r[0xc288]];
+      if(bank===13 && pc===0x4000){
+        assert.equal(r[0xc7f3],0x80);
+        terrain=r.slice(0xd000,0xe000);
+        r.fill(0,0xd000,0xe000);
+        for(let p=0xd000;p<=0xd400;p+=256){
+          r[p]=r[p+1]=1;
+          r[p+42]=255;
+          r[p+65]=100;
+        }
+        r.set(r.subarray(0xc287,0xc289),0xd441);
+        r[0xd500]=r[0xd501]=r[0xcfc0]=1;
+        r[0xd50a]=0xfe;
+        r[0xd543]=0xfc;
+        r[0xd545]=9;
+        r.set([0,5,255],0xd803);
+      }
+      if(bank===13 && pc>=0x4000 && pc<=0x4002) return [0xc3,0x7b,0x41][pc-0x4000];
+      if(bank===12 && [0x20,0x1e0,0x1e3].includes(pc)) return 0xc9;
+      if(bank===13 && pc===0x4274)
+        handoff.push([pc,...state(),r[0xd401],r[0xd441]+256*r[0xd442]]);
+      if(bank===13 && pc===0x437e) return rom[0x3437e]; // keep party writeback
+      if(pc===0xf10) handoff.push([pc,...state()]);
+      if(pc===0x65e){
+        const next=r[0xffa2]+256*r[0xffa3];
+        if((bank===11 && [0x6515,0x653e,0x6544,0x66c7].includes(next)) ||
+           (bank===10 && next===0x728d)) handoff.push([next,...state()]);
+      }
     }
     // Use the same post-action victory fixture as 00:84.
     if(bank===13){
@@ -2870,6 +2903,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     walk('UUUUUULUULUUUUULUULLUUUUUUUUUULUUUUUUURRUUURRUUURR');
     assert.deepEqual(location(),[0x6233,32,13]);
     assert.equal(ram[0xc302],via?0xe0:0xd0);
+    apollo=id===0xb7 && total===1 && !via;
     walk('U');
     ram[0xff89]=1;
     talking=true;
@@ -2893,6 +2927,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     assert.deepEqual([ram[0xc2f6]>>4,ram[0xc2fc],ram[0xc354]],[11,progress+4,0]);
     assert.deepEqual([...ram.slice(0xc293,0xc295)],[0x7c,1]);
     assert.equal(ram[0xc302],via?0xf0:0xe0);
+    apollo=false;
     if(south){
       assert.deepEqual(inventoryChanges,[
         [0x85,0x3fbf,id===0xa3?total+8:total],[0x85,0x3fcd,0],
@@ -2937,6 +2972,11 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55',local,as
     }
     talking=false;
   }
+  // PC or next event byte, state 00, state 0D, field HP, [battle active, battle HP].
+  assert.deepEqual(handoff,[
+    [0x4274,10,0,700,1,0],[0xf10,10,0,1],[0x6515,10,1,1],
+    [0x653e,0,1,1],[0x6544,0,2,1],[0x66c7,0,3,1],[0x728d,11,4,1]
+  ]);
   assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat()]);
 });
 

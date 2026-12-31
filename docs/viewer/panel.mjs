@@ -307,8 +307,10 @@ export function projectPanel({selectMap,current,previewScript}) {
       const who=n=>n?hex(n)+' '+project.files.get('party/'+hex(n)+'.json').name:'なし';
       const describe=s=>s.member!=null?'加入データ $'+hex(s.member):
         s.encounter!=null?'戦闘 $'+hex(s.encounter):who(s.value)+' → '+who(s.after);
-      for(const route of data.transitions)
-        row(button('イベント '+route.event,()=>openRoute(route)),route.timeline.map(describe).join(' · '));
+      for(const route of data.transitions){
+        const flow=route.timeline.map(describe).join(' · ');
+        row(button('イベント '+route.event,()=>openRoute(route)),...(route.approach?[route.approach]:[]),flow);
+      }
     }
     out.append(element('h2','加入・再設定の参照元 · '+data.recruitments.length),
       element('p','入口を選ぶと、下記の仮定で状態 00 の変更と命令 38 を表示します。実際の到達条件は未確認です。'));

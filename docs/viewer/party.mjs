@@ -63,12 +63,13 @@ export function indexRecruitments(files,rom) {
 // JP Rev 0 experiments in tests/item_runtime.test.mjs. These are inputs to
 // separate script previews, not a simulated route between the maps.
 export function partyTransitions(files,rom) {
-  for(const [map,type,number,initial,battle] of [
+  for(const [map,type,number,initial,battle,approach] of [
     ['524A',1,0x76,{4:1}],
     ['524A',1,0xec,{0:5,4:2},true],
     ['547F',1,0x93,{4:5}],
-    ['54FE',1,0x98,{0:6,4:5,6:5},true],
-    ['54FE',0,9,{0:6,4:5,6:5},true],
+    // tests/travel_42.test.mjs checks the terrain trigger before NPC 3.
+    ['54FE',0,9,{0:6,4:5,6:5},true,'地形 (17,9) · 05:ED から左10、上5で起動。状態 07 が 0〜2 なら加入処理へ。'],
+    ['54FE',1,0x98,{0:6,4:5,6:5},true,'NPC 3 (17,6) · 状態 07 が 0〜1 で配置。会話は直接実行のみ。'],
     ['6010',0,0x85,{4:7,6:5,7:6,14:8},true]
   ]) {
     const events=files.get('events/'+map+'.json');
@@ -79,7 +80,7 @@ export function partyTransitions(files,rom) {
     const {steps}=dialogue(rom,entry,Object.assign(new Uint8Array(32),initial),answers);
     const selection=steps.filter(s=>s.id===0 && s.after!=null || s.member!=null || s.encounter!=null);
     const transitions=selection.filter(s=>s.id===0);
-    const route={map,eventIndex,event:hex(type)+':'+hex(number),initial,answers,inputs,
+    const route={map,eventIndex,approach,event:hex(type)+':'+hex(number),initial,answers,inputs,
       selection:selection.map(({bank,pc})=>({bank,pc})),
       timeline:selection.map(({value,after,member,encounter})=>({value,after,member,encounter}))};
     for(const state of new Set(transitions.flatMap(s=>[s.value,s.after]))) {

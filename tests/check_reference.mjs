@@ -171,6 +171,11 @@ try {
   await page.click('[data-view=party]');
   await page.click('[data-path="party/06.json"]');
   assert.match(await resource.textContent(),/06 ちちおや → なし.*なし → 07 リン.*加入データ .E7.*戦闘 .88.*07 リン → なし/);
+  assert.match(await resource.textContent(),/地形 .*左10、上5.*状態 07 が 0〜2.*NPC 3 .*直接実行のみ/);
+  await click('イベント 00:09');
+  assert.equal(await page.textContent('#path'),'events/54FE.json');
+  assert.match(await resource.textContent(),/0B:4743/);
+  await click('06 · ちちおや');
   await click('イベント 01:98');
   assert.equal(await page.textContent('#path'),'events/54FE.json');
   assert.equal(await resource.locator('details[open] mark').count(),5);

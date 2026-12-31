@@ -18,6 +18,7 @@
 </div>
 <div id="party"></div>
 <div id="speech" role="status"></div>
+<button data-key="target" aria-keyshortcuts="t" hidden>T　ねらう敵を変更</button>
 <div id="skillBar" hidden><button data-key="skill" aria-keyshortcuts="b"></button> <span id="skillEffect"></span></div>
 <div class="controls">
 <div class="pad">
@@ -115,7 +116,9 @@
 <section>
 <div class="bar"><label>地図 <select id="editMap"></select></label><input id="mapName" aria-label="地図名" maxlength="40"></div>
 <div class="bar"><label>花畑の敵 <select id="encounterEnemy"></select></label>
+<label>お供 <select id="encounterPartner"></select></label>
 <label>出現率（%） <input id="encounterChance" type="number" min="1" max="100"></label></div>
+<small>お供を含めて全員を倒すと、先頭の敵の報酬が手に入ります。</small>
 <div class="bar"><button id="addMap">＋ 地図</button><button id="copyMap">複製</button><button id="removeMap">地図を削除</button><small id="mapCount"></small><label id="lampPreviewLabel" hidden><input type="checkbox" id="lampPreview"> 点灯プレビュー</label></div>
 <div id="brushes" class="bar"></div>
 <div class="board"><canvas id="preview" width="256" height="160" aria-hidden="true"></canvas><div id="cells"></div></div>

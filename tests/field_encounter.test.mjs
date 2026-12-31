@@ -11,7 +11,7 @@ async function run(w=adventure){
   const s=start(w);
   return keys=>{
     for(const ch of keys){
-      const key=({a:'action',r:'right',l:'left',d:'down',u:'up',p:'pause',s:'step',h:'herb'})[ch];
+      const key=({a:'action',t:'target',b:'skill',r:'right',l:'left',d:'down',u:'up',p:'pause',s:'step',h:'herb'})[ch];
       input(w,s,key);
       c.send(key);
       assert.ok(c.check(s),key);
@@ -86,4 +86,73 @@ test('scripted victory gives equipment before the next HAS, including without XP
   assert.equal(s.dialogue,'おの');
   assert.equal(s.equipped,'axe');
   assert.equal(s.loot,'axe');
+});
+
+test('cape pair targets without spending turns, retries both and pays only on full victory',async()=>{
+  const go=await run();
+  const s=go('aaa'+'r'.repeat(12)+'d');
+  assert.equal(s.battle.partner.name,'小ガニ');
+  go('ptp');
+  assert.equal(s.battle.target,false);
+  go('t');
+  assert.equal(s.battle.turn,1);
+  go('a');
+  assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.hp],[12,3,6]);
+  go('a');
+  assert.deepEqual([s.battle.target,s.battle.partnerHp,s.battle.hp,s.xp],[false,0,0,0]);
+  go('a');
+  assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.hp],[12,6,9]);
+  go('arala');
+  assert.deepEqual([s.battle.hp,s.battle.enemy,s.battle.partnerHp],[3,3,6]);
+  go('a');
+  assert.deepEqual([s.battle.hp,s.battle.target,s.xp],[2,true,0]);
+  go('aa');
+  assert.equal(s.battle,undefined);
+  assert.deepEqual([s.gold,s.xp,s.loot],[12,10,undefined]);
+});
+
+test('defeating the leader first keeps the partner active and retargets after a parry',async()=>{
+  const w=structuredClone(adventure);
+  w.combat.enemies[0].hp=8;
+  const go=await run(w);
+  const s=go('aaarruaa'+'r'.repeat(10)+'d');
+  go('ba');
+  assert.deepEqual([s.battle.hp,s.battle.enemy,s.battle.partnerHp],[8,3,6]);
+  go('ra');
+  assert.deepEqual([s.battle.enemy,s.battle.target,s.gold,s.xp],[0,true,0,0]);
+  go('t');
+  assert.equal(s.battle.target,true);
+  go('laa');
+  assert.equal(s.battle,undefined);
+  assert.deepEqual([s.gold,s.xp],[12,10]);
+});
+
+test('partner references survive enemy deletion and reject invalid slots',()=>{
+  const w=structuredClone(adventure);
+  delete w.maps.river.encounter;
+  w.scripts={};
+  const d=enemyDraft(w);
+  assert.equal(d.remove(2),false);
+  assert.equal(d.remove(1),true);
+  d.commit();
+  assert.equal(w.maps.cape.encounter.partner,1);
+  for(const partner of [-1,3,0.5,null]){
+    const invalid=structuredClone(adventure);
+    invalid.maps.cape.encounter.partner=partner;
+    assert.throws(()=>parseProject(JSON.stringify(invalid)),/花畑/);
+  }
+});
+
+test('both party members focus the same foe while enemies can attack separate members',async()=>{
+  const w=structuredClone(adventure);
+  w.scripts.guard=[['SET','light'],['END']];
+  w.maps.river.encounter={enemy:0,partner:2,chance:100};
+  w.combat.enemies[2].moves[0].target='ally';
+  const go=await run(w);
+  const s=go('adta');
+  assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.hp,s.battle.allyHp],[12,2,7,7]);
+  go('urt');
+  assert.equal(s.battle.allyGuard,true);
+  go('ura');
+  assert.deepEqual([s.battle.enemy,s.battle.partnerHp,s.battle.hp,s.battle.allyHp],[9,2,7,7]);
 });

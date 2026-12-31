@@ -48,6 +48,7 @@ test('legacy battle and customized one-move enemy both replay through WASM',asyn
     if(legacy){
       delete w.combat;
       delete w.maps.river.encounter;
+      delete w.maps.cape.encounter;
       w.scripts.smith=w.scripts.armorer=[['END']];
       w.scripts.inn=[['END']];
       w.scripts.shop=[['END']];
@@ -119,6 +120,7 @@ test('old ally without HP still assists on guard and accepts vertical commands',
 
 test('enemy edits stay local until accepted and preserve BATTLE references across deletions',()=>{
   const w=structuredClone(adventure);
+  w.maps.cape.encounter.partner=3;
   w.combat.enemies.splice(1,0,structuredClone(w.combat.enemies[0]));
   const battle=w.scripts.guard.findIndex(([op])=>op==='BATTLE');
   w.scripts.guard[battle]=['BATTLE',2];

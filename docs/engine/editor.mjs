@@ -456,21 +456,29 @@ export function editProject(world,map,apply){
     refresh();
     showScript(npc?.script??('<>'.includes(tool)?exitFor(m,tool):script));
   }
-  const foe=$('encounterEnemy'),chance=$('encounterChance');
+  const foe=$('encounterEnemy'),partner=$('encounterPartner'),chance=$('encounterChance');
   function refreshEncounter(){
     const e=current().encounter;
     foe.replaceChildren(new Option('なし',''));
     draft.combat?.enemies.forEach((enemy,i)=>foe.add(new Option(i+' · '+enemy.name,i)));
     foe.disabled=!draft.combat;
     foe.value=e?.enemy??'';
+    partner.replaceChildren(...Array.from(foe.options,o=>new Option(o.text,o.value)));
+    partner.disabled=!e;
+    partner.value=e?.partner??'';
     chance.disabled=!e;
     chance.value=e?.chance??'';
   }
   foe.onchange=()=>{
     const m=current();
     if(foe.value==='') delete m.encounter;
-    else m.encounter={enemy:Number(foe.value),chance:m.encounter?.chance??30};
+    else m.encounter={chance:30,...m.encounter,enemy:Number(foe.value)};
     refreshEncounter();
+  };
+  partner.onchange=()=>{
+    const e=current().encounter;
+    if(partner.value==='') delete e.partner;
+    else e.partner=Number(partner.value);
   };
   chance.oninput=()=>current().encounter.chance=chance.valueAsNumber;
   function refresh(){

@@ -112,7 +112,7 @@ export function scene(ctx,s,menu,offer,loot){
     rect(56,y+1,94,5,3);
     rect(57,y+2,Math.round(92*value/max),3,1);
   }
-  meter(9,b.foe.kana,b.enemy,b.foe.hp);
+  if(!b.partner) meter(9,b.foe.kana,b.enemy,b.foe.hp);
   function member(y,ally,hp,max,guard){
     const chosen=b.selectAlly===ally&&hp;
     const target=targetsAlly(b)===ally&&hp;
@@ -126,9 +126,25 @@ export function scene(ctx,s,menu,offer,loot){
   }
   member(b.allyMax?72:84,false,b.hp,b.team.hp,b.guard);
   if(b.allyMax) member(88,true,b.allyHp,b.allyMax,b.allyGuard);
-  const dots=b.foe.pixels??enemyPixels(spriteFor(b.foe,b.index));
-  for(let i=0;i<dots.length;i++) if(dots[i]!=='0')
-    rect(32+i%32*3,24+(i>>5)*3,3,3,3-Number(dots[i]));
+  function sprite(foe,index,x,y,scale){
+    const dots=foe.pixels??enemyPixels(spriteFor(foe,index));
+    for(let i=0;i<dots.length;i++) if(dots[i]!=='0')
+      rect(x+i%32*scale,y+(i>>5)*scale,scale,scale,3-Number(dots[i]));
+  }
+  if(b.partner){
+    function side(x,foe,index,hp,selected){
+      if(!hp) return;
+      if(selected) for(let i=-3;i<=3;i++) rect(x+2,12+i,4-Math.abs(i),1);
+      label(x+10,9,foe.kana);
+      label(x+73-8*String(hp).length,9,String(hp));
+      rect(x+7,19,66,6);
+      rect(x+8,20,64,4,3);
+      rect(x+8,20,Math.ceil(64*hp/foe.hp),4,1);
+      sprite(foe,index,x+8,29,2);
+    }
+    side(0,b.foe,b.index,b.enemy,!b.target);
+    side(80,b.partner,b.partnerIndex,b.partnerHp,b.target);
+  }else sprite(b.foe,b.index,32,24,3);
   if(!alive(b)) return message('たおれた！\nもういちど いどむ');
   const attack=b.selected&&!b.selectAlly?'わざ  ':'たたかう';
   message(move(b).cue+'\n '+attack+'  まもる'+(s.medicine?'   くすり':''));

@@ -114,7 +114,7 @@ export function parseProject(text){
       m.rows.every(r=>typeof r==='string'&&/^[.~Tf:<>=HL]{16}$/.test(r)),key+' の地図（16 × 10）');
     if('encounter' in m){
       const e=m.encounter;
-      check(fields(e,['enemy','chance'])&&Number.isInteger(e.enemy)&&e.enemy>=0&&e.enemy<w.combat?.enemies.length&&
+      check(fields(e,['enemy','partner','chance'])&&(!('partner' in e)||(Number.isInteger(e.partner)&&e.partner>=0&&e.partner<w.combat?.enemies.length))&&Number.isInteger(e.enemy)&&e.enemy>=0&&e.enemy<w.combat?.enemies.length&&
         Number.isInteger(e.chance)&&e.chance>=1&&e.chance<=100,key+' の花畑の敵・出現率');
     }
     check(!('npc' in m && 'npcs' in m) && (!('npcs' in m)||Array.isArray(m.npcs)) &&

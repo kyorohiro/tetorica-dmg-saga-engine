@@ -1,5 +1,5 @@
 import {battle,fight,weapons,give} from './combat.mjs';
-export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','skill','removeArmor','unequip',
+export const fieldKeys=w=>['up','down','left','right','action','pause','step','herb','skill','target','removeArmor','unequip',
   ...Object.keys(w.state.items).map(id=>'equip:'+id)];
 export const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 
@@ -159,7 +159,7 @@ function interact(world,s,key) {
       // Advance only for a successful step onto a flower in an encounter area.
       if(tile==='f'&&m.encounter){
         s.rng=(25173*s.rng+13849)&65535;
-        if(s.rng*100<m.encounter.chance*65536) s.battle=battle(world,s,m.encounter.enemy);
+        if(s.rng*100<m.encounter.chance*65536) s.battle=battle(world,s,m.encounter.enemy,m.encounter.partner);
       }
     }
     else s.hint='ここは通れません。';

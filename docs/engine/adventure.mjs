@@ -16,6 +16,7 @@ story.scripts.axe=[
   ['SAY','からっぽだ。'],['END']
 ];
 const cape=story.maps.cape;
+cape.encounter={enemy:0,partner:2,chance:100};
 cape.npcs=[cape.npc,{name:'宿屋',script:'inn',x:9,y:6},{name:'薬屋',script:'shop',x:8,y:6}];
 cape.npcs.push({kind:'chest',name:'斧の宝箱',script:'axe',openWhen:'axe',x:7,y:6});
 story.state.items.sword='剣';

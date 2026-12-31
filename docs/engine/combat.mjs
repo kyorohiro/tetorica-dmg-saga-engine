@@ -5,7 +5,8 @@ const classic={hp:9,attack:3,enemies:[{name:'潮ガニ',kana:'しおがに',hp:1
 ]}]};
 export const rules=w=>w.combat??classic;
 export const spriteFor=(enemy,index)=>enemy.sprite??(index===1?'rock':'crab');
-export const move=b=>b.foe.moves[(b.turn-1)%b.foe.moves.length];
+export const focus=b=>b.target?b.partner:b.foe;
+export const move=(b,foe=focus(b))=>foe.moves[(b.turn-1)%foe.moves.length];
 export const weapons=w=>w.combat?.weapons??(w.combat?.weapon?[w.combat.weapon]:[]);
 export const skills={
   parry:{code:1,name:'受け流し',kana:'うけながし',effect:'攻撃し、自分への一撃を防ぐ'},
@@ -27,26 +28,31 @@ export function party(w,s){
     hp:hp+gains*(growth?.hp??0),attack:attack+(weapon?.attack??0)+gains*(growth?.attack??0),
     assist:joined?ally.attack:0,level:1+gains};
 }
-export function battle(w,s,index=0){
+export function battle(w,s,index=0,partnerIndex){
+  const partner=rules(w).enemies[partnerIndex];
   const foe=rules(w).enemies[index],team=party(w,s);
   const allyMax=team.assist?rules(w).ally.hp??0:0;
-  return {index,foe,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
+  return {index,foe,partnerIndex,partner,partnerHp:partner?.hp??0,target:false,team,skill:equipped(w,s)?.skill,selected:false,spent:false,hp:Math.max(1,team.hp-s.wounds),enemy:foe.hp,turn:1,guard:false,
     allyMax,allyHp:allyMax,allyGuard:false,selectAlly:false,heal:null,stock:s.medicine};
 }
 export const alive=b=>!!(b?.hp||b?.allyHp);
-export const targetsAlly=b=>!b.hp||!!(b.allyHp&&move(b).target==='ally');
+export const targetsAlly=(b,foe=focus(b))=>!b.hp||!!(b.allyHp&&move(b,foe).target==='ally');
 export function fight(w,s,key){
   const b=s.battle;
   if(!alive(b)){
     if(key==='action'){
       s.medicine=b.stock;
-      s.battle=battle(w,s,b.index);
+      s.battle=battle(w,s,b.index,b.partnerIndex);
     }
     return;
   }
   const ally=b.selectAlly,guard=ally?'allyGuard':'guard';
   delete b.notice;
   if(key!=='action'){
+    if(key==='target'){
+      if(b.enemy&&b.partnerHp) b.target=!b.target;
+      return;
+    }
     if(key==='skill'&&!ally&&b.skill&&!b.spent){
       b.selected=!b.selected;
       b.guard=false;
@@ -66,6 +72,7 @@ export function fight(w,s,key){
     }
     return;
   }
+  const target=b.target?'partnerHp':'enemy';
   const action=move(b),hitAlly=targetsAlly(b);
   if(b.heal!==null){
     const heal=w.combat.medicine.heal;
@@ -77,12 +84,13 @@ export function fight(w,s,key){
   if(skill){
     b.spent=true;
     b.selected=false;
-    if(skill==='double') b.enemy-=b.team.attack;
+    if(skill==='double') b[target]-=b.team.attack;
   }
-  if(b.hp&&b.heal!==false&&(!b.guard||(!hitAlly&&action.counter))) b.enemy-=b.team.attack;
+  if(b.hp&&b.heal!==false&&(!b.guard||(!hitAlly&&action.counter))) b[target]-=b.team.attack;
   // Older projects use a passive assist without individual HP.
-  if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b.enemy-=b.team.assist;
-  if(b.enemy<=0){
+  if((!b.allyMax||b.allyHp)&&b.heal!==true&&(!b.allyGuard||(hitAlly&&action.counter))) b[target]-=b.team.assist;
+  b[target]=Math.max(0,b[target]);
+  if(!b.enemy&&!b.partnerHp){
     const gold=s.gold;
     const drop=b.foe.drop;
     if(drop&&!s.items.includes(drop)){
@@ -102,9 +110,18 @@ export function fight(w,s,key){
     delete s.battle;
     return;
   }
-  if(hitAlly){
-    if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-action.damage);
-  }else if(!b.guard&&skill!=='parry') b.hp=Math.max(0,b.hp-Math.max(1,action.damage-b.team.defense));
+  if(!b[target]) b.target=!b.target;
+  let parry=skill==='parry';
+  for(const foe of [b.enemy&&b.foe,b.partnerHp&&b.partner]){
+    if(!foe||!alive(b)) continue;
+    const damage=move(b,foe).damage;
+    if(targetsAlly(b,foe)){
+      if(!b.allyGuard) b.allyHp=Math.max(0,b.allyHp-damage);
+    }else if(!b.guard){
+      if(parry) parry=false;
+      else b.hp=Math.max(0,b.hp-Math.max(1,damage-b.team.defense));
+    }
+  }
   b.heal=null;
   if(!b.hp||!b.allyHp) b.selectAlly=!!b.allyHp;
   b.turn++;
@@ -119,10 +136,12 @@ export function combatBytes(w,bits){
   const gold=xp+16,encounters=gold+8;
   const skillOffset=encounters+16*2;
   const dropOffset=skillOffset+16;
-  const bytes=new Uint8Array(dropOffset+8);
+  const partners=dropOffset+8;
+  const bytes=new Uint8Array(partners+16);
   bytes.set(enemies.map(e=>slot(e.drop)),dropOffset);
   bytes.set(enemies.map(e=>e.gold??w.combat?.reward??0),gold);
   Object.values(w.maps).forEach(({encounter},i)=>{
+    if(encounter?.partner!==undefined) bytes[partners+i]=encounter.partner+1;
     if(encounter) bytes.set([encounter.enemy,encounter.chance],encounters+i*2);
   });
   if(growth?.thresholds){

@@ -159,6 +159,9 @@ function render(previous=s){
   ].filter(Boolean).join(' · '):'';
   control('pause').disabled=!!s.cleared;
   control('action').textContent=s.cleared?'A　タイトルへ':b?(alive(b)?'A　決定':'A　再挑戦'):'A　調べる / 次へ';
+  const target=control('target');
+  target.hidden=!alive(b)||!b.partner;
+  target.disabled=target.hidden||s.paused||!b.enemy||!b.partnerHp;
   const skill=skills[b?.skill];
   $('#skillBar').hidden=!skill||!alive(b);
   if(skill){
@@ -171,8 +174,14 @@ function render(previous=s){
     for(const button of document.querySelectorAll('.pad button')) button.disabled=!alive(b)||s.paused;
     control('action').disabled=!!b&&s.paused;
     control('step').disabled=true;
+    function forecast(foe,hp,right){
+      if(!hp) return '';
+      const side=b.partner?((b.target===right?'▶ ':'')+(right?'右 ':'左 ')):'';
+      return side+foe.name+' '+hp+'/'+foe.hp+' → '+(targetsAlly(b,foe)?c.ally.name:'あなた')+
+        (b.partner?' '+move(b,foe).cue:'');
+    }
     const status=s.cleared?'クリア · A でタイトルへ':!alive(b)?'敗北 · A で再挑戦':
-      (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+b.foe.name+' '+b.enemy+'/'+b.foe.hp+' → '+(targetsAlly(b)?c.ally.name:'あなた')+
+      (s.event?'':'花畑 · ')+'第'+b.turn+'ターン · '+[forecast(b.foe,b.enemy,false),forecast(b.partner,b.partnerHp,true)].filter(Boolean).join(' / ')+
       ' · HP '+b.hp+'/'+team.hp+(b.allyMax?' · '+c.ally.name+' '+b.allyHp+'/'+b.allyMax:'')+
       '\n'+(b.allyMax?'↑ 交代 / ':'')+'← 攻撃 / → 防御'+(c?.medicine?' / ↓ 薬草':'')+
       ' · '+(b.notice??((b.selectAlly?c.ally.name:'あなた')+' '+(!b.selectAlly&&b.selected?skill.name:b.heal===b.selectAlly?'薬草':(b.selectAlly?b.allyGuard:b.guard)?'防御':'攻撃')));
@@ -322,6 +331,10 @@ document.addEventListener('keydown',event=>{
   }
   if((event.target.matches('input') && event.key.startsWith('Arrow')) || event.ctrlKey||event.metaKey||event.altKey) return;
   if(event.key==='Enter' && event.target.matches('button')) return;
+  if(event.key==='t'||event.key==='T'){
+    if(!event.repeat&&!control('target').disabled) send('target');
+    return;
+  }
   if(event.key==='b'||event.key==='B'){
     if(!event.repeat&&!$('#skillBar').hidden&&!control('skill').disabled) send('skill');
     return;

@@ -17,7 +17,9 @@ export function enemyDraft(world){
     });
   }
   for(const {name,encounter} of Object.values(world.maps??{})){
-    if(encounter) refs.push({encounter,enemy:list[encounter.enemy],label:name+'の花畑'});
+    if(encounter) for(const slot of ['enemy','partner']){
+      if(slot in encounter) refs.push({encounter,slot,enemy:list[encounter[slot]],label:name+'の花畑'});
+    }
   }
   const uses=enemy=>refs.filter(r=>r.enemy===enemy).map(r=>r.label);
   function remove(i){
@@ -27,8 +29,8 @@ export function enemyDraft(world){
   }
   function commit(){
     world.combat=combat;
-    for(const {row,enemy,encounter} of refs){
-      if(encounter) encounter.enemy=list.indexOf(enemy);
+    for(const {row,enemy,encounter,slot} of refs){
+      if(encounter) encounter[slot]=list.indexOf(enemy);
       else if(row.length>1) row[1]=list.indexOf(enemy);
     }
   }

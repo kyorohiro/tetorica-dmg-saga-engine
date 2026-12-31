@@ -27,6 +27,9 @@ static int gains(const unsigned char *c,const Field *s){
 static void battle(const World *w,Field *s,int id) {
     const unsigned char *c=w->combat;
     s->foe=id;
+    s->target=false;
+    s->partner=s->script==NO_SCRIPT?c[PARTNER_OFFSET+s->map]:0;
+    s->partner_hp=s->partner?enemy(w,s->partner-1)[0]:0;
     s->hp=c[0]+gains(c,s)*c[7];
     s->hp-=s->wounds;
     if(s->hp<1) s->hp=1;
@@ -140,7 +143,7 @@ void field_input(const World *w, Field *s, enum Key key) {
     s->moved=0;
     if(s->cleared) return;
     if(key>=REMOVE_ARMOR && key<=EQUIP_LAST){
-        if(s->paused || s->enemy || s->script!=NO_SCRIPT) return;
+        if(s->paused || s->turn || s->script!=NO_SCRIPT) return;
         if(key==REMOVE_ARMOR){ s->armor=0; return; }
         int slot=key-UNEQUIP;
         if(slot && defense(w,slot) && (s->items & (1u<<(slot-1)))) s->armor=slot;
@@ -148,7 +151,7 @@ void field_input(const World *w, Field *s, enum Key key) {
         return;
     }
     if(key==HERB){
-        if(!s->paused && !s->enemy && s->script==NO_SCRIPT && s->medicine && s->wounds && w->combat && w->combat[11]){
+        if(!s->paused && !s->turn && s->script==NO_SCRIPT && s->medicine && s->wounds && w->combat && w->combat[11]){
             s->wounds-=w->combat[11];
             if(s->wounds<0) s->wounds=0;
             s->medicine--;
@@ -188,7 +191,7 @@ void field_input(const World *w, Field *s, enum Key key) {
             return;
         }
         s->service=s->price=s->choice=s->receipt=0;
-    } else if(s->enemy){
+    } else if(s->turn){
         if(key==PAUSE) { s->paused=!s->paused; return; }
         if(s->paused) return;
         if(!s->hp && !s->ally_hp){
@@ -198,7 +201,12 @@ void field_input(const World *w, Field *s, enum Key key) {
             }
             return;
         }
-        const unsigned char *c=w->combat,*e=enemy(w,s->foe);
+        const unsigned char *c=w->combat,*e=enemy(w,s->target?s->partner-1:s->foe);
+        int *target=s->target?&s->partner_hp:&s->enemy;
+        if(key==TARGET){
+            if(s->enemy && s->partner_hp) s->target=!s->target;
+            return;
+        }
         const int skill=s->equipped?c[SKILL_OFFSET+s->equipped-1]:0;
         int max_hp=c[0]+gains(c,s)*c[7];
         if(key!=ACTION){
@@ -237,22 +245,31 @@ void field_input(const World *w, Field *s, enum Key key) {
             s->medicine--;
         }
         if(field_enabled(s,c[2]) && (!c[9] || s->ally_hp) && s->heal!=2 &&
-           (!s->ally_guard || (ally && counter))) s->enemy-=c[3];
+           (!s->ally_guard || (ally && counter))) *target-=c[3];
         int use=s->skill_selected?skill:0;
         if(use) s->skill_spent=true;
         s->skill_selected=false;
         if(s->hp && s->heal!=1 && (!s->guard || (!ally && counter))){
             int attack=c[1]+bonus(w,s->equipped)+gains(c,s)*c[8];
-            s->enemy-=attack*(use==2?2:1);
+            *target-=attack*(use==2?2:1);
         }
         s->heal=0;
-        if(s->enemy>0){
-            int *hp=ally?&s->ally_hp:&s->hp;
-            if(!(ally?s->ally_guard:(s->guard || use==1))){
-                int damage=move[0]-(ally?0:defense(w,s->armor));
+        if(*target<0) *target=0;
+        if(s->enemy || s->partner_hp){
+            if(!*target) s->target=!s->target;
+            bool parry=use==1;
+            for(int i=0;i<2 && (s->hp || s->ally_hp);i++){
+                if(!(i?s->partner_hp:s->enemy)) continue;
+                const unsigned char *attacker=enemy(w,i?s->partner-1:s->foe);
+                const unsigned char *strike=attacker+2+2*((s->turn-1)%attacker[1]);
+                bool hit_ally=!s->hp || (s->ally_hp && (strike[1]&2));
+                if(hit_ally?s->ally_guard:s->guard) continue;
+                if(!hit_ally && parry){ parry=false; continue; }
+                int *hp=hit_ally?&s->ally_hp:&s->hp;
+                int damage=strike[0]-(hit_ally?0:defense(w,s->armor));
                 *hp-=damage>0?damage:1;
+                if(*hp<0) *hp=0;
             }
-            if(*hp<0) *hp=0;
             if(!s->hp || !s->ally_hp) s->select_ally=s->ally_hp>0;
             s->turn++;
             return;
@@ -267,6 +284,8 @@ void field_input(const World *w, Field *s, enum Key key) {
             if(s->gold>9999) s->gold=9999;
             s->wounds=max_hp-(s->hp?s->hp:1);
         }
+        s->partner=0;
+        s->target=false;
         s->skill_spent=false;
         s->foe=s->enemy=s->hp=s->turn=s->ally_hp=s->stock=0;
         s->guard=s->select_ally=s->ally_guard=false;
@@ -281,5 +300,5 @@ void field_input(const World *w, Field *s, enum Key key) {
         if (key!=ACTION || s->paused) return;
         s->dialogue=false;
     } else if (s->script==NO_SCRIPT) interact(w,s,key);
-    while (s->script!=NO_SCRIPT && !s->paused && !s->service && !s->enemy && !s->dialogue) execute(w,s);
+    while (s->script!=NO_SCRIPT && !s->paused && !s->service && !s->turn && !s->dialogue) execute(w,s);
 }

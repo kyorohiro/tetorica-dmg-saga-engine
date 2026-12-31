@@ -111,21 +111,45 @@ export function projectPanel({selectMap,current,previewScript}) {
     return button('敵 '+hex(n)+' · '+project.files.get(path).name,()=>show('enemies',path));
   }
   function choices(enemy) {
-    const trials=Array.from({length:256},(_,i)=>enemyAction(project.rom,enemy,i));
+    const options={party:15,turn:0,cfc0:0};
+    let trials;
     const labels=['味方1','味方2','味方3','味方4','味方5','敵組1','敵組2','敵組3','全体指定 08','全体指定 09'];
     const name=n=>hex(n)+' · '+abilityRecord(project.rom,n).name;
     const special=enemy.id===0xfe;
     out.append(element('h2','行動選択 · 処理 02'),
-      element('p','敵 1 体、味方 4 人、状態異常なし。乱数の開始位置 256 通りの集計です。実戦の確率とは異なります。'));
-    if(special) out.append(element('p','専用分岐 · D848 が 0 の場合。能力枠の番号から技を選びません。'));
-    for(const n of [...new Set(trials.map(t=>t.slot))].sort((a,b)=>a-b)) {
-      const selected=trials.filter(t=>t.slot===n);
-      const counts=labels.map((label,i)=>{
-        const count=selected.filter(t=>t.target===i).length;
-        return count?label+' × '+count:'';
-      }).filter(Boolean);
-      row(special?'専用':'枠 '+n,name(selected[0].ability),selected.length+' / 256',counts.join('　'));
+      element('p','敵 1 体、状態異常なし。対象になれる味方を選択。乱数の開始位置 256 通りの集計で、実戦の確率とは異なります。'));
+    const slots=labels.slice(0,5).map((text,i)=>{
+      const box=document.createElement('input');
+      box.type='checkbox';
+      box.checked=Boolean(options.party&(1<<i));
+      box.onchange=()=>{
+        const next=options.party^(1<<i);
+        if(!next) {box.checked=true;return;}
+        options.party=next;
+        refresh();
+      };
+      const label=element('label',text);
+      label.prepend(box);
+      return label;
+    });
+    row(...slots);
+    if(special) {
+      const turn=document.createElement('input');
+      Object.assign(turn,{type:'number',min:0,max:255,value:0});
+      turn.setAttribute('aria-label','ターン値 D848');
+      turn.oninput=()=>{
+        if(turn.value && turn.validity.valid) {options.turn=turn.valueAsNumber;refresh();}
+      };
+      turn.onchange=()=>{turn.value=options.turn;};
+      const flag=document.createElement('input');
+      flag.type='checkbox';
+      flag.onchange=()=>{options.cfc0=Number(flag.checked);refresh();};
+      const label=element('label','CFC0 = 1（優先）');
+      label.prepend(flag);
+      row('専用分岐 · ターン値 D848',turn,label);
     }
+    const summary=element('div','');
+    out.append(summary);
     const seed=document.createElement('input');
     Object.assign(seed,{type:'range',min:0,max:255,value:0});
     seed.setAttribute('aria-label','乱数の開始位置');
@@ -135,7 +159,23 @@ export function projectPanel({selectMap,current,previewScript}) {
       const via=special?'専用':t.first===t.slot?'枠 '+t.slot:'枠 '+t.first+' → 枠 '+t.slot;
       result.textContent='$'+hex(seed.valueAsNumber)+'　'+via+'　'+name(t.ability)+' → '+labels[t.target]+'　次の位置 $'+hex(t.seed);
     };
-    seed.oninput();
+    function refresh() {
+      trials=Array.from({length:256},(_,i)=>enemyAction(project.rom,enemy,i,options));
+      summary.replaceChildren();
+      for(const n of [...new Set(trials.map(t=>t.slot))].sort((a,b)=>a-b)) {
+        const selected=trials.filter(t=>t.slot===n);
+        const counts=labels.map((label,i)=>{
+          const count=selected.filter(t=>t.target===i).length;
+          return count?label+' × '+count:'';
+        }).filter(Boolean);
+        const line=element('div','');
+        line.className='fileRow';
+        line.append(special?'専用':'枠 '+n,name(selected[0].ability),selected.length+' / 256',counts.join('　'));
+        summary.append(line);
+      }
+      seed.oninput();
+    }
+    refresh();
     row('乱数位置 C0A6',seed,result);
   }
   function enemyView(data) {

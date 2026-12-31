@@ -36,38 +36,42 @@ export function abilityRecord(rom,id) {
 }
 
 // Script 02, normal status, one enemy group with one member.
-// Party slots 0..members-1 are available. No other actors consume C0A6.
-export function enemyAction(rom,enemy,seed) {
-  // 0C:499F with D848 and CFC0 both zero. Other turns are outside this probe.
-  if(enemy.id===0xfe) return {first:0,slot:0,ability:0xf7,target:8,seed};
-  const members=4;
+// party bit n corresponds to Dn01 != 0. No other actors consume C0A6.
+export function enemyAction(rom,enemy,seed,{party=15,turn=0,cfc0=0}={}) {
+  if(!Number.isInteger(party)||party<1||party>31) throw new RangeError('Expected a nonempty five-slot party mask');
   const draw=()=>rom[0x3c000+(seed=(seed+1)&255)];
-  const roll=draw()%255;
-  const base=0x32f00+8*(rom[0x33d50+enemy.id]>>4);
-  const size=enemy.abilities.length;
-  let first=0;
-  while(first<size-1 && roll>=rom[base+first]) first++;
-  for(let i=0;i<size;i++) {
-    const slot=(first+i)%size;
-    const ability=enemy.abilities[slot];
-    const flags=rom[0x32f80+8*ability];
-    if(!(flags&1)) continue;
-    let target;
-    if(flags&16) target=flags&32?9:8;
-    else if(!(flags&32)) {
-      draw();
-      target=5;
-    } else {
-      if(flags&128) {
-        for(let n=0;n<members;n++) {
-          if(draw()%101<=50) {target=n;break;}
-        }
-      }
-      if(target===undefined) {
-        target=draw()%5;
-        if(target>=members) target=0;
+  let first=0,slot=0,ability;
+  if(enemy.id===0xfe) {
+    // 0C:499F bypasses the normal ability roll.
+    ability=cfc0===1?0xfc:turn<6?0xf7:turn===6?0xf8:0xf9+(turn&1);
+  } else {
+    const roll=draw()%255;
+    const base=0x32f00+8*(rom[0x33d50+enemy.id]>>4);
+    const size=enemy.abilities.length;
+    while(first<size-1 && roll>=rom[base+first]) first++;
+    slot=first;
+    while(!(rom[0x32f80+8*enemy.abilities[slot]]&1)) {
+      slot=(slot+1)%size;
+      if(slot===first) return;
+    }
+    ability=enemy.abilities[slot];
+  }
+  const flags=rom[0x32f80+8*ability];
+  let target;
+  if(flags&16) target=flags&32?9:8;
+  else if(!(flags&32)) {
+    draw();
+    target=5;
+  } else {
+    if(flags&128) {
+      for(let n=0;n<5;n++) {
+        if((party&(1<<n)) && draw()%101<=50) {target=n;break;}
       }
     }
-    return {first,slot,ability,target,seed};
+    if(target===undefined) {
+      target=draw()%5;
+      while(!(party&(1<<target))) target=(target+1)%5;
+    }
   }
+  return {first,slot,ability,target,seed};
 }

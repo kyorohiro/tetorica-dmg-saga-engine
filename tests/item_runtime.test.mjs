@@ -3041,26 +3041,41 @@ test('Local SM83: enemy script 02 chooses an ability and a target for every refe
   const {files}=await importProject(new Blob([rom]));
   const enemies=[...files.values()].filter(e=>e.abilities);
   assert.equal(enemies.length,197);
-  for(const enemy of enemies) {
+  function compare(enemy,party=15,turn=0,cfc0=0,seeds=256) {
     ram.fill(0,0xc000,0xe000);
     ram.set([0x3e,0,0xc3],0xc0e4);
     ram[0xff8b]=1;
-    for(let i=0;i<4;i++) ram[0xd000+i*256]=ram[0xd001+i*256]=1;
+    for(let i=0;i<5;i++) {
+      ram[0xd000+i*256]=1;
+      ram[0xd001+i*256]=(party>>i)&1;
+    }
     ram[0xd500]=ram[0xd501]=1;
     ram[0xd50a]=enemy.id;
     call(0x4038);
+    ram[0xd848]=turn;
+    ram[0xcfc0]=cfc0;
     const init=call.save(), snapshot=ram.slice();
     init.registers[7]=2;
-    for(let seed=0;seed<256;seed++) {
+    for(let seed=0;seed<seeds;seed++) {
       first=undefined;
       reached.length=0;
       ram.set(snapshot);
       ram[0xc0a6]=seed;
       call.restore(init);
       call(0x4361);
-      assert.deepEqual(enemyAction(rom,enemy,seed),{
+      assert.deepEqual(enemyAction(rom,enemy,seed,{party,turn,cfc0}),{
         first,slot:ram[0xd546],ability:ram[0xd543],target:ram[0xd545],seed:ram[0xc0a6]
-      },'enemy '+enemy.id+' seed '+seed);
+      },JSON.stringify({id:enemy.id,party,turn,cfc0,seed}));
     }
   }
+  for(const enemy of enemies) compare(enemy);
+  for(let party=1;party<=31;party++) {
+    for(const id of [0,255]) compare(enemyRecord(rom,id),party);
+  }
+  const apollo=enemyRecord(rom,254);
+  for(const turn of [0,5,6,7,8,9,254,255]) {
+    for(const cfc0 of [0,1,2,255]) compare(apollo,0b10110,turn,cfc0);
+  }
+  for(let turn=0;turn<256;turn++) compare(apollo,31,turn,0,1);
+  assert.throws(()=>enemyAction(rom,apollo,0,{party:0}),RangeError);
 });

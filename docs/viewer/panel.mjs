@@ -37,7 +37,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       if(!groups.has(folder)) groups.set(folder,[]);
       groups.get(folder).push(name);
     }
-    for(const folder of ['maps','npc','events','battles','formations','enemies','sound','banks']) {
+    for(const folder of ['maps','npc','events','battles','formations','enemies','abilities','sound','banks']) {
       const names=groups.get(folder);
       if(!names) continue;
       const group=document.createElement('details');
@@ -56,6 +56,7 @@ export function projectPanel({selectMap,current,previewScript}) {
             show(folder,folder+'/'+name);
           });
           b.dataset.path=folder+'/'+name;
+          if(folder==='enemies'||folder==='abilities') b.append(' · '+next.files.get(b.dataset.path).name);
           group.append(b);
         }
       }
@@ -95,7 +96,7 @@ export function projectPanel({selectMap,current,previewScript}) {
       element('h2','編成 '+hex(data.id)+' · '+(data.escapeBlocked?'逃走不可':'逃走判定あり')),
       element('p','0D:'+hex(data.pc)+' · 設定 0D:'+hex(data.variant)+' · 0 体の組は戦闘開始時に詰められます。'));
     data.groups.forEach(({enemy,min,max},i)=>row('第 '+(i+1)+' 組',
-      max?button('敵 '+hex(enemy),()=>show('enemies','enemies/'+hex(enemy)+'.json')):'出現なし',
+      max?enemyLink(enemy):'出現なし',
       (min===max?min:min+'〜'+max)+' 体'));
     out.append(element('h2','抽選表・調査済みイベントからの参照 · '+data.maps.length));
     for(const address of data.maps) out.append(button('07:'+hex(address),()=>{
@@ -104,12 +105,32 @@ export function projectPanel({selectMap,current,previewScript}) {
       show('battles');
     }));
   }
+  function enemyLink(n) {
+    const path='enemies/'+hex(n)+'.json';
+    return button('敵 '+hex(n)+' · '+project.files.get(path).name,()=>show('enemies',path));
+  }
   function enemyView(data) {
-    out.append(element('h2','敵 '+hex(data.id)+' · 0D:'+hex(data.pc)),
+    out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),
+      element('p','基準 HP '+data.hp+'　初期 HP '+(data.hp===data.minHP?'固定':data.minHP+'〜'+data.hp+'（計算範囲）')),
       element('p','すばやさ '+data.speed+'　ぼうぎょ '+data.defense),
-      element('pre',data.bytes.map(hex).join(' ')),
-      element('h2','出現できる編成 · '+data.formations.length));
+      element('pre','名前 0F:'+hex(data.namePC)+'　能力 0D:'+hex(data.pc)+'　'+data.bytes.map(hex).join(' ')),
+      element('h2','能力枠 · 0D:'+hex(data.abilityPC)),
+      element('p','表の順に表示。実際の行動順は敵の処理によって変わります。'));
+    data.abilities.forEach((n,i)=>{
+      const path='abilities/'+hex(n)+'.json';
+      const ability=project.files.get(path);
+      row('枠 '+i,button(hex(n)+' · '+ability.name,()=>show('abilities',path)),
+        ability.script02Candidate?'行動候補（処理 02）':'処理 02 では選択対象外');
+    });
+    out.append(element('h2','出現できる編成 · '+data.formations.length));
     for(const n of data.formations) out.append(formationLink(n));
+  }
+  function abilityView(data) {
+    out.append(element('h2','能力 '+hex(data.id)+' · '+data.name),
+      element('pre','名前 0F:'+hex(data.namePC)+'　定義 0C:'+hex(data.pc)+'　'+data.bytes.map(hex).join(' ')),
+      element('p','敵の行動選択処理 02 · 先頭バイトの bit 0 が '+(data.script02Candidate?'1 なので候補に含む':'0 なので次の枠へ進む')),
+      element('h2','この能力を持つ敵 · '+data.enemies.length));
+    for(const n of data.enemies) out.append(enemyLink(n));
   }
 
   function show(folder,path,focusIndex,replay) {
@@ -120,7 +141,8 @@ export function projectPanel({selectMap,current,previewScript}) {
     out.replaceChildren();
     if(!game) closeGame();
     if(!project) return;
-    for(const b of tabs.children) b.setAttribute('aria-pressed',b.dataset.view===(folder==="formations"?"battles":folder));
+    const view=({formations:'battles',abilities:'enemies'})[folder]??folder;
+    for(const b of tabs.children) b.setAttribute('aria-pressed',b.dataset.view===view);
     for(const group of $('#folders').children) group.open=group.dataset.folder===folder;
     if(folder==='enemies' && !path) path=[...project.files.keys()].find(p=>p.startsWith('enemies/'));
     path??=folder==='sound'?'sound/music-menu.json':pathFor(folder);
@@ -156,10 +178,11 @@ export function projectPanel({selectMap,current,previewScript}) {
       out.append(element('pre',lines.join('\n')));
       return;
     }
-    if(folder!=='formations' && folder!=='enemies')
+    if(folder!=='formations' && view!=='enemies')
       out.append(button('← 07:'+id()+' の地図',()=>show('maps')));
     if(folder==='formations') formationView(data);
     else if(folder==='enemies') enemyView(data);
+    else if(folder==='abilities') abilityView(data);
     else if(folder==='battles') battleView(data);
     else if(!data?.length) return out.append(element('p','このマップに該当する行はありません。'));
     else if(folder==='npc') {

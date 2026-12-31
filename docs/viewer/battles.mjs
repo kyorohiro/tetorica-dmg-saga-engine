@@ -1,3 +1,4 @@
+import {enemyRecord,abilityRecord} from './enemies.mjs';
 import {hex} from './maps.mjs';
 import {dialogue} from './dialogue.mjs';
 
@@ -46,17 +47,22 @@ export function addBattles(files,rom,maps) {
   for(const {id,groups} of formations) {
     for(const {enemy,max} of groups) {
       if(!max) continue;
-      if(!enemies.has(enemy)) {
-        const pc=0x6f80+10*enemy;
-        const bytes=Array.from(rom.subarray(0x30000+pc,0x30000+pc+10));
-        enemies.set(enemy,{id:enemy,pc,bytes,speed:bytes[5],defense:bytes[7],formations:[]});
-      }
+      if(!enemies.has(enemy)) enemies.set(enemy,enemyRecord(rom,enemy));
       const refs=enemies.get(enemy).formations;
       if(!refs.includes(id)) refs.push(id);
     }
   }
-  for(const id of [...enemies.keys()].sort((a,b)=>a-b))
-    files.set('enemies/'+hex(id)+'.json',enemies.get(id));
+  const abilities=new Map();
+  for(const id of [...enemies.keys()].sort((a,b)=>a-b)) {
+    const enemy=enemies.get(id);
+    files.set('enemies/'+hex(id)+'.json',enemy);
+    for(const n of new Set(enemy.abilities)) {
+      if(!abilities.has(n)) abilities.set(n,abilityRecord(rom,n));
+      abilities.get(n).enemies.push(id);
+    }
+  }
+  for(const id of [...abilities.keys()].sort((a,b)=>a-b))
+    files.set('abilities/'+hex(id)+'.json',abilities.get(id));
 
   for(const {address} of maps) {
     const key=hex(address)+'.json';

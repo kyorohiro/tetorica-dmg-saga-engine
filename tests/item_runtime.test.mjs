@@ -1,3 +1,4 @@
+import {enemyRecord} from "../docs/viewer/enemies.mjs";
 import {seedDialogueStack,bootSP,seedMenuStack} from './sm83_stack.mjs';
 import {reach67} from './travel_to67.mjs';
 import {test} from 'node:test';
@@ -493,6 +494,7 @@ test('Local SM83: enemy script 02 skips field-only cure and wraps the slot searc
     call(0x4038);
     const count=ram[0xd849]+1;
     const slots=Array.from({length:count},(_,i)=>ram[0xd512+3*i]);
+    assert.deepEqual(slots,enemyRecord(rom,id).abilities);
     if(slots.includes(0xf4)) owners.push([id,slots.indexOf(0xf4)]);
   }
   assert.deepEqual(owners,[[0x0e,3],[0x81,4],[0x90,5]]);

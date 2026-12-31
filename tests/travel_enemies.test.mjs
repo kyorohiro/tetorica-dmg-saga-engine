@@ -1,3 +1,4 @@
+import {enemyRecord,initialHP} from '../docs/viewer/enemies.mjs';
 import {bootSP} from './sm83_stack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,6 +43,7 @@ test('固定戦闘の敵初期化とパンチの命中境界',local,async()=>{
     }catch(e){ if(e!==end) throw e; }
   }
   const word=a=>ram[a]+256*ram[a+1];
+  const records=Array.from({length:256},(_,i)=>enemyRecord(rom,i));
   function prepare(id,seed){
     ram.fill(0);
     ram.set([0x3e,0,0xc3],0xc0e4);
@@ -51,6 +53,7 @@ test('固定戦闘の敵初期化とパンチの命中境界',local,async()=>{
     run(0x2b14,0x2b82,id);
     assert.equal(ram[0xc0ab],(seed+3)&255);
     run(0x4000,0x405b);
+    let hi=ram[0xc0a7]=seed,lo=ram[0xc0a8]=255-seed;
     run(0x407f,0x408f);
     let group=5;
     for(let i=0;i<3;i++){
@@ -63,8 +66,16 @@ test('固定戦闘の敵初期化とパンチの命中境界',local,async()=>{
       assert.equal(ram[base+1],count);
       assert.equal(ram[base+10],enemy);
       assert.deepEqual(ram.subarray(base+12,base+18),new Uint8Array(rom.buffer,rom.byteOffset+data+2,6));
-      assert.ok(word(base+65)>0);
+      const record=records[enemy];
+      for(const [slot,n] of record.abilities.entries()) assert.equal(ram[base+18+3*slot],n);
+      for(let j=0;j<count;j++) {
+        const hp=word(base+65+j*8);
+        assert.equal(hp,initialHP(record,rom[0x3c000+(++lo&255)],rom[0x3c000+(++hi&255)]));
+        assert.ok(hp>=record.minHP && hp<=record.hp && hp>0);
+      }
     }
+    assert.equal(ram[0xc0a7],hi&255);
+    assert.equal(ram[0xc0a8],lo&255);
     assert.equal(ram[0xc0a5],0);
   }
   // 固定引数、グループ番号、敵番号、すばやさの組を収集する。

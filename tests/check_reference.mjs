@@ -23,6 +23,9 @@ for(const {slots} of battles) if(slots.length)
 assert.deepEqual(project.files.get('formations/FF.json').maps,[0x62bc,0x62d3,0x62ea]);
 assert.equal(project.files.get('formations/02.json').groups[2].enemy,0xee);
 assert.equal(project.files.get('enemies/EE.json').defense,69);
+assert.equal(project.files.get('enemies/FF.json').minHP,10000);
+assert.equal(project.files.get('abilities/F5.json').script02Candidate,false);
+assert.equal(project.files.get('abilities/F5.json').name,'[$3C]すべて');
 const rows=project.ids.flatMap(id=>project.files.get('npc/'+id+'.json'));
 assert.equal(rows.length,660);
 const npc=rows[0];
@@ -83,7 +86,11 @@ try {
   await page.click('[data-view=battles]');
   await click('編成 8D');
   assert.match(await resource.textContent(),/出現なし/);
-  await click('敵 EC');
+  await click('敵 EC · はにわ');
+  assert.match(await resource.textContent(),/8750〜10000/);
+  await click('7F · しちしとう');
+  assert.equal(await page.textContent('#path'),'abilities/7F.json');
+  await click('敵 EC · はにわ');
   assert.match(await resource.textContent(),/すばやさ 90/);
   await click('編成 8D');
   await click('07:634C');

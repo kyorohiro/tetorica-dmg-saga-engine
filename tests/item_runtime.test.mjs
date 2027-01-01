@@ -582,7 +582,7 @@ test('Local SM83: initial monster choices reach removable abilities through inde
   assert.deepEqual([...direct].sort((a,b)=>a-b),[0x1b,0x1c,0x9d]);
   assert.deepEqual(unlisted,[[0xf6,0x18],[0xf6,0x1d],[0xf7,0x86]]);
 
-  function win(member,map,formation,meat,after,expectedHits,event=false){
+  function win(member,map,formation,meat,after,expectedHits){
     const index=files.get('battles/'+map+'.json');
     ram.fill(0,0xc000,0xe000);
     ram.set(rom.subarray(0xe6,0xef),0xc0e0);
@@ -590,25 +590,21 @@ test('Local SM83: initial monster choices reach removable abilities through inde
     ram.set(member,0xc200);
     ram[0xd00a]=member[4];
     ram[0xd00b]=2;
-    if(event){
-      assert.ok(index.events.some(e=>e.argument===formation&&e.bank===10&&e.pc===0x6329));
-      const state=call.save();
-      state.registers[1]=formation;
-      call.restore(state);
-    }else{
-      assert.ok(index.slots.some(s=>s.formation===formation&&s.weight>0));
-      ram[0xc454]=index.row;
-      for(let seed=0;seed<256;seed++){
-        ram[0xc0aa]=seed;
-        call(0x2ae6);
-        if(call.save().registers[1]===formation)break;
-      }
-      assert.equal(call.save().registers[1],formation);
+    assert.ok(index.slots.some(s=>s.formation===formation&&s.weight>0));
+    ram[0xc454]=index.row;
+    for(let seed=0;seed<256;seed++){
+      ram[0xc0aa]=seed;
+      call(0x2ae6);
+      if(call.save().registers[1]===formation)break;
     }
+    assert.equal(call.save().registers[1],formation);
     reached.length=0;
     call(0x2b14);
     call(0x4010);
     assert.deepEqual(reached,[0x2b82,0x4038]);
+    return reward(map,meat,after,expectedHits);
+  }
+  function reward(map,meat,after,expectedHits){
     // Skip combat, keeping the original group counts for reward selection.
     for(let i=0;i<3;i++)ram[0xd501+256*i]=0;
     ram[0xff8b]=1;
@@ -645,7 +641,47 @@ test('Local SM83: initial monster choices reach removable abilities through inde
   remove(win(starters.get(0xf6),'5F24',0x5f,0x1b,0x1b,50),1,0x9e,30);
   remove(win(starters.get(0xf6),'62D3',0xfc,0x1c,0x1c,50),4,0x9e,30);
   const flower=win(starters.get(0xf5),'4F06',0x2a,0x46,5,48);
-  remove(win(flower,'62EA',0x8e,0xbd,0x1d,256,true),4,0x9e,30);
+  // Carry the actual transformed member into the field, including its abilities.
+  assert.ok(files.get('battles/62EA.json').events.some(e=>e.argument===0x8e&&e.bank===10&&e.pc===0x6329));
+  const packed=Symbol('battle party ready');
+  const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x2cbe]);
+  const trace=[];
+  const {ram:r,call:run}=await routeMachine((pc,r,bank)=>{
+    if(skip.has(pc))return 0xc9;
+    if(pc===0x710)trace.push(r[0xffa2]+256*r[0xffa3]);
+    if(pc===0x2b14)trace.push(run.save().registers[1]);
+    if(bank===13&&pc===0x4074)throw packed;
+  },true,true);
+  const base=run.save();
+  for(let progress=0;progress<16;progress++){
+    run.restore(base);
+    r.fill(0);
+    r[0xff88]=r[0x2100]=7;
+    r.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(r);
+    r.set(rom.subarray(0xe6,0xef),0xc0e0);
+    r.set(flower,0xc200);
+    r[0xc2a0]=0xe4;
+    r[0xc2fc]=progress;
+    for(const ptr of [0xc2a5,0xc44b])r.set([0xea,0x62],ptr);
+    r.set([0,0,80,64],0xc42c);
+    run(0x1b00);
+    const visible=progress<=4;
+    assert.equal(r[0xd000+41*64+40]>>7,Number(visible));
+    r.set([35,38,80,64],0xc42c);
+    r[0xc436]=r[0xc438]=1;
+    r.fill(255,0xc442,0xc444);
+    r[0xff89]=1;
+    run(0x3039);
+    assert.equal(r[0xc442]===0xb8&&r[0xc443]===1,visible);
+    if(!visible)continue;
+    trace.length=0;
+    assert.throws(()=>run(0x391d),e=>e===packed);
+    assert.deepEqual(trace,[0x6329,0x8e]);
+    assert.deepEqual([r[0xc7f3],r[0xd00a],r[0xd00b],r[0xd50a]],[0x8e,5,2,0xbd]);
+    ram.set(r.subarray(0xc000,0xe000),0xc000);
+    remove(reward('62EA',0xbd,0x1d,256),4,0x9e,30);
+  }
 });
 
 test('Local SM83: scan type 02 forms and all enemy IDs for the six removable slots',local,async()=>{

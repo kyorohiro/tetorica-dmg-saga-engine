@@ -1,8 +1,11 @@
-import {openingButtons,endFrame,fieldSnapshot} from './opening.mjs';
+import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
 let generation=0, project, gb, playing=false, timer, last, loading;
 const held=new Map();
+function setBusy(busy){
+  for(const id of ['#openingTalk','#opening','#pause','#reboot'])$(id).disabled=busy;
+}
 function pause(stop) {
   cancelAnimationFrame(timer);
   held.clear();
@@ -52,7 +55,7 @@ export function closeGame() {
   generation++;
   if(project && $('#opening').disabled){
     $('#gameStatus').textContent='早送りを中断 · 一時停止';
-    $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=false;
+    setBusy(false);
   }
   pause(true);
 }
@@ -65,7 +68,7 @@ export function clearGame() {
 export async function openGame(next) {
   if(project===next)return;
   const token=++generation;
-  $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=true;
+  setBusy(true);
   $('#gameStatus').textContent='起動中…';
   try {
     loading ??= fetch(new URL('./player.wasm',import.meta.url)).then(async res=>{
@@ -78,7 +81,7 @@ export async function openGame(next) {
     if(token!==generation || project===next) return;
     project=next;
     start();
-    $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=false;
+    setBusy(false);
   } catch(error) {
     if(token!==generation) return;
     loading=null;
@@ -110,28 +113,45 @@ for(const [i,name] of ['A','B','Select','Start','→','←','↑','↓'].entries
 }
 
 $('#opening').onclick=async()=>{
-  if(!confirm('セーブを消去して Files から再起動し、A の連打と下入力で最初の一歩まで進めますか？'))return;
+  const talk=$('#openingTalk').checked;
+  const finish=talk?talkFrame:endFrame;
+  if(!confirm('セーブを消去して Files から再起動し、冒頭を早送りしますか？ 最後の入力は'+(talk?'下 → A':'下')+'です。'))return;
   const token=++generation;
-  $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=true;
+  setBusy(true);
   try {
     boot();
-    for(let frame=1;frame<=endFrame;frame++){
-      const ptr=gb.frame(openingButtons(frame));
+    for(let frame=1;frame<=finish;frame++){
+      const ptr=gb.frame(openingButtons(frame,talk));
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
-      if(frame%360===0||frame===endFrame){
+      if(frame%360===0||frame===finish){
         draw(ptr);
-        $('#gameStatus').textContent='早送り · '+frame+' / '+endFrame;
-        if(frame!==endFrame){
+        $('#gameStatus').textContent='早送り · '+frame+' / '+finish;
+        if(frame!==finish){
           await new Promise(resolve=>requestAnimationFrame(resolve));
           if(token!==generation)return;
         }
       }
     }
-    const {map,x,y,slots,moving}=fieldSnapshot(gb);
+    const {map,x,y,slots,moving,type,event}=fieldSnapshot(gb);
     $('#gameStatus').textContent='固定入力終了 · 一時停止 · 07:'+map+' ('+x+', '+y+')';
-    if(map!=='4833'||x!==31||y!==20||moving){
+    if(map!=='4833'||x!==31||![19,20].includes(y)||moving){
       $('#gameStatus').textContent+=' · 想定地点と異なります';
       return;
+    }
+    $('#gameStatus').textContent+=y===19?' · 移動なし':' · 下に1歩';
+    const link=$('#openingEvent');
+    link.hidden=true;
+    if(talk){
+      const events=project.files.get('events/'+map+'.json');
+      const matches=events.filter(e=>e.source==='NPC'&&e.type===type&&e.number===event);
+      const hex=n=>n.toString(16).padStart(2,'0').toUpperCase();
+      const key=hex(type)+':'+hex(event);
+      $('#gameStatus').textContent+=type===255&&event===255?' · A 後の予約なし':' · A 後の予約 '+key;
+      if(matches.length===1){
+        link.dataset.index=events.indexOf(matches[0]);
+        link.textContent='Event '+key+' を開く';
+        link.hidden=false;
+      }
     }
     $('#openingResult p').textContent='配置中の NPC（マップ全体） · '+
       slots.map(s=>'枠'+s.slot+' ('+s.x+', '+s.y+')').join(' ／ ');
@@ -139,6 +159,6 @@ $('#opening').onclick=async()=>{
   } catch(error) {
     $('#gameStatus').textContent=error.message;
   } finally {
-    if(token===generation)$('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=false;
+    if(token===generation)setBusy(false);
   }
 };

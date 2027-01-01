@@ -1,9 +1,11 @@
 // Frame numbers start at 1 after boot. No RAM writes or save states.
 export const endFrame=12879;
-export function openingButtons(frame){
+export const talkFrame=12960;
+export function openingButtons(frame,talk=false){
   if(frame<=180)return 0;
   if(frame<=12840)return (frame-181)%30<4?1:0;
-  return frame<=12868?128:0;
+  if(frame<=12868)return 128;
+  return talk&&frame<=12874?1:0;
 }
 
 export function fieldSnapshot(gb){
@@ -15,5 +17,5 @@ export function fieldSnapshot(gb){
     slots.push({slot:(p-0x600)/16,x:r[p]&63,y:r[p+2]&63,type:r[p+10],event:r[p+9]});
   }
   return {map,x:(r[0x42c]+(r[0x42e]>>4))&63,y:(r[0x42d]+(r[0x42f]>>4))&63,
-    moving:r[0x43d],slots};
+    moving:r[0x43d],event:r[0x442],type:r[0x443],slots};
 }

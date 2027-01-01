@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {importProject} from '../docs/reference/project.mjs';
-import {openingButtons,endFrame,fieldSnapshot} from '../docs/reference/opening.mjs';
+import {openingButtons,endFrame,talkFrame,fieldSnapshot} from '../docs/reference/opening.mjs';
 
 const path='w/roms/SaGa2.gb';
 test('Rev 0 opening: first step and NPC occupancy from assembled Files',{skip:!existsSync(path)},async()=>{
@@ -40,4 +40,39 @@ test('Rev 0 opening: first step and NPC occupancy from assembled Files',{skip:!e
     assert.deepEqual(maps,[[1745,0x4800],[1912,0x486b],[6956,0x489d],[12781,0x4833]]);
     assert.deepEqual([occupied(31,19),occupied(31,20)],[!down,down]);
   }
+});
+
+test('Rev 0 opening: NPC pixels, blocked step and A-button event selection',{skip:!existsSync(path)},async()=>{
+  const project=await importProject(new Blob([readFileSync(path)]));
+  const gb=(await WebAssembly.instantiate(readFileSync('docs/reference/player.wasm'))).instance.exports;
+  gb._initialize();
+  const npc=project.files.get('npc/4833.json')[0];
+  function replay(x,y,talk){
+    Object.assign(npc,{x,y});
+    new Uint8Array(gb.memory.buffer,gb.image(),project.rom.length).set(project.assemble());
+    assert.ok(gb.boot());
+    let lcd,first;
+    for(let frame=1;frame<=talkFrame;frame++){
+      const ptr=gb.frame(openingButtons(frame,talk));
+      assert.ok(ptr);
+      if(frame===12862)lcd=new Uint8Array(gb.memory.buffer,ptr,160*144).slice();
+      if(frame<12869)continue;
+      const state=fieldSnapshot(gb);
+      if(state.type===1&&state.event===8)first??=frame;
+      if(frame===endFrame)assert.deepEqual([state.x,state.y,state.moving],[31,x===31?19:20,0]);
+      if(frame===talkFrame){
+        const selected=x===31&&talk;
+        assert.equal(first,selected?12871:undefined);
+        assert.deepEqual([state.type,state.event],selected?[1,8]:[255,255]);
+      }
+    }
+    return lcd;
+  }
+  const baseline=replay(33,27,true);
+  const changes=lcd=>Array.from(lcd.keys()).filter(i=>lcd[i]!==baseline[i]);
+  const front=changes(replay(31,20,true));
+  assert.equal(front.length,153);
+  assert.ok(front.every(i=>i%160>=73&&i%160<=87&&i>=80*160&&i<96*160));
+  assert.deepEqual(changes(replay(32,20,true)),front.map(i=>i+16));
+  assert.deepEqual(changes(replay(31,20,false)),front);
 });

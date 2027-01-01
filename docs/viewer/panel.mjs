@@ -25,10 +25,11 @@ export function projectPanel({selectMap,current,previewScript}) {
   const events=()=>project.files.get(pathFor('events'))??[];
   const mapWithId=key=>project.maps.find(m=>hex(m.address)===key);
 
-  $('#openingNpc').onclick=()=>{
+  $('#openingNpc').onclick=$('#openingEvent').onclick=({currentTarget})=>{
     $('#filter').value='';
     selectMap(mapWithId('4833'));
-    show('npc');
+    if(currentTarget.id==='openingEvent')show('events',null,Number(currentTarget.dataset.index));
+    else show('npc');
   };
 
   function load(next) {

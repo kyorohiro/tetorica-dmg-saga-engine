@@ -362,6 +362,20 @@ try {
   await page.waitForFunction(()=>document.querySelector('#openingResult').textContent.includes('枠0 (34, 27)'),null,{timeout:15000});
   await page.click('#pause');
   assert.equal(await page.isVisible('#openingResult'),false);
+  await page.click('[data-view=npc]');
+  await x.fill('31');
+  await x.press('Tab');
+  const y=resource.locator('input').nth(1);
+  await y.fill('20');
+  await y.press('Tab');
+  await page.click('[data-view=game]');
+  await page.check('#openingTalk');
+  await page.click('#opening');
+  await page.waitForSelector('#openingEvent',{timeout:15000});
+  assert.match(await page.textContent('#gameStatus'),/移動なし · A 後の予約 01:08/);
+  await page.click('#openingEvent');
+  assert.equal(await page.textContent('#path'),'events/4833.json');
+  assert.match(await resource.locator('.eventRows .active').textContent(),/01:08/);
   assert.deepEqual(errors,[]);
   console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');
 } finally {await browser.close();}

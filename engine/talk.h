@@ -58,4 +58,11 @@ int npc_opening(uint8_t ram[8192], uint8_t div, const uint8_t cells[4096],
 /* offset relative to 9800, strip 0 = view, 1 = row, 2 = column. */
 int place_background(uint8_t bg[1024],const uint8_t terrain[4096],uint8_t x,uint8_t y,
                      unsigned offset,unsigned layer,unsigned strip);
+typedef struct {
+    uint8_t x,y,direction,scy,scx,lcd_y,lcd_x,pending;
+    unsigned offset;
+} FieldCamera;
+
+FieldCamera field_camera(uint8_t player_x,uint8_t player_y);
+int advance_camera(FieldCamera *c,unsigned step,uint8_t bg[1024],const uint8_t terrain[4096],unsigned layer);
 #endif

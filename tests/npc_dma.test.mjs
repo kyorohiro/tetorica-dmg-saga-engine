@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
-import {openingField,placeBackground,loadTerrainTiles,scrollTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {fieldCamera,advanceCamera,openingField,placeBackground,loadTerrainTiles,scrollTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeBackground,nativePages,nativeTerrainTiles} from './talk-helper.mjs';
@@ -62,7 +62,7 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
     requests.push({...args,before:bg.slice()});
     placeBackground(bg,field.terrain,args);
   }
-  const x=field.player.x-5,y=field.player.y-4;
+  const camera=fieldCamera(field.player),{x,y}=camera;
   place({x,y});
   let cursor=0;
   function renderLeader(){
@@ -76,6 +76,10 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   for(let f=1;f<=12960;f++){
     const buttons=openingButtons(f,12908);
     if(f<12802){ptr=gb.frame(buttons);assert.ok(ptr);continue;}
+    if(f>=12863){
+      const edge=advanceCamera(camera,f===12863?1:0);
+      if(edge)place(edge);
+    }
     gb.begin_frame(buttons);
     let pc,transfers=0;
     while((pc=gb.step())>=0){
@@ -89,7 +93,6 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       }
       if(pc===0x2103)assert.deepEqual(bg,video.slice(0x1800,0x1c00),'initial view');
       if(f<12863)continue;
-      if(pc===0x2033)place({x,y:y+9,offset:9*64,strip:'row'});
       if(pc===0xff80&&f>12863){
         transfers++;
         displayed=pending.subarray(2);
@@ -104,8 +107,9 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
         drawNpcSprites(model,bank);
       }
       if(pc===0x35dc){
-        args=Uint8Array.of(3,...scroll,0,0);
-        scrollNpcSprites(model,...scroll);
+        assert.deepEqual([...scroll],[camera.scy,camera.scx]);
+        args=Uint8Array.of(3,camera.scy,camera.scx,0,0);
+        scrollNpcSprites(model,camera.scy,camera.scx);
       }
       if(pc===0x6b0){
         if(!seed)seed=memory.slice();
@@ -138,7 +142,8 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       assert.deepEqual(vram.subarray(256,0x600),video.subarray(256,0x600));
       assert.deepEqual(vram.subarray(0x700,0x800),video.subarray(0x700,0x800));
       assert.deepEqual(vram.subarray(0,256),video.subarray(0,256));
-      lcd.check({vram,oam:displayed,scx:regs[3],scy:regs[2],wy:regs[0]&32?regs[10]:144,
+      assert.deepEqual([regs[2],regs[3]],[camera.lcdY,camera.lcdX]);
+      lcd.check({vram,oam:displayed,scx:camera.lcdX,scy:camera.lcdY,wy:regs[0]&32?regs[10]:144,
         signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},memory.subarray(ptr,ptr+160*144),f);
     }
     if(f>12863&&!transfers)skips.push(f);

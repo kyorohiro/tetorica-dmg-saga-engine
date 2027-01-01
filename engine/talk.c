@@ -373,3 +373,41 @@ int place_background(uint8_t bg[1024],const uint8_t terrain[4096],uint8_t x,uint
     }
     return 1;
 }
+
+FieldCamera field_camera(uint8_t player_x,uint8_t player_y){
+    return (FieldCamera){.x=player_x-5,.y=player_y-4,.scx=8,.lcd_x=8};
+}
+
+static unsigned camera_offset(unsigned origin,int dx,int dy){
+    unsigned col=(origin+2*dx)&31;
+    unsigned row=(origin+64*dy)&992;
+    return row+col;
+}
+
+int advance_camera(FieldCamera *c,unsigned step,uint8_t bg[1024],const uint8_t terrain[4096],unsigned layer){
+    if(step>4)return 0;
+    c->lcd_y=c->scy;
+    c->lcd_x=c->scx;
+    unsigned d=c->direction;
+    if(c->pending){
+        unsigned offset=camera_offset(c->offset,d==4?11:0,d==1?9:0);
+        if(!place_background(bg,terrain,c->x+(d==4?10:0),c->y+(d==1?8:0),
+                             offset,layer,d>=3?2:1))return 0;
+        c->offset=camera_offset(c->offset,d==4,d==1);
+        c->pending=0;
+    }
+    if(d){
+        uint8_t *axis=d>=3?&c->scx:&c->scy;
+        *axis+=d==1||d==4?1:-1;
+        if((*axis&15)==(d>=3?8:0))c->direction=0;
+    }
+    if(step){
+        if(c->direction)return 0;
+        c->direction=step;
+        c->pending=1;
+        c->x+=(step==4)-(step==3);
+        c->y+=(step==1)-(step==2);
+        c->offset=camera_offset(c->offset,-(step==3),-(step==2));
+    }
+    return 1;
+}

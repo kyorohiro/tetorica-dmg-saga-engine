@@ -336,3 +336,39 @@ export function placeBackground(bg,terrain,{x,y,offset=0,layer=0,strip='view'}){
     }
   }
 }
+
+// 20C8, 1FAB and 200F–20C7. Input is an accepted step, not a joypad mask.
+export function fieldCamera(player){
+  return {x:(player.x-5)&255,y:(player.y-4)&255,offset:0,direction:0,
+    scy:0,scx:8,lcdY:0,lcdX:8,pending:null};
+}
+
+export function advanceCamera(c,step=0){
+  if(!Number.isInteger(step)||step<0||step>4)throw RangeError('step');
+  c.lcdY=c.scy;
+  c.lcdX=c.scx;
+  const edge=c.pending;
+  c.pending=null;
+  if(c.direction){
+    const horizontal=c.direction>=3;
+    const axis=horizontal?'scx':'scy';
+    if(edge&&c.direction===1)c.offset=(c.offset+64)&1023;
+    if(edge&&c.direction===4)c.offset=(c.offset&992)|((c.offset+2)&31);
+    c[axis]=(c[axis]+(c.direction===1||c.direction===4?1:-1))&255;
+    if((c[axis]&15)===(horizontal?8:0))c.direction=0;
+  }
+  if(step){
+    if(c.direction)throw RangeError('step during scroll');
+    const dx=Number(step===4)-Number(step===3),dy=Number(step===1)-Number(step===2);
+    c.direction=step;
+    c.x=(c.x+dx)&255;
+    c.y=(c.y+dy)&255;
+    const offset=(x,y)=>((c.offset+x*2)&31)|((c.offset+y*64)&992);
+    const next=offset(dx,dy);
+    c.pending={x:(c.x+(dx>0?10:0))&255,y:(c.y+(dy>0?8:0))&255,
+      strip:dx?'column':'row',offset:offset(dx>0?11:dx,dy>0?9:dy)};
+    // Down/right commit the new origin only after the edge transfer.
+    if(dx+dy<0)c.offset=next;
+  }
+  return edge;
+}

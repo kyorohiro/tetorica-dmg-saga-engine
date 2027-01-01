@@ -2,6 +2,22 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='C'){
+        uint8_t terrain[4096],bg[1024];
+        int x=getchar(),y=getchar(),step;
+        if(y==EOF||fread(terrain,1,sizeof terrain,stdin)!=sizeof terrain)return 1;
+        FieldCamera c=field_camera(x,y);
+        for(unsigned i=0;i<1024;i++)bg[i]=255;
+        if(!place_background(bg,terrain,c.x,c.y,0,0,0))return 1;
+        while((step=getchar())!=EOF){
+            if(!advance_camera(&c,step,bg,terrain,0))return 1;
+            putchar(c.x);putchar(c.y);putchar(c.direction);
+            putchar(c.offset&255);putchar(c.offset>>8);
+            putchar(c.scy);putchar(c.scx);putchar(c.lcd_y);putchar(c.lcd_x);
+            if(fwrite(bg,1,sizeof bg,stdout)!=sizeof bg)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='B'){
         uint8_t terrain[4096],bg[1024],args[6];
         if(fread(terrain,1,sizeof terrain,stdin)!=sizeof terrain)return 1;

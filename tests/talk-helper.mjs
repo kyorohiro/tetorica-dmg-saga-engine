@@ -89,3 +89,10 @@ export function nativeBackground(t,terrain,requests){
     input.push(Buffer.of(x,y,offset&255,offset>>8,layer,['view','row','column'].indexOf(strip)),before);
   return execFileSync(build(t),['B'],{input:Buffer.concat(input)});
 }
+
+export function nativeCamera(t){
+  const exe=build(t);
+  return ({player,terrain},steps)=>execFileSync(exe,['C'],{
+    input:Buffer.concat([Buffer.of(player.x,player.y),terrain,Buffer.from(steps)])
+  });
+}

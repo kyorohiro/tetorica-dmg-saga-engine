@@ -166,10 +166,10 @@ function render() {
   $('#graphic').textContent = '';
   const visible = r => r.slot && r.image != null && $('#sprites').checked;
   $('#points').replaceChildren();
-  $('tbody').replaceChildren();
+  $('#npcRows').replaceChildren();
   for (const r of rows) {
     if (visible(r)) drawSprite(actors,rom,spriteParts(rom,r),r.x*16,r.y*16);
-    const tr = $('tbody').insertRow();
+    const tr = $('#npcRows').insertRow();
     const button = document.createElement('button');
     button.textContent = r.number;
     tr.insertCell().append(button);
@@ -186,7 +186,7 @@ function render() {
     const choose = number => {
       selected = number;
       highlight();
-      $('tbody .active').scrollIntoView({block:'nearest'});
+      $('#npcRows .active').scrollIntoView({block:'nearest'});
     };
     tr.onclick = () => choose(r.number);
     point.onclick = () => {
@@ -199,7 +199,7 @@ function render() {
     const points = [...document.querySelectorAll('circle')];
     rows.forEach((r,i) => {
       const active = selected === r.number;
-      $('tbody').rows[i].classList.toggle('active', active);
+      $('#npcRows').rows[i].classList.toggle('active', active);
       points[i].style.stroke = active ? '#ffc577' : visible(r) ? 'transparent' : '';
       points[i].setAttribute('fill', visible(r) ? 'transparent' : active ? '#ffc577' : r.slot ? '#98e9ca' : 'transparent');
       if (!active) return;

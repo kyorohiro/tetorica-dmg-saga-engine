@@ -134,3 +134,55 @@ test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',l
     ]);
   }
 });
+
+test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const image=project.assemble();
+  function replay(talk,close){
+    new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+    assert.ok(gb.boot());
+    const r=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    const resume=talk?(close?close+8:Infinity):12911;
+    const log=[];
+    let frozen,counter;
+    for(let f=1;f<=Math.min(resume+24,13232);f++){
+      const input=close&&f>=close&&f<close+4?1:openingButtons(f,talk?12908:0);
+      if(f<12910){assert.ok(gb.frame(input));continue;}
+      gb.begin_frame(input);
+      const calls=[];
+      for(let i=0;;i++){
+        const pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        if([0x3249,0x16b,0x344b].includes(pc))calls.push(pc);
+      }
+      const slots=r.slice(0x600,0x640);
+      if(f===12910){
+        frozen=slots;
+        counter=r[0x4ff];
+        assert.deepEqual([slots[1],slots[17],slots[33],slots[49]],[254,0,4,248]);
+        continue;
+      }
+      if(f<resume){
+        assert.deepEqual(calls,[]);
+        assert.deepEqual(slots,frozen);
+        assert.equal(r[0x4ff],(counter+f-12910)&255);
+        continue;
+      }
+      assert.equal(calls[0],0x3249);
+      assert.equal(calls.at(-1),0x344b);
+      // Slot 0 turns toward the player during dialogue. Compare the three bystanders.
+      log.push({calls,bystanders:slots.slice(16)});
+    }
+    return log;
+  }
+  const baseline=replay(false,0);
+  assert.deepEqual([baseline[0].bystanders[17],baseline[0].bystanders[33]],[5,247]);
+  assert.equal(baseline.findIndex(row=>row.bystanders[1]!==0),24);
+  assert.equal(baseline[24].bystanders[1],1);
+  assert.deepEqual(replay(true,0),[]);
+  for(const close of [13140,13200])assert.deepEqual(replay(true,close),baseline);
+});

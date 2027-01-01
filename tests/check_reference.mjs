@@ -397,11 +397,12 @@ try {
     assert.ok((await page.textContent('#openingResult')).includes(selected?'枠0 (32, 21) + 移動補正 (-2, 0) px':'枠0 (31, 21)'));
   }
   await page.click('#finishTalk');
-  assert.deepEqual(await page.locator('#walkLog li').allTextContents(),[
-    '12960 · 会話中 · 枠0 (32, 21) + 移動補正 (-2, 0) px',
-    '13208 · 予約解除 · 枠0 (32, 21) + 移動補正 (-3, 0) px',
-    '13222 · 移動補正なし · 枠0 (31, 21)'
-  ]);
+  const rows=await page.locator('#walkLog tbody tr').evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,c=>c.textContent)));
+  assert.deepEqual(rows.map(row=>row[0]),['12960','13199','13208','13222','13232']);
+  assert.deepEqual(rows[0].slice(2),rows[1].slice(2));
+  assert.deepEqual(rows[2].slice(2),['(32, 21) [-3, 0]','(28, 32) [0, 0]','(32, 35) [5, 0]','(35, 32) [-9, 0]']);
+  assert.equal(rows[3][2],'(31, 21) [0, 0]');
+  assert.equal(rows[4][3],'(28, 32) [1, 0]');
   assert.equal(await page.isVisible('#finishTalk'),false);
   assert.deepEqual(errors,[]);
   console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');

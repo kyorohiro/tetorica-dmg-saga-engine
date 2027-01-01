@@ -42,8 +42,11 @@
 <p id="gameStatus" role="status"></p><canvas id="lcd" width="160" height="144" tabindex="0" aria-label="原作画面"></canvas>
 <div id="pad"></div>
 <div id="openingResult" hidden><p></p><button id="openingNpc">Files の NPC 配置を開く</button> <button id="openingEvent" hidden></button>
-<button id="finishTalk" hidden>会話を閉じて枠0の歩行を確認</button>
-<ol id="walkLog" hidden></ol></div>
+<button id="finishTalk" hidden>会話を閉じて4人の歩行を比較</button>
+<div class="scroll" id="walkLog" hidden>
+<table><caption>マス座標 (X, Y) と移動補正 [横, 縦] px</caption>
+<thead><tr><th>フレーム</th><th>状態</th><th>枠0 · 会話相手</th><th>枠1</th><th>枠2</th><th>枠3</th></tr></thead>
+<tbody></tbody></table></div></div>
 <p>方向キーで移動、Z で A、X で B、Enter で Start、Shift で Select。最初は A で決定します。</p><a href="../reference/LICENSE.txt">Peanut-GB · MIT</a>
 </div>
 <div id="resource" hidden></div>
@@ -111,7 +114,7 @@
 <p id="occupancy" aria-live="polite"></p>
 <small>初期配置で判定。緑は通行可、赤は不可、黄は未確定。橙枠は占有マス、P はプレイヤーです。自動移動できない場合は姿だけを動かします。</small>
 </details>
-<div class="scroll"><table><thead><tr><th>候補</th><th>X, Y</th><th>配置条件</th><th>枠</th><th>種類:番号</th></tr></thead><tbody></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>候補</th><th>X, Y</th><th>配置条件</th><th>枠</th><th>種類:番号</th></tr></thead><tbody id="npcRows"></tbody></table></div>
 <p>座標・値・枠は10進。番地・状態ID・種類・番号は16進。</p></div></article>
 </div>
 </section></div>

@@ -178,36 +178,47 @@ function showSlots(slots,offsets){
 
 $('#finishTalk').onclick=()=>{
   const log=$('#walkLog');
-  log.replaceChildren();
+  const rows=log.querySelector('tbody');
+  rows.replaceChildren();
   log.hidden=false;
   $('#finishTalk').hidden=true;
   const record=(frame,label,state)=>{
-    const slot=state.slots.find(s=>s.slot===0);
-    const row=document.createElement('li');
-    row.textContent=frame+' · '+label+' · '+(slot?position(slot,state.offsets):'枠0 なし');
-    log.append(row);
+    const row=rows.insertRow();
+    row.insertCell().textContent=frame;
+    row.insertCell().textContent=label;
+    for(let i=0;i<4;i++){
+      const slot=state.slots.find(s=>s.slot===i);
+      const cell=row.insertCell();
+      if(!slot){cell.textContent='—';continue;}
+      const {dx,dy}=state.offsets[i];
+      cell.textContent='('+slot.x+', '+slot.y+') ['+dx+', '+dy+']';
+    }
   };
   record(talkFrame,'会話中',fieldSnapshot(gb));
-  let released=false;
+  let releasedAt,arrived=false;
   for(let f=talkFrame+1;f<=13240;f++){
     const ptr=gb.frame(f>=13200&&f<13204?1:0);
     if(!ptr){
       $('#gameStatus').textContent='フレーム待ちが上限を超えました。';
       return;
     }
-    if(f<13200)continue;
+    if(f<13199)continue;
     const state=fieldSnapshot(gb);
-    if(!released&&state.type===255&&state.event===255){
-      released=true;
+    if(f===13199)record(f,'A 入力直前',state);
+    if(!releasedAt&&state.type===255&&state.event===255){
+      releasedAt=f;
       record(f,'予約解除',state);
     }
     const offset=state.offsets[0];
-    const arrived=released&&offset&&offset.dx===0&&offset.dy===0;
-    if(arrived||f===13240){
-      record(f,arrived?'移動補正なし':'観測終了',state);
+    if(releasedAt&&!arrived&&offset&&offset.dx===0&&offset.dy===0){
+      arrived=true;
+      if(f!==releasedAt)record(f,'枠0 補正なし',state);
+    }
+    if((releasedAt&&f===releasedAt+24)||f===13240){
+      record(f,'観測終了',state);
       draw(ptr);
       showSlots(state.slots,state.offsets);
-      $('#gameStatus').textContent='一時停止 · '+f+' · '+(arrived?'枠0 の移動補正なし':'観測終了');
+      $('#gameStatus').textContent='一時停止 · '+f+' · 観測終了';
       break;
     }
   }

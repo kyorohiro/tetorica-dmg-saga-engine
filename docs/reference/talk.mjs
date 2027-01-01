@@ -147,6 +147,37 @@ export function advanceMenuCursor(s,raw,poll=true){
       s.index=(next+count)%count;
     }else s.index=(s.index+count+delta)%count;
   }
+  return cursorOam(s,at);
+}
+
+export function equipmentCursor(files){
+  const positions=[];
+  for(let i=0;i<8;i++)positions.push(6+2*i,4);
+  return {...startMenuCursor(files,positions),first:0,queuedFirst:0,busy:0};
+}
+
+// Direction input only. Keep the visible window and sprite on the same frame.
+export function advanceEquipmentCursor(s,raw){
+  const keys=sampleInput(s,raw);
+  const first=s.queuedFirst,index=s.queued;
+  s.queuedFirst=s.first;
+  s.queued=s.index;
+  // During a scroll, input sampling continues but the repeat counter pauses.
+  if(s.busy)s.busy--;
+  else{
+    const action=repeatedKeys(s,keys);
+    const delta=action&0x80?1:action&0x60?-1:action&0x10?1:0;
+    s.index=Math.max(0,Math.min(7,s.index+delta));
+    const next=Math.max(s.index-5,Math.min(s.index,s.first));
+    if(next!==s.first){
+      s.first=next;
+      s.busy=3;
+    }
+  }
+  return {index,first,oam:cursorOam(s,2*(index-first))};
+}
+
+function cursorOam(s,at){
   const oam=new Uint8Array(16);
   for(let q=0;q<4;q++){
     oam[q*4]=s.positions[at]*8+s.offsets[q*2];

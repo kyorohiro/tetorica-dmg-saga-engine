@@ -356,7 +356,8 @@ export function partyOffset(order,slot){
 }
 
 // Visible, data-dependent spans of the first status/equipment Window.
-export function partyDetailRows(files,ram,member,parent){
+export function partyDetailRows(files,ram,member,parent,first=0){
+  if(!Number.isInteger(first)||first<0||first>2)throw RangeError("invalid first equipment slot");
   const table=files.get('banks/0F.bin');
   if(![0,2].includes(parent)||table?.length!==0x4000||
      !Number.isInteger(member)||member<0x200||member>0x280||member%32||ram.length<member+32)
@@ -375,7 +376,7 @@ export function partyDetailRows(files,ram,member,parent){
   add(1,3,[...hp(7),0x74,...hp(9)].slice(0,parent===2?6:7));
   for(const [i,offset] of [11,14,12,13].entries())add(2,7+i*3,digits(read(offset),2));
   for(let i=0;i<6;i++){
-    const id=read(15+i*2),uses=read(16+i*2);
+    const id=read(15+(first+i)*2),uses=read(16+(first+i)*2);
     const tiles=new Uint8Array(22).fill(0xff);
     if(id!==0xff){
       for(let k=0;k<8;k++){

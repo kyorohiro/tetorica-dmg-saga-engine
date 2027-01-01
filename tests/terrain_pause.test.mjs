@@ -2,10 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {partyDetailRows,menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
-import {partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
+import {equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
+
+test('equipment scrolls only at the edges of its six visible slots',()=>{
+  const files=new Map([['banks/0F.bin',new Uint8Array(0x238)]]);
+  for(const [forward,back] of [[128,64],[16,32]]){
+    const cursor=equipmentCursor(files);
+    const changes=[];
+    let previous=-1;
+    for(let f=0;f<160;f++){
+      const {index,first}=advanceEquipmentCursor(cursor,f<80?forward:back);
+      if(previous!==index)changes.push([f,index,first]);
+      previous=index;
+    }
+    assert.deepEqual(changes,[
+      [0,0,0],[4,1,0],[34,2,0],[39,3,0],[44,4,0],[49,5,0],[54,6,1],[62,7,2],
+      [84,6,2],[114,5,2],[119,4,2],[124,3,2],[129,2,2],[134,1,1],[142,0,0]
+    ]);
+  }
+});
 
 test('Start cursor wraps, filters taps and repeats after 30 then every 5 frames',()=>{
   const bank=new Uint8Array(0x238);
@@ -530,6 +548,26 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
         ram.set([id,1,id,2,id,47,10,3],0x207);
         for(let i=0;i<6;i++)ram.set([(id+i)&255,[0,9,10,100,254,255][i]],0x20f+2*i);
         compareDetails(0x200,id);
+      }
+      for(const filled of [false,true])for(const key of [128,16]){
+        memory.set(before);
+        if(filled)for(let i=0;i<8;i++)ram.set([i+1,i+1],0x20f+2*i);
+        const lists=[0,1,2].map(first=>partyDetailRows(files,ram,0x200,parent,first));
+        pulse(1,80);
+        const cursor=equipmentCursor(files);
+        assert.equal(ram[0x7ca],8);
+        assert.deepEqual([...ram.slice(0x380,0x390)],cursor.positions);
+        for(let f=0;f<160;f++){
+          const raw=f<80?key:key===128?64:32;
+          assert.ok(gb.frame(raw));
+          const view=advanceEquipmentCursor(cursor,raw);
+          assert.deepEqual(oam.slice(144),view.oam,'OAM '+[parent,key,f]);
+          assert.equal(ram[0x798],2*cursor.queuedFirst,'scroll '+f);
+          for(const {x,y,tiles} of lists[view.first]){
+            const at=0x1c00+32*y+x;
+            assert.deepEqual(video.slice(at,at+tiles.length),tiles,'row '+[parent,key,f,y]);
+          }
+        }
       }
       memory.set(before);
     }

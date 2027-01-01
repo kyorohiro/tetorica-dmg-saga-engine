@@ -1,5 +1,5 @@
 import {interruptedWalk,advanceConversationStep,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
-import {npcFrame,openingField,stepDown,openingSample} from './field.mjs';
+import {npcFrame,openingNpcState,npcMovementDifference,openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
@@ -142,6 +142,9 @@ $('#opening').onclick=async()=>{
   try {
     boot();
     const field=openingField(project.files);
+    const npc=openingNpcState(field,0xf0);
+    field.cells=npc.subarray(4096);
+    let firstDifference;
     prediction=undefined;
     let stepResult,speaker,stepMatches=0;
     for(let frame=1;frame<=finish;frame++){
@@ -168,13 +171,17 @@ $('#opening').onclick=async()=>{
         const status=stepDown(field,frame===12863);
         stepResult??=status;
         const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+        npcFrame(npc,project.files.get('banks/0F.bin'));
+        const diff=npcMovementDifference(npc,ram);
+        if(diff!==undefined)firstDifference??=frame+' / '+(0xc000+diff).toString(16).toUpperCase();
         const {x,y,moving}=fieldSnapshot(gb);
         const actual=[x,y,moving,ram[0x434],ram[0x14df],ram[0x151f]];
         if(openingSample(field).every((v,i)=>v===actual[i]))stepMatches++;
         if(frame===endFrame){
           const label={started:'下に1歩',occupied:'NPC が正面を占有',blocked:'地形で停止'};
           $('#fieldMatch').textContent+=' · 下入力（JS）'+(label[stepResult]??'判定対象外')
-            +' · 原本と一致 '+stepMatches+' / 17 フレーム';
+            +' · 原本と一致 '+stepMatches+' / 17 フレーム'
+            +' · NPC 移動（Files）'+(firstDifference?'最初の差 '+firstDifference:'17 フレーム一致');
         }
       }
       if(frame%360===0||frame===finish){

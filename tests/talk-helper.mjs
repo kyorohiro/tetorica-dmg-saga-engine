@@ -44,3 +44,9 @@ export function nativeFrames(t){
     return i=>output.subarray(i*size,(i+1)*size);
   };
 }
+
+export function nativeOpening(t,{cells,terrain,attributes,actors},div){
+  const rows=actors.flatMap(a=>[a.slot,a.x,a.y,+a.fixed,a.direction,a.pose,a.imageSlot,a.event,a.type,a.condition.bit??0]);
+  const input=Buffer.concat([Buffer.from([div,actors.length,...rows]),cells,terrain,Buffer.from(attributes)]);
+  return execFileSync(build(t),['init'],{input});
+}

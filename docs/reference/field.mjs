@@ -126,3 +126,42 @@ export function npcFrame(ram,table){
   }
   return draw;
 }
+
+// Rev 0 fixed opening. The DIV sample is a boot input, not map data.
+// Build movement state only. Inactive slots and old sprite assignments are cleared.
+export function openingNpcState(field,div){
+  if(!Number.isInteger(div)||div<0||div>255)throw RangeError('DIV');
+  const r=new Uint8Array(8192);
+  for(let i=0;i<64;i++)r[0xa0+i]=div+i;
+  r[0xa1]++; // one gate draw before 4833 in the fixed opening
+  r.set(field.cells,4096);
+  r.set(field.attributes,0x520);
+  for(const {index,x,y} of field.links)r[0x500+index]=field.terrain[y*64+x];
+  for(let i=0;i<16;i++)r[0x600+16*i]=128;
+  for(const a of field.actors){
+    const p=0x600+16*(a.slot-1);
+    r[p]=a.x|(a.fixed?64:0);
+    r[p+2]=a.y;
+    r[p+5]=a.direction*0x50+a.pose;
+    r[p+8]=a.imageSlot<<4;
+    r[p+9]=a.event;
+    r[p+10]=a.type;
+    const tile=field.terrain[64*a.y+a.x],attr=field.attributes[tile&31];
+    r[p+6]=tile&32?48:attr>=192?0:attr&48;
+    if(!(attr&132))r[p+11]=[0,2,1,0][attr&3];
+    r[p+12]=a.condition.bit??0;
+  }
+  return r;
+}
+
+// Compare movement data only. An empty slot has no defined payload.
+// +7 is assigned by the sprite pass and can change with screen position.
+export function npcMovementDifference(model,actual){
+  for(const [start,end] of [[0xa0,0xa2],[0xc0,0xd0],[0x520,0x540],[4096,8192]]){
+    for(let i=start;i<end;i++)if(model[i]!==actual[i])return i;
+  }
+  for(let p=0x600;p<0x700;p+=16){
+    const size=model[p]&128?1:16;
+    for(let i=0;i<size;i++)if(i!==7&&model[p+i]!==actual[p+i])return p+i;
+  }
+}

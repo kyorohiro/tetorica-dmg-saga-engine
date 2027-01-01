@@ -31,4 +31,11 @@ enum NpcDecision { NPC_EXCLUDED, NPC_BUSY, NPC_OUTSIDE, NPC_OCCUPIED, NPC_BLOCKE
 enum NpcDecision npc_request(uint8_t ram[8192], unsigned slot, unsigned dir);
 int npc_begin(uint8_t ram[8192], unsigned slot);
 void npc_frame(uint8_t ram[8192], const uint8_t table[256]);
+typedef struct {
+    uint8_t slot,x,y,fixed,direction,pose,image_slot,event,type,bit;
+} NpcPlacement;
+/* Rev 0 opening only. Slots are numbered from 1 in Files. */
+int npc_opening(uint8_t ram[8192], uint8_t div, const uint8_t cells[4096],
+                const uint8_t terrain[4096], const uint8_t attr[32],
+                const NpcPlacement *actors, unsigned count);
 #endif

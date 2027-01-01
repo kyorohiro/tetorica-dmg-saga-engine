@@ -2,6 +2,15 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='i'){
+        uint8_t ram[8192],cells[4096],terrain[4096],attr[32];
+        NpcPlacement actors[16];
+        int div=getchar(),count=getchar();
+        if(count<0 || count>16 || fread(actors,sizeof *actors,count,stdin)!=(size_t)count ||
+           fread(cells,1,4096,stdin)!=4096 || fread(terrain,1,4096,stdin)!=4096 ||
+           fread(attr,1,32,stdin)!=32 || !npc_opening(ram,div,cells,terrain,attr,actors,count))return 1;
+        return fwrite(ram,1,sizeof ram,stdout)!=sizeof ram;
+    }
     if(argc==2 && argv[1][0]=='s'){
         uint8_t ram[8192];
         while(fread(ram,1,sizeof ram,stdin)==sizeof ram)putchar(front_speaker(ram)+1);

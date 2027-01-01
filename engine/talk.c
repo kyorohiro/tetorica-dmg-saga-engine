@@ -1,4 +1,5 @@
 #include "talk.h"
+#include <string.h>
 
 int talk_start(Talk *t, unsigned glyphs){
     if(!glyphs)return 0;
@@ -180,4 +181,35 @@ void npc_frame(uint8_t ram[8192], const uint8_t table[256]){
         if(p[4])npc_begin(ram,i);
         else ram[0x1000+64*p[2]+(p[0]&63)]|=128;
     }
+}
+
+int npc_opening(uint8_t ram[8192], uint8_t div, const uint8_t cells[4096],
+                const uint8_t terrain[4096], const uint8_t attr[32],
+                const NpcPlacement *actors, unsigned count){
+    if(count>16)return 0;
+    memset(ram,0,8192);
+    for(unsigned i=0;i<64;i++)ram[0xa0+i]=div+i;
+    ram[0xa1]++; /* One earlier gate draw on this boot path. */
+    memcpy(ram+4096,cells,4096);
+    memcpy(ram+0x520,attr,32);
+    for(unsigned i=0;i<4096;i++)
+        if(cells[i]&64)ram[0x500+(cells[i]&31)]=terrain[i];
+    for(unsigned i=0;i<16;i++)ram[0x600+16*i]=128;
+    for(unsigned i=0;i<count;i++){
+        const NpcPlacement *a=actors+i;
+        if(!a->slot || a->slot>16 || a->x>=64 || a->y>=64)return 0;
+        uint8_t *p=ram+0x600+16*(a->slot-1);
+        if(!(p[0]&128))return 0;
+        const unsigned tile=terrain[64*a->y+a->x],flags=attr[tile&31];
+        p[0]=a->x|(a->fixed?64:0);
+        p[2]=a->y;
+        p[5]=a->direction*0x50+a->pose;
+        p[6]=(tile&32)?48:flags>=192?0:flags&48;
+        p[8]=a->image_slot<<4;
+        p[9]=a->event;
+        p[10]=a->type;
+        if(!(flags&132))p[11]=(uint8_t[]){0,2,1,0}[flags&3];
+        p[12]=a->bit;
+    }
+    return 1;
 }

@@ -1379,6 +1379,69 @@ test('Local SM83: 7C selects all allies and spends its single use even without c
   }
 });
 
+test('Local SM83: equipment confirmation for joined companions and type 02 abilities',local,async()=>{
+  const {rom,ram,call}=await machine(1,[],false,(a,r,bank,source)=>{
+    if(bank===13&&a>=0x4000&&a<0x8000)return source[12*0x4000+a];
+  });
+  const files=new Map([['banks/0C.bin',rom.subarray(12*0x4000,13*0x4000)]]);
+  const {openingEquipmentChange}=await import('../docs/reference/talk.mjs');
+  const counts={};
+  const exceptions=[];
+  let added=0;
+  function confirm(member,slot,choice){
+    ram[0xc350]=slot;
+    ram[0xc34e]=choice;
+    const work=ram.subarray(0xc000,0xe000);
+    const expected=work.slice();
+    const result=openingEquipmentChange(files,{mode:'inventory',sourceSlot:slot},work,member,choice);
+    for(const {at,bytes} of result.writes)expected.set(bytes,at);
+    ram[0xffb2]=0;
+    call(0x5685);
+    const label=[member,work[member+4],slot,choice].join('/');
+    assert.equal(ram[0xffb2]!==0x13,result.accepted,label);
+    assert.deepEqual(work.slice(0x200,0x2d9),expected.slice(0x200,0x2d9),label);
+    return result.accepted;
+  }
+  for(let id=0;id<=0xeb;id++){
+    const fifth=id>0xe0,member=fifth?0x280:0x200;
+    if(!fifth&&rom[0x36f80+10*id]>>4!==2)continue;
+    ram.fill(0,0xc200,0xc400);
+    ram.fill(255,0xc000+member+15,0xc000+member+31);
+    ram[0xc2a0]=0xe4;
+    if(fifth){
+      ram[0xc2f6]=(id-0xe0)<<4;
+      call(0x0f48);
+    }else{
+      const cpu=call.save();
+      cpu.registers[7]=id;
+      call.restore(cpu);
+      call(0x055d);
+    }
+    assert.equal(ram[0xc000+member+4],id);
+    const initial=ram.slice(0xc200,0xc300);
+    for(let slot=0;slot<8;slot++)for(const choice of [0,16,1]){
+      ram.set(initial,0xc200);
+      ram.set([255,255,1,43],0xc2b9);
+      const old=ram[0xc000+member+15+2*slot];
+      const accepted=confirm(member,slot,choice);
+      if(fifth&&choice===1&&accepted){
+        added++;
+        assert.equal(old,255);
+        assert.equal(confirm(member,slot,0),false);
+      }
+      if(choice!==0)continue;
+      if(!fifth&&old!==255&&accepted)exceptions.push([id,slot+1,old]);
+      const key=fifth?'companion':'type02';
+      const group=key+(old===255?'Empty':accepted?'Removed':'Locked');
+      counts[group]=(counts[group]||0)+1;
+    }
+  }
+  assert.equal(added,27);
+  assert.deepEqual(counts,{companionEmpty:39,companionLocked:49,type02Empty:506,type02Removed:6,type02Locked:1024});
+  assert.deepEqual(exceptions,[[0x1b,2,0x9e],[0x1c,5,0x9e],[0x1d,5,0x9e],
+    [0x9d,4,0],[0xdf,3,0x58],[0xdf,6,0x59]]);
+});
+
 test('Local SM83: Goddess joins with one Heart in slot 3 and cannot trade it',local,async()=>{
   const {rom,ram,call}=await machine(1,[],false,(a,r,bank)=>{
     if([10,13].includes(bank) && a>=0x4000 && a<0x8000) return rom[(bank-1)*0x4000+a];

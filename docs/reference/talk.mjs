@@ -202,19 +202,19 @@ export function equipmentExchange(s,ram,member,choice){
   return {target:'equipment',writes};
 }
 
-// Rev 0, first four party members. A rejected change can still affect
+// Rev 0, party members including the fifth slot. A rejected change can still affect
 // stats when testing an artificial type 02 member with removable gear.
 export function openingEquipmentChange(files,s,ram,member,choice){
   const exchange=equipmentExchange(s,ram,member,choice);
   const bank=files.get('banks/0C.bin');
   const kind=ram[member+5];
-  if(s.mode!=='inventory'||member===0x280||kind>3||bank?.length!==0x4000)
+  if(s.mode!=='inventory'||kind>3||bank?.length!==0x4000)
     throw RangeError('unsupported equipment profile');
   const {at,bytes}=exchange.writes[0];
   const record=id=>bank.subarray(0x2f80+8*id,0x2f88+8*id);
   const old=ram[at],incoming=bytes[0];
   const reject={target:'equipment',accepted:false,writes:[]};
-  if(old!==255&&(record(old)[0]&4))return reject;
+  if(old!==255&&(member===0x280||(record(old)[0]&4)))return reject;
   if(old===255&&incoming===255)return {...exchange,accepted:true};
   if(kind===3){
     const values=Uint8Array.from(ram.subarray(member+7,member+15));

@@ -4,6 +4,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {partyDetailRows,menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {openingEquipmentChange,equipmentExchange,equipmentDecision,equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
+import {fifthMember} from '../docs/viewer/party.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
 
@@ -802,6 +803,25 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     }
     for(let row=0;row<count;row++){
       const snapshot=memory.slice();
+      if(parent===2&&row===4&&order===0xe4){
+        // Inject the joining record into the opening menu, without playing to recruitment.
+        const data=readFileSync(rom),m=fifthMember(data,state>>4);
+        ram.set(data.subarray(0x38000+m.namePC,0x38000+m.namePC+4),0x280);
+        const hp=[m.hp&255,m.hp>>8];
+        ram.set([m.id,m.type,0,...hp,...hp,...m.stats,...m.slots.flatMap(s=>[s.item,s.uses])],0x284);
+        ram.set([1,43],0x2b9);
+        pulse(1,80);
+        for(let i=0;i<6;i++)pulse(128,14);
+        for(let pass=0;pass<2;pass++){
+          pulse(1,30);
+          assert.equal(ram[0x7ca],17);
+          pulse(1,45);
+          assert.equal(ram[0x7ca],8);
+          assert.deepEqual([...ram.slice(0x29b,0x29d)],[1,43]);
+          assert.deepEqual([...ram.slice(0x2b9,0x2bb)],[255,255]);
+        }
+        memory.set(snapshot);
+      }
       compareDetails(row===4?0x280:0x200+32*(order===0xe4?row:3-row),row);
       for(const key of [1,2]){
         memory.set(snapshot);

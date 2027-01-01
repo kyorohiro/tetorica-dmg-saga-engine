@@ -311,6 +311,30 @@ export function openingMenuWindow(vram,lcd,openAge,closeAge=-1){
   if(closeAge===13)lcd[0]&=~0x20;
 }
 
+// 00:0943 reads the layout. These entry points and frame offsets are
+// observations for the opening party, not a general menu script decoder.
+export function openingMenuPanels(files,key){
+  const bank=files.get('banks/0B.bin');
+  if(bank?.length!==16384||![8,4].includes(key))throw RangeError('opening menu');
+  const layout=key===8
+    ? [[0x72d5,15,16],[0x72dd,18,19],[0x72e8,21,30],[0x72ab,32,34]]
+    : [[0x755d,15,25]];
+  return layout.map(([address,read,draw])=>{
+    const at=address-0x4000;
+    const x=bank[at]&31,y=bank[at+1]&31,width=bank[at+2],height=bank[at+3];
+    if(!width||!height||x+width>20||y+height>18)throw RangeError('menu panel outside Window');
+    return {address,read,draw,x,y,width,height};
+  });
+}
+
+// 00:0B0F. C800 is reused for each rectangle, with no padding between rows.
+export function drawMenuPanel(vram,ram,{x,y,width,height}){
+  for(let row=0;row<height;row++){
+    const src=0x800+row*width;
+    vram.set(ram.subarray(src,src+width),0x1c00+(y+row)*32+x);
+  }
+}
+
 // 01:5E7D / 5EDC. Only the first 448 bytes are contiguous in the spare map.
 // count allows inspection when the transfer spans frame boundaries.
 export function transferMenuTerrain(vram,restore=false,count=512){

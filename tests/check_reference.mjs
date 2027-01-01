@@ -396,6 +396,13 @@ try {
     assert.match(await page.textContent('#gameStatus'),selected?/下に1歩 · A 後の予約 01:08/:/予約なし/);
     assert.ok((await page.textContent('#openingResult')).includes(selected?'枠0 (32, 21) + 移動補正 (-2, 0) px':'枠0 (31, 21)'));
   }
+  await page.click('#finishTalk');
+  assert.deepEqual(await page.locator('#walkLog li').allTextContents(),[
+    '12960 · 会話中 · 枠0 (32, 21) + 移動補正 (-2, 0) px',
+    '13208 · 予約解除 · 枠0 (32, 21) + 移動補正 (-3, 0) px',
+    '13222 · 移動補正なし · 枠0 (31, 21)'
+  ]);
+  assert.equal(await page.isVisible('#finishTalk'),false);
   assert.deepEqual(errors,[]);
   console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');
 } finally {await browser.close();}

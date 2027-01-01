@@ -91,3 +91,46 @@ test('Rev 0 opening: dialogue follows the incoming NPC before its base X changes
     assert.deepEqual([state.type,state.event],selected?[1,8]:[255,255]);
   }
 });
+
+test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const image=project.assemble();
+  for(const [start,close] of [[12908,0],[12908,13140],[12908,13200],[12915,13200],[12922,13200]]){
+    new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+    assert.ok(gb.boot());
+    const r=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    const frozen=start-12906;
+    const resume=close?close+8:Infinity;
+    const arrival=resume+16-frozen;
+    const writes=[];
+    for(let f=1;f<=Math.min(13222,arrival);f++){
+      const input=close&&f>=close&&f<close+4?1:openingButtons(f,start);
+      if(f===resume){
+        const sample=()=>[r[0x442],r[0x443],r[0x600],r[0x601]];
+        let prev=sample();
+        gb.begin_frame(input);
+        for(let i=0;;i++){
+          const pc=gb.step();
+          if(pc<0)break;
+          assert.ok(i<100000);
+          const current=sample();
+          if(current.some((value,index)=>value!==prev[index]))writes.push([pc,...current]);
+          prev=current;
+        }
+      }else assert.ok(gb.frame(input));
+      if(f<start+2)continue;
+      const {type,event,slots,offsets}=fieldSnapshot(gb);
+      assert.deepEqual([type,event],f<resume?[1,8]:[255,255]);
+      assert.deepEqual([r[0x1560]>>7,r[0x155f]>>7],[0,1]);
+      const distance=frozen+Math.max(0,f-resume+1);
+      assert.deepEqual([slots[0].x,slots[0].y,offsets[0].dx],f===arrival?[31,21,0]:[32,21,-distance]);
+    }
+    if(close)assert.deepEqual(writes,[
+      [0x3cad,255,1,32,256-frozen],[0x3cb0,255,255,32,256-frozen],
+      ...(frozen===16?[[0x3511,255,255,32,255],[0x351a,255,255,31,255],[0x3526,255,255,31,0]]:[[0x34dc,255,255,32,255-frozen]])
+    ]);
+  }
+});

@@ -154,16 +154,61 @@ $('#opening').onclick=async()=>{
         link.hidden=false;
       }
     }
-    $('#openingResult p').textContent='配置中の NPC（マップ全体） · '+
-      slots.map(s=>{
-        const {dx,dy}=offsets[s.slot];
-        const shift=dx||dy?' + 移動補正 ('+dx+', '+dy+') px':'';
-        return '枠'+s.slot+' ('+s.x+', '+s.y+')'+shift;
-      }).join(' ／ ');
+    $('#walkLog').hidden=true;
+    $('#finishTalk').hidden=!(aStart&&type===1&&event===8&&slots.some(s=>s.slot===0&&s.type===type&&s.event===event));
+    showSlots(slots,offsets);
     $('#openingResult').hidden=false;
   } catch(error) {
     $('#gameStatus').textContent=error.message;
   } finally {
     if(token===generation)setBusy(false);
+  }
+};
+
+function position(s,offsets){
+  const {dx,dy}=offsets[s.slot];
+  const shift=dx||dy?' + 移動補正 ('+dx+', '+dy+') px':'';
+  return '枠'+s.slot+' ('+s.x+', '+s.y+')'+shift;
+}
+
+function showSlots(slots,offsets){
+  $('#openingResult p').textContent='配置中の NPC（マップ全体） · '+
+    slots.map(s=>position(s,offsets)).join(' ／ ');
+}
+
+$('#finishTalk').onclick=()=>{
+  const log=$('#walkLog');
+  log.replaceChildren();
+  log.hidden=false;
+  $('#finishTalk').hidden=true;
+  const record=(frame,label,state)=>{
+    const slot=state.slots.find(s=>s.slot===0);
+    const row=document.createElement('li');
+    row.textContent=frame+' · '+label+' · '+(slot?position(slot,state.offsets):'枠0 なし');
+    log.append(row);
+  };
+  record(talkFrame,'会話中',fieldSnapshot(gb));
+  let released=false;
+  for(let f=talkFrame+1;f<=13240;f++){
+    const ptr=gb.frame(f>=13200&&f<13204?1:0);
+    if(!ptr){
+      $('#gameStatus').textContent='フレーム待ちが上限を超えました。';
+      return;
+    }
+    if(f<13200)continue;
+    const state=fieldSnapshot(gb);
+    if(!released&&state.type===255&&state.event===255){
+      released=true;
+      record(f,'予約解除',state);
+    }
+    const offset=state.offsets[0];
+    const arrived=released&&offset&&offset.dx===0&&offset.dy===0;
+    if(arrived||f===13240){
+      record(f,arrived?'移動補正なし':'観測終了',state);
+      draw(ptr);
+      showSlots(state.slots,state.offsets);
+      $('#gameStatus').textContent='一時停止 · '+f+' · '+(arrived?'枠0 の移動補正なし':'観測終了');
+      break;
+    }
   }
 };

@@ -156,6 +156,25 @@ export function equipmentCursor(files){
   return {...startMenuCursor(files,positions),first:0,queuedFirst:0,busy:0};
 }
 
+// Stable selection boundaries, after the input filter and before redraw.
+// The second A (actually changing equipment) is a separate operation.
+export function equipmentDecision(s,parent,button){
+  if(![0,2].includes(parent)||!['A','B'].includes(button))
+    throw RangeError('unsupported equipment action');
+  if(button==='B'){
+    if(s.mode){
+      delete s.mode;
+      return {target:'equipment',index:s.index,first:s.first};
+    }
+    return {target:'party',pc:parent===0?0x556b:0x5646};
+  }
+  if(s.mode)throw RangeError('second selection not modeled');
+  s.mode=parent===0?'swap':'inventory';
+  const marker=cursorOam(s,2*(s.index-s.first));
+  if(parent===0)for(let i=1;i<16;i+=4)marker[i]+=8;
+  return {target:s.mode,index:s.index,marker};
+}
+
 // Direction input only. Keep the visible window and sprite on the same frame.
 export function advanceEquipmentCursor(s,raw){
   const keys=sampleInput(s,raw);

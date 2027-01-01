@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {partyDetailRows,menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
-import {equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
+import {equipmentDecision,equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
@@ -22,6 +22,19 @@ test('equipment scrolls only at the edges of its six visible slots',()=>{
       [0,0,0],[4,1,0],[34,2,0],[39,3,0],[44,4,0],[49,5,0],[54,6,1],[62,7,2],
       [84,6,2],[114,5,2],[119,4,2],[124,3,2],[129,2,2],[134,1,1],[142,0,0]
     ]);
+  }
+});
+
+test('cancel preserves the swap destination or the original equipment slot',()=>{
+  const files=new Map([['banks/0F.bin',new Uint8Array(0x238)]]);
+  for(const parent of [0,2]){
+    const s=equipmentCursor(files);
+    for(let f=0;f<60;f++)advanceEquipmentCursor(s,128);
+    assert.equal(equipmentDecision(s,parent,'A').target,parent===0?'swap':'inventory');
+    if(parent===0)for(let f=0;f<12;f++)advanceEquipmentCursor(s,128);
+    assert.deepEqual(equipmentDecision(s,parent,'B'),
+      {target:'equipment',index:parent===0?7:6,first:parent===0?2:1});
+    assert.equal(equipmentDecision(s,parent,'B').target,'party');
   }
 });
 
@@ -568,6 +581,71 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
             assert.deepEqual(video.slice(at,at+tiles.length),tiles,'row '+[parent,key,f,y]);
           }
         }
+      }
+      // Select the second party member so a reset to the first is detectable.
+      memory.set(before);
+      pulse(128);
+      const partySprite=oam.slice(144);
+      const equipment=ram.slice(0x22f,0x23f);
+      pulse(1,80);
+      const cursor=equipmentCursor(files);
+      function moveSlot(s){
+        let view;
+        for(let f=0;f<14;f++){
+          const raw=f<3?128:0;
+          assert.ok(gb.frame(raw));
+          view=advanceEquipmentCursor(s,raw);
+        }
+        assert.deepEqual(oam.slice(144),view.oam);
+      }
+      for(let slot=0;slot<8;slot++){
+        if(slot)moveSlot(cursor);
+        const start=memory.slice();
+        const selection={...cursor};
+        const action=equipmentDecision(selection,parent,'A');
+        assert.equal(action.index,slot);
+        pulse(1,30);
+        assert.deepEqual(oam.slice(128,144),action.marker);
+        if(action.target==='swap'){
+          assert.equal(ram[0x7ce],1);
+          assert.equal(ram[0x7ca],8);
+          moveSlot(selection);
+          if(slot===0){
+            const pending=memory.slice();
+            pulse(1,65);
+            const swapped=equipment.slice();
+            swapped.set(equipment.subarray(2,4),0);
+            swapped.set(equipment.subarray(0,2),2);
+            assert.deepEqual(ram.slice(0x22f,0x23f),swapped);
+            memory.set(pending);
+          }
+        }else{
+          assert.equal(ram[0x7ca],17);
+          assert.deepEqual([...oam.slice(144,146)],[32,56]);
+          pulse(128);
+        }
+        const back=equipmentDecision(selection,parent,'B');
+        pulse(2,65);
+        assert.equal(ram[0x7ca],8);
+        assert.equal(ram[0x7ce],0);
+        assert.equal(ram[0x798],2*back.first);
+        assert.deepEqual(oam.slice(144),advanceEquipmentCursor(selection,0).oam);
+        assert.deepEqual(ram.slice(0x22f,0x23f),equipment);
+        memory.set(start);
+        const exit=equipmentDecision(cursor,parent,'B');
+        let reached=false;
+        for(let f=0;f<48;f++){
+          gb.begin_frame(f<3?2:0);
+          let pc;
+          while((pc=gb.step())>=0)if(pc===exit.pc&&gb.rom_bank()===1)reached=true;
+        }
+        assert.ok(reached);
+        assert.equal(ram[0x709],1);
+        assert.equal(ram[0x798],0);
+        assert.deepEqual(oam.slice(144),partySprite);
+        pulse(1,65);
+        assert.deepEqual(oam.slice(144),advanceEquipmentCursor(equipmentCursor(files),0).oam);
+        memory.set(start);
       }
       memory.set(before);
     }

@@ -533,6 +533,97 @@ test('Local SM83: enemy script 02 skips field-only cure and wraps the slot searc
   }
 });
 
+function feedMonster({rom,ram,call,reached},before,enemy,seed,slots){
+  ram.fill(0,0xc000,0xe000);
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  ram[0xff8b]=1;
+  ram[0xc2a0]=0xe4;
+  ram[0xc204]=ram[0xd00a]=before;
+  ram[0xc205]=ram[0xd00b]=2;
+  ram.set(slots,0xc20f);
+  ram[0xd500]=1;
+  ram[0xd50a]=enemy;
+  ram[0xff8c]=0;
+  ram[0xc0a6]=seed;
+  reached.length=0;
+  call(0x4292);
+}
+
+test('Local SM83: scan type 02 forms and all enemy IDs for the six removable slots',local,async()=>{
+  const battle=await machine(13,[0x01dd,0x4349],true);
+  const {rom,ram}=battle;
+  const hits=new Map([0x1b,0x1c,0x1d,0x9d,0xdf].map(id=>[id,0]));
+  const empty=new Uint8Array(16).fill(255);
+  const {addBattles}=await import('../docs/viewer/battles.mjs');
+  const files=new Map();
+  addBattles(files,rom,[]);
+  const enemies=new Set([...files].filter(([path])=>path.startsWith('enemies/')).map(([,e])=>e.id));
+  const filtered=new Map(hits);
+  const results=new Set();
+  let pairs=0;
+  for(let before=0;before<=0xe0;before++){
+    if(rom[0x36f80+10*before]>>4!==2)continue;
+    for(let enemy=0;enemy<256;enemy++){
+      pairs++;
+      feedMonster(battle,before,enemy,6,empty);
+      if(!ram[0xd846])continue;
+      const id=ram[0xc204];
+      assert.equal(id,ram[0xd847]);
+      results.add(id);
+      if(!hits.has(id))continue;
+      hits.set(id,hits.get(id)+1);
+      if(before<180&&enemy<180&&enemies.has(enemy))filtered.set(id,filtered.get(id)+1);
+    }
+  }
+  assert.equal(pairs,49152);
+  assert.deepEqual([...filtered.values()],[179,252,144,132,0]);
+  assert.equal(results.size,183);
+  assert.deepEqual([...hits.values()],[179,252,344,145,0]);
+});
+
+test('Local SM83: removable abilities after eating meat and replacing all eight slots',local,async()=>{
+  const battle=await machine(13,[0x01dd,0x4349],true);
+  const {rom,ram,reached}=battle;
+  const field=await machine();
+  // 0C:7900, 36 groups of 16 levels. Check the ordinary table separately
+  // from special cases in script 09.
+  const table=new Set(rom.subarray(0x33900,0x33b40));
+  assert.equal(table.has(0xdf),false);
+  for(const [before,enemy,after,slot,item] of [
+    [5,0x65,0x1b,1,0x9e],[5,0x67,0x1c,4,0x9e],
+    [9,0x64,0x1d,4,0x9e],[0,0x48,0x9d,3,0]
+  ]){
+    assert.ok(table.has(after));
+    const next=enemyRecord(rom,after);
+    const expected=new Uint8Array(16).fill(255);
+    next.abilities.forEach((id,i)=>expected.set([id,rom[0x33e80+id]],2*i));
+    assert.equal(expected[slot*2],item);
+    // Fill even unused slots to expose stale data after the change.
+    const spent=Uint8Array.from({length:16},(_,i)=>i%2?(i+1)/2:0xf4);
+    let changed=0,member;
+    for(let seed=0;seed<256;seed++){
+      feedMonster(battle,before,enemy,seed,spent);
+      if(!ram[0xd845])continue;
+      changed++;
+      member=ram.slice(0xc200,0xc220);
+      assert.deepEqual(reached,[{script:8},0x01dd,{script:9},0x4349]);
+      assert.deepEqual([ram[0xd846],ram[0xd847],ram[0xc204]],[1,after,after]);
+      assert.deepEqual(ram.slice(0xc20f,0xc21f),expected);
+    }
+    assert.equal(changed,66);
+    const menu=field.ram;
+    menu.set(member,0xc200);
+    menu[0xc2a0]=0xe4;
+    menu[0xc350]=slot;
+    menu.set([255,255],0xc2b9);
+    field.call(0x5685);
+    assert.equal(menu[0xffb2],0x37);
+    assert.deepEqual(menu.slice(0xc2b9,0xc2bb),expected.slice(slot*2,slot*2+2));
+    expected.fill(255,2*slot,2*slot+2);
+    assert.deepEqual(menu.slice(0xc20f,0xc21f),expected);
+  }
+});
+
 test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=>{
   const {ram,call,rom,reached}=await machine(13,[0x01dd,0x4349],true);
   const field=await machine(1,[0x5e6c,0x01b9,8,0x6647,0x5efe]);

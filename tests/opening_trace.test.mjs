@@ -1,6 +1,6 @@
-import {reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
+import {frontSpeaker,reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
 import {openingField} from '../docs/reference/field.mjs';
-import {nativeTalk} from './talk-helper.mjs';
+import {nativeSpeakers,nativeTalk} from './talk-helper.mjs';
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,8 @@ const rom='w/roms/SaGa2.gb', modulePath='w/build/opening_trace.wasm';
 const localTrace={
   skip:!existsSync(rom)||!existsSync(modulePath)?'Requires local ROM and sh tools/build_reference.sh --trace':false
 };
-test('Rev 0 opening: dialogue selection precedes NPC occupancy transfer',localTrace,async()=>{
+test('Rev 0 opening: dialogue selection precedes NPC occupancy transfer',localTrace,async t=>{
+  const frames=[],expected=[];
   const project=await importProject(new Blob([readFileSync(rom)]));
   Object.assign(project.files.get('npc/4833.json')[0],{x:31,y:20});
   const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
@@ -29,6 +30,14 @@ test('Rev 0 opening: dialogue selection precedes NPC occupancy transfer',localTr
     assert.deepEqual(previous,[0,255,255,0,1,0]);
     const writes=[],branches=[];
     for(let f=12879;f<=12882;f++){
+      if(f===start+2){
+        frames.push(r.slice());
+        expected.push(start===12879?0:-1);
+        const speaker=frontSpeaker(r);
+        assert.equal(speaker.slot??-1,expected.at(-1),'A '+start);
+        const talk=reserveTalk(openingField(project.files),project.files.get('events/4833.json'),[leaderName(r)],speaker);
+        assert.equal(talk?.event.number,expected.at(-1)===0?8:undefined);
+      }
       gb.begin_frame(openingButtons(f,start));
       for(let i=0;;i++){
         const pc=gb.step();
@@ -51,9 +60,11 @@ test('Rev 0 opening: dialogue selection precedes NPC occupancy transfer',localTr
       ...(early?[]:[[12882,0x34d8,3,2]])
     ]);
   }
+  assert.deepEqual(nativeSpeakers(t,frames),expected);
 });
 
-test('Rev 0 opening: dialogue follows the incoming NPC before its base X changes',localTrace,async()=>{
+test('Rev 0 opening: dialogue follows the incoming NPC before its base X changes',localTrace,async t=>{
+  const frames=[],expected=[];
   const project=await importProject(new Blob([readFileSync(rom)]));
   Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
   const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
@@ -71,6 +82,14 @@ test('Rev 0 opening: dialogue follows the incoming NPC before its base X changes
       if(f<12909||f>start+2){
         assert.ok(gb.frame(input));
         continue;
+      }
+      if(f===start+2){
+        frames.push(r.slice());
+        expected.push(selected?0:-1);
+        const speaker=frontSpeaker(r);
+        assert.equal(speaker.slot??-1,expected.at(-1),'A '+start);
+        const talk=reserveTalk(openingField(project.files),project.files.get('events/4833.json'),[leaderName(r)],speaker);
+        assert.equal(talk?.event.number,expected.at(-1)===0?8:undefined);
       }
       gb.begin_frame(input);
       for(let i=0;;i++){
@@ -94,6 +113,7 @@ test('Rev 0 opening: dialogue follows the incoming NPC before its base X changes
     const state=fieldSnapshot(gb);
     assert.deepEqual([state.type,state.event],selected?[1,8]:[255,255]);
   }
+  assert.deepEqual(nativeSpeakers(t,frames),expected);
 });
 
 test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',localTrace,async()=>{
@@ -865,4 +885,49 @@ test('Rev 0 dialogue 01:08: raw A boundary, repeat and party name pixels',localT
     assert.deepEqual(expected,observed);
     assert.deepEqual(native(16,raw,6,0,true),observed);
   }
+});
+
+test('Rev 0 front speaker: isolate occupancy, offset sign, slot order and layers',localTrace,async t=>{
+  const {gb,memory,snapshot}=await fixedSpeaker();
+  const r=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const frames=[],expected=[];
+  const directions=[[0,1],[0,-1],[-1,0],[1,0]];
+  for(const [dir,[dx,dy]] of directions.entries()){
+    for(const offset of [-16,-1,0,1,16]){
+      for(const mode of ['incoming','leaving','empty','hidden','blocked','duplicate']){
+        memory.set(snapshot);
+        for(let f=12857;f<=12863;f++)assert.ok(gb.frame(Number(f>=12862)));
+        gb.begin_frame(1);
+        const x=31+dx,y=19+dy;
+        let result=-1,checked=false;
+        for(let i=0;;i++){
+          const pc=gb.step();
+          if(pc<0)break;
+          assert.ok(i<100000);
+          if(pc===0x3039){
+            r[0x436]=dir;
+            r[0x434]=2;
+            r[4096+64*y+x]=mode==='empty'?0:128;
+            for(let p=0x600;p<0x700;p+=16)r[p]=128;
+            const sign=mode==='leaving'?0:Math.sign(offset);
+            r.set([x-dx*sign,dx*offset,y-dy*sign,dy*offset],0x600);
+            r[0x60b]=mode==='blocked'?1:2;
+            r.copyWithin(0x610,0x600,0x610);
+            r[0x619]=9;
+            r[0x61b]=2;
+            if(mode==='hidden')r[0x600]|=128;
+            if(!['hidden','duplicate','blocked'].includes(mode))r[0x610]|=128;
+            frames.push(r.slice());
+            checked=true;
+          }
+          if(pc===0x30d6)result=r[0x442]-8;
+        }
+        assert.ok(checked);
+        expected.push(result);
+        assert.equal(frontSpeaker(frames.at(-1)).slot??-1,result,dir+' '+offset+' '+mode);
+      }
+    }
+  }
+  assert.ok(expected.includes(0)&&expected.includes(1)&&expected.includes(-1));
+  assert.deepEqual(nativeSpeakers(t,frames),expected);
 });

@@ -1,8 +1,10 @@
-// Single name + text page. Call on an accepted south-facing interaction.
-export function reserveTalk(field,events,names){
+// Static south-facing placement or a pre-poll snapshot from frontSpeaker.
+export function reserveTalk(field,events,names,speaker){
   const {player,actors}=field;
   if(player.remaining)return;
-  const npc=actors.find(a=>a.x===player.x&&a.y===player.y+1);
+  // Files numbers the active slots from 1, WRAM from 0.
+  const npc=speaker?actors.find(a=>a.slot===speaker.slot+1&&a.type===speaker.type&&a.event===speaker.event):
+    actors.find(a=>a.x===player.x&&a.y===player.y+1);
   if(!npc)return;
   const event=events.find(e=>e.source==='NPC'&&e.index===npc.number&&
     e.type===npc.type&&e.number===npc.event);
@@ -107,4 +109,26 @@ export function openingLine(files,page,name,count){
     stamp(code<128?table[0x3aa0+code-0x4e]:code,i*8,8);
   }
   return {pixels,width,x:8,y:88};
+}
+
+// Normal A interaction, on foot. Slot order matters even when the first
+// candidate fails the layer test. Offsets are signed pixels, not tile counts.
+export function frontSpeaker(ram){
+  const dx=[0,0,-1,1],dy=[1,-1,0,0],dir=ram[0x436];
+  if(ram[0x43d]||dir>3)return {reason:'busy'};
+  const x=ram[0x42c]+(ram[0x42e]>>4)+dx[dir];
+  const y=ram[0x42d]+(ram[0x42f]>>4)+dy[dir];
+  if(x<0||x>=64||y<0||y>=64)return {reason:'outside'};
+  if(!(ram[0x1000+y*64+x]&128))return {reason:'empty',x,y};
+  const signed=n=>n<128?n:n-256;
+  for(let slot=0;slot<16;slot++){
+    const p=0x600+16*slot;
+    if(ram[p]&128)continue;
+    const ox=signed(ram[p+1]),oy=signed(ram[p+3]);
+    if(((ram[p]+Math.sign(ox))&63)!==x||ram[p+2]+Math.sign(oy)!==y)continue;
+    const a=ram[0x434]&3,b=ram[p+11]&3;
+    if(a&&b&&!(a&b))return {reason:'layer',x,y};
+    return {reason:'found',x,y,slot,ox,oy,type:ram[p+10],event:ram[p+9]};
+  }
+  return {reason:'missing',x,y};
 }

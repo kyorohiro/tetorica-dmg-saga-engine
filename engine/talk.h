@@ -18,4 +18,5 @@ typedef struct {
 void opening_input_init(OpeningInput *s);
 uint8_t opening_input_sample(OpeningInput *s, uint8_t raw);
 int opening_talk_request(OpeningInput *s, uint8_t keys);
+int front_speaker(const uint8_t ram[8192]);
 #endif

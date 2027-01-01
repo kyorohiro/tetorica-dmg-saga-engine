@@ -1,4 +1,4 @@
-import {leaderName,openingLine} from './talk.mjs';
+import {frontSpeaker,leaderName,openingLine} from './talk.mjs';
 import {openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
@@ -127,8 +127,11 @@ $('#opening').onclick=async()=>{
   try {
     boot();
     const field=openingField(project.files);
-    let stepResult,stepMatches=0;
+    let stepResult,speaker,stepMatches=0;
     for(let frame=1;frame<=finish;frame++){
+      if(!menu&&aStart&&frame===aStart+2){
+        speaker=frontSpeaker(new Uint8Array(gb.memory.buffer,gb.work_ram(),8192));
+      }
       const ptr=gb.frame(openingButtons(frame,aStart,button));
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
       if(frame===12840){
@@ -177,6 +180,13 @@ $('#opening').onclick=async()=>{
       const key=hex(type)+':'+hex(event);
       $('#gameStatus').textContent+=type===255&&event===255?' · A 後の予約なし':' · A 後の予約 '+key;
       $('#gameStatus').textContent+='（A 開始 '+aStart+'）';
+      if(speaker){
+        const {reason,x,y,slot,ox,oy}=speaker;
+        const message={busy:'移動中',outside:'範囲外',empty:'占有なし',layer:'通行層が異なる',missing:'該当枠なし'};
+        const target=reason==='found'?'枠'+slot+'（補正 '+ox+', '+oy+' px）':message[reason];
+        const position=x===undefined?'':' ('+x+', '+y+')';
+        $('#fieldMatch').textContent+=' · A 判定前 '+(aStart+2)+'（JS）正面'+position+' → '+target;
+      }
       if(matches.length===1){
         const page=matches[0].page;
         if(page)$('#fieldMatch').textContent+=' · 会話 '+key+'（Files）名前枠 '+(page.partyIndex+1)

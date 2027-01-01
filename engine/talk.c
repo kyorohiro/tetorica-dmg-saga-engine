@@ -65,3 +65,23 @@ int opening_talk_request(OpeningInput *s, uint8_t keys){
     else s->repeat=5;
     return keys&1;
 }
+
+// WRAM offsets from C000. Return the physical slot, or -1 if unavailable.
+int front_speaker(const uint8_t ram[8192]){
+    static const int dx[]={0,0,-1,1},dy[]={1,-1,0,0};
+    unsigned dir=ram[0x436];
+    if(dir>3 || ram[0x43d])return -1;
+    int x=ram[0x42c]+(ram[0x42e]>>4)+dx[dir];
+    int y=ram[0x42d]+(ram[0x42f]>>4)+dy[dir];
+    if(x<0 || x>=64 || y<0 || y>=64 || !(ram[4096+y*64+x]&128))return -1;
+    for(int i=0;i<16;i++){
+        const uint8_t *s=ram+0x600+16*i;
+        if(s[0]&128)continue;
+        int tx=s[0]+(s[1]>=128?-1:s[1]!=0);
+        int ty=s[2]+(s[3]>=128?-1:s[3]!=0);
+        if((tx&63)!=x || ty!=y)continue;
+        unsigned a=ram[0x434]&3,b=s[11]&3;
+        return a && b && !(a&b)?-1:i;
+    }
+    return -1;
+}

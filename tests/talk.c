@@ -2,7 +2,11 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
-    (void)argv;
+    if(argc==2 && argv[1][0]=='s'){
+        uint8_t ram[8192];
+        while(fread(ram,1,sizeof ram,stdin)==sizeof ram)putchar(front_speaker(ram)+1);
+        return 0;
+    }
     Talk t;
     int n=getchar(),speed=getchar(),mask=getchar(),key;
     if(mask==EOF || !talk_start(&t,n))return 1;

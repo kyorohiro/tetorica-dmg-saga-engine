@@ -281,3 +281,48 @@ test('Rev 0 opening: menu dispatch, B branches and field VRAM transfers',localTr
     assert.deepEqual(copies,Array.from({length:5},(_,i)=>[13213+2*i,0x8100+i*256,256]));
   }
 });
+
+test('Rev 0 opening: each map image adds two frames to menu return',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const {images,imageAddress}=project.files.get('maps/4833.json');
+  assert.equal(imageAddress,0x4846);
+  assert.equal(images.length,5);
+  const image=project.assemble();
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const cart=new Uint8Array(gb.memory.buffer,gb.image(),image.length);
+  const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  let baseline;
+  for(const button of [8,4]){
+    for(let n=0;n<=6;n++){
+      cart.set(image);
+      assert.ok(gb.boot());
+      for(let f=1;f<13200;f++)assert.ok(gb.frame(openingButtons(f,12908,button)));
+      // Change only the running copy after placements have already been decoded.
+      assert.equal(ram[0x459]+256*ram[0x45a],imageAddress);
+      const at=6*0x4000+imageAddress;
+      assert.equal(cart[at+5],255);
+      if(n<5)cart[at+n]=255;
+      if(n===6)cart[at+5]=cart[at];
+      const frozen=ram.slice(0x600,0x640);
+      baseline??=frozen;
+      assert.deepEqual(frozen,baseline);
+      const path=[],copies=[];
+      for(let f=0;f<=15+2*n;f++){
+        gb.begin_frame(f<5?2:0);
+        for(let i=0;;i++){
+          const pc=gb.step();
+          if(pc<0)break;
+          assert.ok(i<100000);
+          if(pc===0x366f)copies.push([f,gb.destination(),gb.byte_count()]);
+          if([0x363f,0x31fc,0x3249,0x344b].includes(pc))path.push([pc,f]);
+        }
+        if(f<15+2*n)assert.deepEqual(ram.slice(0x600,0x640),frozen);
+      }
+      assert.deepEqual(copies,Array.from({length:n},(_,i)=>[13+2*i,0x8100+i*256,256]));
+      assert.deepEqual(path,[[0x363f,13],[0x31fc,13+2*n],[0x3249,15+2*n],[0x344b,15+2*n]]);
+      assert.equal(ram[0x601],254);
+    }
+  }
+});

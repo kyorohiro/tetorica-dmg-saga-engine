@@ -355,6 +355,10 @@ try {
   assert.match(await page.textContent('#openingResult'),/枠0 .33, 27/);
   await page.click('#openingNpc');
   assert.equal(await page.textContent('#path'),'npc/4833.json');
+  await page.click('[data-view=maps]');
+  await page.click('#mapImages summary');
+  assert.match(await page.textContent('#mapImages'),/5 枚 · 1280 バイト.*07:4846.*画像枠 5 .*VRAM .8500/s);
+  await page.click('[data-view=npc]');
   await x.fill('34');
   await x.press('Tab');
   await page.click('[data-view=game]');

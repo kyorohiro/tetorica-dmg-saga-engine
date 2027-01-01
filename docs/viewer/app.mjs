@@ -85,6 +85,18 @@ function selectMap(m) {
   panel.onMap();
   $('#map').textContent = '07:'+hex(m.address);
   $('#refs').textContent = '移動先　'+m.refs.join('　');
+  $('#mapImages summary').textContent=m.enabled
+    ? 'NPC 画像 · '+m.images.length+' 枚 · '+m.images.length*256+' バイト'
+    : 'NPC 画像 · 番号列なし';
+  $('#mapImages div').replaceChildren();
+  if(m.enabled){
+    $('#mapImages div').append('画像番号列 07:'+hex(m.imageAddress));
+    m.images.forEach((image,i)=>{
+      const line=document.createElement('div');
+      line.textContent='画像枠 '+(i+1)+' · $'+hex(image)+' → VRAM $'+hex(0x8100+i*256);
+      $('#mapImages div').append(line);
+    });
+  }else $('#mapImages div').textContent='このマップでは NPC 配置が無効です。';
   $('#controls').replaceChildren();
   const seen = new Set();
   const checks = [];
@@ -126,7 +138,7 @@ function selectMap(m) {
     $('#controls').append(label);
   }
   if (!seen.size) $('#controls').textContent = '可変条件なし';
-  $('.scroll').scrollTop = 0;
+  $('#npcRows').closest('.scroll').scrollTop = 0;
   render();
 }
 

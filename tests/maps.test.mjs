@@ -252,3 +252,16 @@ test('Local viewer: all 537 observed table references resolve to searchable plac
     assert.equal(move.address,undefined);
   }
 });
+
+test('Map image lists distinguish disabled, empty, terminated and full slots',()=>{
+  const bank=new Uint8Array(16384);
+  for(let i=0;i<511;i++)bank[4*i+1]=0x50;
+  for(const count of [-1,0,1,2,3,4,5,6]){
+    const ids=Array.from({length:Math.max(0,count)},(_,i)=>i+1);
+    bank.set([0,0,0,count<0?0:128,0,...ids,...(count<6?[255]:[]),128,0,1,2,3,16,255],4096);
+    const [map]=inventory(bank);
+    assert.deepEqual(map.images,ids);
+    assert.equal(map.imageAddress,count<0?null:0x5005);
+    assert.equal(map.rows[0]?.pc,count<0?undefined:0x5005+Math.min(6,count+1));
+  }
+});

@@ -31,9 +31,11 @@ function mapAt(bank, address) {
     }
     return entry;
   });
+  const images = [];
+  let imageAddress=null;
   if (flags & 128) {
     p += count*2;
-    const images = [];
+    imageAddress=p;
     while (images.length < 6) {
       const image = read(p++);
       if (image === 255) break;
@@ -50,7 +52,7 @@ function mapAt(bank, address) {
         x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
     }
   }
-  return {address, rows, entries, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
+  return {address, rows, entries, images, imageAddress, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
 }
 
 // Script transfers and the sixteen destinations of the travel menu.

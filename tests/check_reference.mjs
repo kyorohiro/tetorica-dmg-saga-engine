@@ -409,6 +409,7 @@ try {
     const selected=start==='12908';
     assert.match(await page.textContent('#fieldMatch'),selected?
       /12910.*正面 \(31, 21\) → 枠0（補正 -1, 0 px）/:/12909.*正面 \(31, 21\) → 占有なし/);
+    assert.match(await page.textContent('#openingResult'),/描画候補（現在座標） 枠0 → OAM 4〜7/);
     assert.equal(await page.isVisible('#openingEvent'),selected);
     assert.match(await page.textContent('#gameStatus'),selected?/下に1歩 · A 後の予約 01:08/:/予約なし/);
     assert.ok((await page.textContent('#openingResult')).includes(selected?'枠0 (32, 21) + 移動補正 (-2, 0) px':'枠0 (31, 21)'));

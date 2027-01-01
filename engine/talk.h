@@ -32,6 +32,8 @@ enum NpcDecision npc_request(uint8_t ram[8192], unsigned slot, unsigned dir);
 int npc_begin(uint8_t ram[8192], unsigned slot);
 void opening_window(uint8_t ram[8192]);
 void npc_face_speaker(uint8_t ram[8192], unsigned slot);
+typedef struct { uint8_t slot,offset,x,y; } NpcSprite;
+unsigned npc_sprites(uint8_t ram[8192], NpcSprite rows[16]);
 void npc_frame(uint8_t ram[8192], const uint8_t table[256]);
 typedef struct {
     uint8_t slot,x,y,fixed,direction,pose,image_slot,event,type,bit;

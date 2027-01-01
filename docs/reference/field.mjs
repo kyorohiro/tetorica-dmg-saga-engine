@@ -165,3 +165,20 @@ export function npcMovementDifference(model,actual){
     for(let i=0;i<size;i++)if(i!==7&&model[p+i]!==actual[p+i])return p+i;
   }
 }
+
+// 00:344B, before the walking update. $A0 records a candidate with no OAM space.
+export function assignNpcSprites(ram){
+  const rows=[];
+  let offset=16;
+  for(let slot=0;slot<16;slot++){
+    const p=0x600+slot*16;
+    if(ram[p]&128)continue;
+    const dx=((ram[p]&63)-ram[0x42c])&255,dy=(ram[p+2]-ram[0x42d])&255;
+    if(dx>=11||dy>=9)continue;
+    ram[p+7]=offset;
+    rows.push({slot,offset,x:(16*dx+ram[p+1])&255,y:(16*(dy+1)+ram[p+3])&255});
+    if(offset<160)offset+=16;
+  }
+  ram[0x47f]=offset;
+  return rows;
+}

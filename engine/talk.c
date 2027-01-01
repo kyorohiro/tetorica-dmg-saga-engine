@@ -229,3 +229,18 @@ void opening_window(uint8_t ram[8192]){
         row[19]=y==0?0xf9:y==7?0xfe:0xfb;
     }
 }
+
+unsigned npc_sprites(uint8_t ram[8192], NpcSprite rows[16]){
+    unsigned count=0, offset=16;
+    for(unsigned slot=0;slot<16;slot++){
+        uint8_t *p=ram+0x600+slot*16;
+        if(p[0]&128)continue;
+        uint8_t dx=(p[0]&63)-ram[0x42c],dy=p[2]-ram[0x42d];
+        if(dx>=11 || dy>=9)continue;
+        p[7]=offset;
+        rows[count++]=(NpcSprite){slot,offset,16*dx+p[1],16*(dy+1)+p[3]};
+        if(offset<160)offset+=16;
+    }
+    ram[0x47f]=offset;
+    return count;
+}

@@ -2,6 +2,21 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='o'){
+        uint8_t ram[8192];
+        NpcSprite rows[16];
+        while(fread(ram,1,sizeof ram,stdin)==sizeof ram){
+            unsigned n=npc_sprites(ram,rows);
+            putchar(ram[0x47f]);
+            for(int i=0;i<16;i++)putchar(ram[0x607+16*i]);
+            putchar(n);
+            for(unsigned i=0;i<n;i++){
+                putchar(rows[i].slot); putchar(rows[i].offset);
+                putchar(rows[i].x); putchar(rows[i].y);
+            }
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='i'){
         uint8_t ram[8192],cells[4096],terrain[4096],attr[32];
         NpcPlacement actors[16];

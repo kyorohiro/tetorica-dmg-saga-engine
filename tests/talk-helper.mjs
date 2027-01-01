@@ -51,3 +51,7 @@ export function nativeOpening(t,{cells,terrain,attributes,actors},div){
   const input=Buffer.concat([Buffer.from([div,actors.length,...rows]),cells,terrain,Buffer.from(attributes)]);
   return execFileSync(build(t),['init'],{input});
 }
+
+export function nativeSprites(t,frames){
+  return execFileSync(build(t),['oam'],{input:Buffer.concat(frames)});
+}

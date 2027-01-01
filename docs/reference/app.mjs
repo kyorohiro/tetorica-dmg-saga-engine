@@ -1,5 +1,5 @@
 import {advanceNpcTalk,compareNpcTalk,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
-import {npcFrame,openingNpcState,npcMovementDifference,openingField,stepDown,openingSample} from './field.mjs';
+import {assignNpcSprites,npcFrame,openingNpcState,npcMovementDifference,openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
@@ -222,7 +222,7 @@ $('#opening').onclick=async()=>{
     compare.dataset.mode=menu?'menu':'talk';
     compare.textContent=(menu?'B で戻って':'会話を閉じて')+'4人の歩行を比較';
     compare.hidden=!menu&&!(aStart&&type===1&&event===8&&slots.some(s=>s.slot===0&&s.type===type&&s.event===event));
-    showSlots(slots,offsets);
+    showSlots(slots,offsets,menu);
     $('#openingResult').hidden=false;
   } catch(error) {
     $('#gameStatus').textContent=error.message;
@@ -237,9 +237,14 @@ function position(s,offsets){
   return '枠'+s.slot+' ('+s.x+', '+s.y+')'+shift;
 }
 
-function showSlots(slots,offsets){
+function showSlots(slots,offsets,menu=false){
   $('#openingResult p').textContent='配置中の NPC（マップ全体） · '+
     slots.map(s=>position(s,offsets)).join(' ／ ');
+  if(menu)return;
+  const copy=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192).slice();
+  const candidates=assignNpcSprites(copy).map(({slot,offset})=>
+    '枠'+slot+' → '+(offset===160?'空きなし':'OAM '+offset/4+'〜'+(offset/4+3)));
+  $('#openingResult p').textContent+=' · 描画候補（現在座標） '+(candidates.join(' ／ ')||'なし');
 }
 
 $('#finishTalk').onclick=()=>{

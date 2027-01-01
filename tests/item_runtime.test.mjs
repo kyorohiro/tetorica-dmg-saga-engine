@@ -3914,7 +3914,11 @@ function checkNoFieldMenu(pc,bank){
     assert.fail('Unexpected field/menu access at '+pc.toString(16));
 }
 
-test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()=>{
+test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,()=>checkBattleState11(0x85,1));
+test('Local SM83: 01:B6 state 11 across battle 08, retry and boot',local,()=>checkBattleState11(0x1b6,8));
+
+async function checkBattleState11(event,battle){
+  const duringBattle=event===0x85;
   const stop=Symbol('boundary'),trace=[],changes=[];
   let outcome,attempt,answer,last,start;
   const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,
@@ -3923,9 +3927,16 @@ test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()
     const state=r[0xc2fe]&15;
     if(state===1){
       checkNoFieldMenu(pc,bank);
-      if(last===0 && start)r[0xff89]=8; // Start when 00:85 raises state 11
+      if(last===0 && start)r[0xff89]=8; // Start when the dialogue raises state 11
     }
-    if(last!==state){changes.push([pc,state]);last=state;}
+    if(last!==state){
+      changes.push([pc,state]);
+      last=state;
+      if(!duringBattle){
+        assert.equal(r[0xffa2]+256*r[0xffa3],state?0x6306:0x6309);
+        if(!state)throw stop; // Before the item handoff.
+      }
+    }
     if(pc===0xf10 || pc===0x1490 || pc===0x200 || pc===0x26a)trace.push([pc,state,r[0xc763]]);
     if(pc===0x26a)throw stop;
     if(bank===11 && pc===0x710 && r[0xffa2]===0x32 && r[0xffa3]===0x61){
@@ -3938,7 +3949,7 @@ test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()
     if(pc===0x18d7 || skip.has(pc))return 0xc9;
     if(bank===13){
       if(pc===0x4000){
-        assert.equal(r[0xc7f3],1);
+        assert.equal(r[0xc7f3],battle);
         r.fill(0,0xd000,0xd800);
         const win=attempt>0 || outcome==='win';
         attempt++;
@@ -3966,12 +3977,21 @@ test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()
     r[0xc302]=0xd0;
     r.set([0xf9,0x5f],0xc2a5);
     r.set([25,8,80,64],0xc42c);
-    r.set([0x85,0],0xc442);
+    r.set([event&255,event>>8],0xc442);
     changes.length=trace.length=attempt=last=0;
     assert.throws(()=>call(0x391d),e=>e===stop);
     const loss=outcome==='loss', retry=loss && !gate && !answer;
     const restart=loss && !retry;
     assert.equal(attempt,retry?2:1);
+    if(!duringBattle){
+      assert.deepEqual(trace,[
+        ...(loss?[[0xf10,0,1]]:[]),
+        ...(loss && !gate?[[0x1490,0,1]]:[]),
+        ...(restart?[[0x200,0,1],[0x26a,0,0]]:[[0xf10,0,0]])
+      ]);
+      assert.deepEqual(changes,restart?[]:[[0x65e,1],[0x65e,0]]);
+      continue;
+    }
     assert.deepEqual(trace,[
       ...(loss?[[0xf10,1,1]]:[]),
       ...(loss && !gate?[[0x1490,1,1]]:[]),
@@ -3980,7 +4000,7 @@ test('Local SM83: 00:85 state 11 across battle 01, retry and boot',local,async()
     // The first fetch after the change is 065E (state setter) or 0077 (RAM clear).
     assert.deepEqual(changes,[[0x65e,1],[restart?0x77:0x65e,0]]);
   }
-});
+}
 
 test('Local SM83: temporary state 11 stays outside field input across dialogue entries',local,async()=>{
   const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x3249,0x212c,0x2178,0x2cbe,0x190f,0x28fd,0x2fb1,0x28a1,0x14e3,0x4a6,0x1518,0x2d00]);

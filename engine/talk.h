@@ -19,4 +19,10 @@ void opening_input_init(OpeningInput *s);
 uint8_t opening_input_sample(OpeningInput *s, uint8_t raw);
 int opening_talk_request(OpeningInput *s, uint8_t keys);
 int front_speaker(const uint8_t ram[8192]);
+typedef struct {
+    uint8_t x,y,target_x,target_y;
+    int dx,dy;
+} NpcStep;
+int npc_step_init(NpcStep *s, unsigned x, unsigned y, int dx, int dy);
+void npc_step_frame(NpcStep *s, int paused);
 #endif

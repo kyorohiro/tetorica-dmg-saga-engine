@@ -132,3 +132,29 @@ export function frontSpeaker(ram){
   }
   return {reason:'missing',x,y};
 }
+
+// Follow one ordinary step already in progress. Occupancy leads the sprite.
+export function interruptedWalk({x,y},{dx,dy}){
+  if(!Number.isInteger(dx)||!Number.isInteger(dy)||!!dx===!!dy||Math.abs(dx||dy)>16)return;
+  return {x,y,dx,dy,targetX:(x+Math.sign(dx))&63,targetY:(y+Math.sign(dy))&63};
+}
+
+export function advanceWalk(w,paused){
+  if(paused||(!w.dx&&!w.dy))return;
+  if(Math.abs(w.dx||w.dy)===16){
+    w.x=w.targetX;
+    w.y=w.targetY;
+    w.dx=w.dy=0;
+  }else{
+    w.dx+=Math.sign(w.dx);
+    w.dy+=Math.sign(w.dy);
+  }
+}
+
+// First call is the A reservation frame, after two consecutive A samples.
+export function advanceConversationStep(model,raw){
+  const keys=sampleInput(model.input??={previous:1,filtered:1},raw);
+  if(model.reserved)advanceTalk(model.talk,keys);
+  advanceWalk(model.walk,model.reserved&&model.talk.phase!=='field');
+  model.reserved=true;
+}

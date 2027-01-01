@@ -1,4 +1,4 @@
-import {frontSpeaker,leaderName,openingLine} from './talk.mjs';
+import {interruptedWalk,advanceConversationStep,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
 import {openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
@@ -114,6 +114,21 @@ for(const [i,name] of ['A','B','Select','Start','→','←','↑','↓'].entries
   $('#pad').append(b);
 }
 
+let prediction;
+function compareStep(p,frame,raw){
+  if(!p||p.arrival)return;
+  advanceConversationStep(p,raw);
+  const {walk:w,talk}=p;
+  const r=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  const paused=talk.phase!=='field';
+  if(!paused&&!p.resume)p.resume=frame;
+  if(!w.dx&&!w.dy)p.arrival=frame;
+  const target=0x1000+w.targetY*64+w.targetX;
+  if(r[0x600]!==w.x||r[0x602]!==w.y||r[0x601]!== (w.dx&255)||r[0x603]!== (w.dy&255)
+    ||r[0x443]!== (paused?1:255)||r[0x442]!== (paused?8:255)
+    ||(r[p.source]&128)||!(r[target]&128))p.mismatch??=frame;
+}
+
 $('#opening').onclick=async()=>{
   const choice=$('#openingTalk').value;
   const menu=choice==='Start'||choice==='Select';
@@ -127,12 +142,21 @@ $('#opening').onclick=async()=>{
   try {
     boot();
     const field=openingField(project.files);
+    prediction=undefined;
     let stepResult,speaker,stepMatches=0;
     for(let frame=1;frame<=finish;frame++){
       if(!menu&&aStart&&frame===aStart+2){
-        speaker=frontSpeaker(new Uint8Array(gb.memory.buffer,gb.work_ram(),8192));
+        const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+        speaker=frontSpeaker(ram);
+        if(speaker.slot===0&&speaker.type===1&&speaker.event===8){
+          const talk=reserveTalk(field,project.files.get('events/4833.json'),[leaderName(ram)],speaker);
+          const walk=interruptedWalk({x:ram[0x600],y:ram[0x602]},{dx:speaker.ox,dy:speaker.oy});
+          if(talk&&walk)prediction={talk,walk,source:0x1000+walk.y*64+walk.x};
+        }
       }
-      const ptr=gb.frame(openingButtons(frame,aStart,button));
+      const raw=openingButtons(frame,aStart,button);
+      const ptr=gb.frame(raw);
+      compareStep(prediction,frame,raw);
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
       if(frame===12840){
         const original=new Uint8Array(gb.memory.buffer,gb.work_ram()+4096,4096);
@@ -245,7 +269,9 @@ $('#finishTalk').onclick=()=>{
   let releasedAt,arrived=false;
   const limit=menu?13260:13240;
   for(let f=talkFrame+1;f<=limit;f++){
-    const ptr=gb.frame(f>=13200&&f<(menu?13205:13204)?(menu?2:1):0);
+    const raw=f>=13200&&f<(menu?13205:13204)?(menu?2:1):0;
+    const ptr=gb.frame(raw);
+    compareStep(prediction,f,raw);
     if(!ptr){
       $('#gameStatus').textContent='フレーム待ちが上限を超えました。';
       return;
@@ -280,6 +306,11 @@ $('#finishTalk').onclick=()=>{
     }
     if((releasedAt&&f===releasedAt+(menu?25:24))||f===limit){
       record(f,'観測終了',state);
+      if(prediction){
+        const {resume,arrival,mismatch}=prediction;
+        $('#fieldMatch').textContent+=' · 枠0（JS）再開 '+(resume??'未確認')+' → 到着 '+(arrival??'未確認')
+          +(mismatch?' · 最初の差 '+mismatch:arrival?' · 到着まで原本と一致':'');
+      }
       draw(ptr);
       showSlots(state.slots,state.offsets);
       $('#gameStatus').textContent='一時停止 · '+f+' · 観測終了';

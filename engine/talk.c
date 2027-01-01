@@ -85,3 +85,24 @@ int front_speaker(const uint8_t ram[8192]){
     }
     return -1;
 }
+
+static int direction(int d){return (d>0)-(d<0);}
+
+int npc_step_init(NpcStep *s, unsigned x, unsigned y, int dx, int dy){
+    if(x>63 || y>63 || (!!dx==!!dy) || dx < -16 || dx>16 || dy < -16 || dy>16)return 0;
+    *s=(NpcStep){x,y,(x+direction(dx))&63,(y+direction(dy))&63,dx,dy};
+    return 1;
+}
+
+void npc_step_frame(NpcStep *s, int paused){
+    if(paused)return;
+    int d=s->dx+s->dy;
+    if(d==16 || d==-16){
+        s->x=s->target_x;
+        s->y=s->target_y;
+        s->dx=s->dy=0;
+    }else{
+        s->dx+=direction(s->dx);
+        s->dy+=direction(s->dy);
+    }
+}

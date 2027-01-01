@@ -19,3 +19,8 @@ export function nativeTalk(t){
   const exe=build(t);
   return (n,keys,speed=6,mask=0,raw=false)=>[...execFileSync(exe,raw?['raw']:[],{input:Buffer.from([n,speed,mask,...keys])})];
 }
+
+export function nativeWalk(t){
+  const exe=build(t);
+  return ({x,y,dx,dy},n,keys)=>execFileSync(exe,['walk'],{input:Buffer.from([x,y,dx,dy,n,...keys])});
+}

@@ -1,6 +1,6 @@
-import {frontSpeaker,reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
+import {interruptedWalk,advanceConversationStep,frontSpeaker,reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
 import {openingField} from '../docs/reference/field.mjs';
-import {nativeSpeakers,nativeTalk} from './talk-helper.mjs';
+import {nativeWalk,nativeSpeakers,nativeTalk} from './talk-helper.mjs';
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,7 +116,8 @@ test('Rev 0 opening: dialogue follows the incoming NPC before its base X changes
   assert.deepEqual(nativeSpeakers(t,frames),expected);
 });
 
-test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',localTrace,async()=>{
+test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',localTrace,async t=>{
+  const native=nativeWalk(t);
   const project=await importProject(new Blob([readFileSync(rom)]));
   Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
   const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
@@ -129,9 +130,25 @@ test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',l
     const frozen=start-12906;
     const resume=close?close+8:Infinity;
     const arrival=resume+16-frozen;
-    const writes=[];
+    const writes=[],keys=[],samples=[];
+    let model,seed;
+    const bystanders=[];
     for(let f=1;f<=Math.min(13222,arrival);f++){
       const input=close&&f>=close&&f<close+4?1:openingButtons(f,start);
+      if(f===start+2){
+        const {slots,offsets}=fieldSnapshot(gb);
+        const talk=reserveTalk(openingField(project.files),project.files.get('events/4833.json'),[leaderName(r)],frontSpeaker(r));
+        seed=interruptedWalk(slots[0],offsets[0]);
+        model={talk,walk:{...seed}};
+        if(start===12908)for(const slot of [2,3]){
+          const step=interruptedWalk(slots.find(s=>s.slot===slot),offsets[slot]);
+          bystanders.push({slot,seed:step,talk:{...talk},walk:{...step},samples:[]});
+        }
+      }
+      if(model){
+        keys.push(input);
+        advanceConversationStep(model,input);
+      }
       if(f===resume){
         const sample=()=>[r[0x442],r[0x443],r[0x600],r[0x601]];
         let prev=sample();
@@ -149,8 +166,25 @@ test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',l
       const {type,event,slots,offsets}=fieldSnapshot(gb);
       assert.deepEqual([type,event],f<resume?[1,8]:[255,255]);
       assert.deepEqual([r[0x1560]>>7,r[0x155f]>>7],[0,1]);
+      const w=model.walk;
+      assert.deepEqual([w.x,w.y,w.dx,w.dy,w.targetX,w.targetY,model.talk.phase!=='field'],
+        [slots[0].x,slots[0].y,offsets[0].dx,offsets[0].dy,31,21,event!==255],'frame '+f);
+      samples.push(slots[0].x,slots[0].y,offsets[0].dx,offsets[0].dy,31,21,Number(event!==255));
+      for(const p of bystanders){
+        if(!p.walk.dx&&!p.walk.dy)continue;
+        advanceConversationStep(p,input);
+        const slot=slots.find(s=>s.slot===p.slot),offset=offsets[p.slot];
+        const {x,y,dx,dy,targetX,targetY}=p.walk;
+        assert.deepEqual([x,y,dx,dy],[slot.x,slot.y,offset.dx,offset.dy],'slot '+p.slot+' frame '+f);
+        assert.ok(r[0x1000+64*targetY+targetX]&128);
+        p.samples.push(slot.x,slot.y,offset.dx,offset.dy,targetX,targetY,Number(event!==255));
+      }
       const distance=frozen+Math.max(0,f-resume+1);
       assert.deepEqual([slots[0].x,slots[0].y,offsets[0].dx],f===arrival?[31,21,0]:[32,21,-distance]);
+    }
+    assert.deepEqual(native(seed,model.talk.glyphs.length,keys),Buffer.from(samples));
+    for(const p of bystanders){
+      assert.deepEqual(native(p.seed,p.talk.glyphs.length,keys.slice(0,p.samples.length/7)),Buffer.from(p.samples));
     }
     if(close)assert.deepEqual(writes,[
       [0x3cad,255,1,32,256-frozen],[0x3cb0,255,255,32,256-frozen],

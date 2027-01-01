@@ -8,6 +8,23 @@ int main(int argc, char **argv){
         return 0;
     }
     Talk t;
+    if(argc==2 && argv[1][0]=='w'){
+        uint8_t seed[5];
+        NpcStep w;
+        OpeningInput in={.previous=1,.filtered=1};
+        if(fread(seed,1,5,stdin)!=5 || !talk_start(&t,seed[4]) ||
+           !npc_step_init(&w,seed[0],seed[1],(int8_t)seed[2],(int8_t)seed[3]))return 1;
+        int raw,first=1;
+        while((raw=getchar())!=EOF){
+            uint8_t keys=opening_input_sample(&in,raw);
+            if(!first)talk_frame(&t,keys,6,0);
+            npc_step_frame(&w,!first && t.phase!=FIELD);
+            first=0;
+            putchar(w.x);putchar(w.y);putchar(w.dx);putchar(w.dy);
+            putchar(w.target_x);putchar(w.target_y);putchar(t.phase!=FIELD);
+        }
+        return 0;
+    }
     int n=getchar(),speed=getchar(),mask=getchar(),key;
     if(mask==EOF || !talk_start(&t,n))return 1;
     OpeningInput input;

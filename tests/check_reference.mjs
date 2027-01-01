@@ -383,6 +383,19 @@ try {
   await page.click('#openingEvent');
   assert.equal(await page.textContent('#path'),'events/4833.json');
   assert.match(await resource.locator('.eventRows .active').textContent(),/01:08/);
+  await page.click('[data-view=npc]');
+  await x.fill('32');
+  await x.press('Tab');
+  await page.click('[data-view=game]');
+  for(const start of ['12907','12908']){
+    await page.selectOption('#openingTalk',start);
+    await page.click('#opening');
+    await page.waitForFunction(s=>document.querySelector('#gameStatus').textContent.includes('A 開始 '+s),start,{timeout:15000});
+    const selected=start==='12908';
+    assert.equal(await page.isVisible('#openingEvent'),selected);
+    assert.match(await page.textContent('#gameStatus'),selected?/下に1歩 · A 後の予約 01:08/:/予約なし/);
+    assert.ok((await page.textContent('#openingResult')).includes(selected?'枠0 (32, 21) + 移動補正 (-2, 0) px':'枠0 (31, 21)'));
+  }
   assert.deepEqual(errors,[]);
   console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');
 } finally {await browser.close();}

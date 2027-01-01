@@ -132,7 +132,7 @@ $('#opening').onclick=async()=>{
         }
       }
     }
-    const {map,x,y,slots,moving,type,event}=fieldSnapshot(gb);
+    const {map,x,y,slots,offsets,moving,type,event}=fieldSnapshot(gb);
     $('#gameStatus').textContent='固定入力終了 · 一時停止 · 07:'+map+' ('+x+', '+y+')';
     if(map!=='4833'||x!==31||![19,20].includes(y)||moving){
       $('#gameStatus').textContent+=' · 想定地点と異なります';
@@ -155,7 +155,11 @@ $('#opening').onclick=async()=>{
       }
     }
     $('#openingResult p').textContent='配置中の NPC（マップ全体） · '+
-      slots.map(s=>'枠'+s.slot+' ('+s.x+', '+s.y+')').join(' ／ ');
+      slots.map(s=>{
+        const {dx,dy}=offsets[s.slot];
+        const shift=dx||dy?' + 移動補正 ('+dx+', '+dy+') px':'';
+        return '枠'+s.slot+' ('+s.x+', '+s.y+')'+shift;
+      }).join(' ／ ');
     $('#openingResult').hidden=false;
   } catch(error) {
     $('#gameStatus').textContent=error.message;

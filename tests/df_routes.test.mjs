@@ -18,30 +18,64 @@ test('Local SM83: distinguish DF as an encounter from recruitment and meat resul
   const {files}=await importProject(new Blob([rom]));
   const {createCpu}=await import(cpu);
   const ram=new Uint8Array(65536);
+  const writes=[];
+  let readProbe=false,reads=0;
   const call=createCpu(a=>{
+    if(readProbe){
+      if(a===0xc204)reads++;
+      if([0x0d51,0x1552,0x63e1].includes(a))return 0xc9;
+    }
     if([0x01dd,0x4349,0x2b82,0x4038].includes(a)&&ram[0x2100]===13)return 0xc9;
     if(a===0x20&&ram[0x2100]===12)return 0xc9;
     if(a<0x4000)return rom[a];
     if(a>=0x8000)return ram[a];
     return rom[(ram[0x2100]-1)*0x4000+a];
-  },(a,v)=>{ram[a]=v;},bootSP,0,0);
+  },(a,v)=>{
+    if(a>=0xc204&&a<=0xc284&&(a&31)===4)writes.push([a,v]);
+    ram[a]=v;
+  },bootSP,0,0);
   ram[0xff88]=ram[0x2100]=1;
   const members=[];
   for(let state=0;state<16;state++){
     ram.fill(0,0xc000,0xe000);
     ram[0xc2f6]=state<<4;
     ram[0xc2a0]=0xe4;
+    writes.length=0;
     call(0x0f48);
+    assert.deepEqual(writes,[[0xc284,0xe0+state]]);
     members.push(ram[0xc284]);
   }
   assert.deepEqual(members,Array.from({length:16},(_,i)=>0xe0+i));
-  // Unconditional CALL / JP only. Byte hits alone do not establish reachability.
+  // Absolute CALL / JP, including NZ, Z, NC and C. Also check direct LD
+  // instructions that address any member's species byte or load its address.
   const sites=[];
-  for(const target of [0x055d,0x019e])for(const op of [0xcd,0xc3]){
+  for(const target of [0x055d,0x019e])for(const op of [0xcd,0xc3,0xc4,0xcc,0xd4,0xdc,0xc2,0xca,0xd2,0xda]){
     const bytes=Buffer.from([op,target&255,target>>8]);
     for(let at=rom.indexOf(bytes);at!==-1;at=rom.indexOf(bytes,at+1))sites.push(at);
   }
   assert.deepEqual(sites,[0x0f5d,0x019e,0x6152]);
+  const references=[];
+  for(let at=0;at<rom.length-2;at++){
+    if(![0x01,0x11,0x21,0xea].includes(rom[at]))continue;
+    const address=rom.readUInt16LE(at+1);
+    if(address>=0xc204&&address<=0xc284&&(address&31)===4)references.push([at,rom[at],address]);
+  }
+  assert.deepEqual(references,[0x573,0xd41,0x1075,0x63da,0x342ac].map(at=>[at,0x21,0xc204]));
+  // Inspect only the first use of HL. At 0D41 the caller's AF is popped,
+  // so start at 0D4D with the party base in HL and A = 0 instead.
+  readProbe=true;
+  for(const pc of [0x0d4d,0x1075,0x63da]){
+    ram[0xc204]=0xdf;
+    const state=call.save();
+    state.registers.set([0xc2,4],4);
+    state.registers[7]=0;
+    call.restore(state);
+    reads=writes.length=0;
+    call(pc);
+    assert.equal(reads,1);
+    assert.deepEqual(writes,[]);
+  }
+  readProbe=false;
   const enemy=files.get('enemies/DF.json');
   assert.deepEqual(enemy.formations,[0x75]);
   const formation=files.get('formations/75.json');
@@ -74,7 +108,9 @@ test('Local SM83: distinguish DF as an encounter from recruitment and meat resul
     ram.set(initial);
     ram[0xc204]=ram[0xd00a]=before;
     ram[0xc0a6]=seed;
+    writes.length=0;
     call(0x4292);
+    assert.deepEqual(writes,ram[0xd845]?[[0xc204,ram[0xd847]]]:[]);
     const key=ram[0xd845]?ram[0xcf10].toString(16)+'-'+ram[0xc204].toString(16):'none';
     if(ram[0xd845])assert.equal(ram[0xd846],1);
     const bucket=counts[before.toString(16)]??={};

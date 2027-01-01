@@ -289,3 +289,30 @@ export function prepareSpritePage(ram,mode){
   }
   return ram[0x7df]=0xcc;
 }
+
+// 00:1F55. Each entry selects four consecutive 2bpp tiles.
+export function loadTerrainTiles(files,id,vram){
+  const set=files.get('maps/'+id+'.json')?.terrain?.set;
+  const lists=files.get('banks/07.bin'),bank=files.get('banks/02.bin');
+  if(!Number.isInteger(set)||set<0||set>=64||vram.length<0x1800||
+     lists?.length!==16384||bank?.length!==16384)return false;
+  for(let i=0;i<32;i++){
+    const start=lists[0x3800+set*32+i]*64;
+    vram.set(bank.subarray(start,start+64),0x1000+i*64);
+  }
+  return true;
+}
+
+// 00:21EA. Shift one 16-pixel row of the final block, both bitplanes.
+export function scrollTerrainRow(vram,cursor,speed){
+  if(!speed||cursor<0||cursor>46||(cursor&17))return cursor;
+  const shift=speed&15;
+  for(let i=0;i<2;i++){
+    const p=0x17c0+cursor+i;
+    const row=vram[p]<<8|vram[p+16];
+    const value=(row>>>shift|row<<(16-shift))&65535;
+    vram[p]=value>>8;
+    vram[p+16]=value&255;
+  }
+  return cursor===14?32:cursor===46?0:cursor+2;
+}

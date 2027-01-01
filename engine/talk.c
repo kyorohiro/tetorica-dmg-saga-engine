@@ -341,3 +341,21 @@ uint8_t prepare_sprite_page(uint8_t ram[8192], uint8_t mode){
     ram[0x7df]=page;
     return page;
 }
+
+int terrain_tiles(unsigned set,const uint8_t lists[2048],const uint8_t bank02[16384],uint8_t out[2048]){
+    if(set>=64)return 0;
+    for(unsigned i=0;i<32;i++)
+        memcpy(out+64*i,bank02+64*lists[32*set+i],64);
+    return 1;
+}
+
+unsigned scroll_terrain_row(uint8_t block[64],unsigned cursor,unsigned speed){
+    if(!speed || cursor>46 || (cursor&17))return cursor;
+    for(unsigned i=cursor;i<cursor+2;i++){
+        unsigned row=block[i]*256u+block[i+16],shift=speed%16;
+        uint16_t rotated=(uint16_t)((row>>shift)|(row<<(16-shift)));
+        block[i]=rotated>>8;
+        block[i+16]=(uint8_t)rotated;
+    }
+    return cursor==14?32:cursor==46?0:cursor+2;
+}

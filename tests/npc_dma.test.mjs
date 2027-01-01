@@ -2,10 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
-import {loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {loadTerrainTiles,scrollTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
-import {nativePages} from './talk-helper.mjs';
+import {nativePages,nativeTerrainTiles} from './talk-helper.mjs';
 
 function packet(r){
   const page=r[0x7df],start=(page-0xc0)*256;
@@ -52,7 +52,11 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   const lcd=lcdComparison(t);
   let ptr,displayed;
   let input,model,args,pending,lastPage,seed,leader;
-  const updates=[];
+  const updates=[],speeds=[],terrainRequests=[],terrainExpected=[];
+  const terrain=new Uint8Array(8192);
+  assert.ok(loadTerrainTiles(project.files,'4833',terrain));
+  const set=project.files.get('maps/4833.json').terrain.set;
+  let cursor=0;
   function renderLeader(){
     input=r.slice();
     for(const i of [0x42e,0x42f,0x430,0x431,0x432,0x433,0x436,0x437,0x43b,0x45b])input[i]=leader[i];
@@ -63,10 +67,19 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   }
   for(let f=1;f<=12960;f++){
     const buttons=openingButtons(f,12908);
-    if(f<12863){ptr=gb.frame(buttons);assert.ok(ptr);continue;}
+    if(f<12802){ptr=gb.frame(buttons);assert.ok(ptr);continue;}
     gb.begin_frame(buttons);
     let pc,transfers=0;
     while((pc=gb.step())>=0){
+      if(pc===0x21ea&&r[0x456]){
+        assert.equal(cursor,r[0x439]);
+        speeds.push(r[0x456]);
+        cursor=scrollTerrainRow(terrain,cursor,r[0x456]);
+      }
+      if(pc===0x221c){
+        assert.deepEqual(terrain.subarray(0x17c0,0x1800),video.subarray(0x17c0,0x1800),'rotation frame '+f);
+      }
+      if(f<12863)continue;
       if(pc===0xff80&&f>12863){
         transfers++;
         displayed=pending.subarray(2);
@@ -101,6 +114,10 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       assert.ok([0xc3,0xe3].includes(regs[0]));
       assert.equal(regs[11],7);
       const vram=video.slice();
+      vram.set(terrain.subarray(0x1000,0x1800),0x1000);
+      assert.deepEqual(vram.subarray(0x1000,0x1800),video.subarray(0x1000,0x1800),'terrain frame '+f);
+      terrainRequests.push(Buffer.of(set,speeds.length,...speeds));
+      terrainExpected.push(Buffer.of(cursor),video.slice(0x1000,0x1800));
       // Do not inherit any sprite tiles, including the unused sixth slot.
       vram.fill(0,0,0x800);
       assert.ok(loadNpcTiles(project.files,'4833',vram));
@@ -116,6 +133,8 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
     else if(f>12863)assert.equal(transfers,1);
   }
   lcd.finish(97);
+  assert.ok(speeds.length>0&&speeds.length<256);
+  assert.deepEqual(nativeTerrainTiles(t,project.files,terrainRequests),Buffer.concat(terrainExpected));
   assert.deepEqual(updates,[12863,...Array.from({length:32},(_,i)=>12879+i)]);
   assert.deepEqual(switches,[[12864,192],[12869,193],[12885,192],[12901,193],[12911,204]]);
   assert.deepEqual(skips,[12912,12913]);

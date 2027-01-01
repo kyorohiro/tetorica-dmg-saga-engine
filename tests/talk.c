@@ -2,6 +2,23 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='G'){
+        uint8_t lists[2048],bank[16384],tiles[2048],args[2];
+        if(fread(lists,1,sizeof lists,stdin)!=sizeof lists ||
+           fread(bank,1,sizeof bank,stdin)!=sizeof bank)return 1;
+        while(fread(args,1,2,stdin)==2){
+            if(!terrain_tiles(args[0],lists,bank,tiles))return 1;
+            unsigned cursor=0;
+            for(unsigned i=0;i<args[1];i++){
+                int speed=getchar();
+                if(speed==EOF)return 1;
+                cursor=scroll_terrain_row(tiles+1984,cursor,speed);
+            }
+            putchar(cursor);
+            if(fwrite(tiles,1,sizeof tiles,stdout)!=sizeof tiles)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='N'){
         uint8_t banks[32768],vram[2048],args[8];
         if(fread(banks,1,sizeof banks,stdin)!=sizeof banks)return 1;

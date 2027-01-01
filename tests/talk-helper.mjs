@@ -77,3 +77,8 @@ export function nativeNpcTiles(t,files,frames){
   const input=Buffer.concat([files.get('banks/03.bin'),files.get('banks/04.bin'),...frames]);
   return execFileSync(build(t),['N'],{input,timeout:15000});
 }
+
+export function nativeTerrainTiles(t,files,requests){
+  const input=Buffer.concat([files.get('banks/07.bin').subarray(0x3800),files.get('banks/02.bin'),...requests]);
+  return execFileSync(build(t),['G'],{input});
+}

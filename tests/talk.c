@@ -6,8 +6,8 @@ int main(int argc, char **argv){
         int counter;
         while((counter=getchar())!=EOF){
             NorthExitFrame v;
-            for(unsigned i=0;i<=76;i++){
-                if(!north_exit_frame(i,counter,&v))return 1;
+            for(unsigned route=NORTH_OUT;route<=NORTH_REUSE;route++)
+            for(unsigned i=0;north_exit_frame(route,i,counter,&v);i++){
                 putchar(v.palette);putchar(v.page);putchar(v.dma);
                 putchar(v.destination);putchar(v.npcs);
             }

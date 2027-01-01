@@ -434,16 +434,19 @@ int field_transfer(FieldPosition *p,unsigned type,unsigned number,const uint8_t 
 }
 
 /* Rev 0 north exit, starting with the first fade write. */
-int north_exit_frame(unsigned frame, uint8_t initial_counter, NorthExitFrame *out){
-    if(frame>76)return 0;
-    unsigned limit=frame<21?2-frame/7:frame<55?0:1+(frame-55)/7;
+int north_exit_frame(enum NorthRoute route, unsigned frame, uint8_t initial_counter, NorthExitFrame *out){
+    if((unsigned)route>NORTH_REUSE)return 0;
+    unsigned resume=route==NORTH_OUT?46:route==NORTH_BACK?45:21;
+    unsigned pause=route==NORTH_OUT?11:route==NORTH_BACK?12:0;
+    if(frame>resume+30)return 0;
+    unsigned limit=frame<21?2-frame/7:frame<resume+9?0:1+(frame-resume-9)/7;
     unsigned palette=0;
     for(unsigned shift=0;shift<8;shift+=2){
         unsigned shade=(0xd2>>shift)&3;
         palette|=(shade<limit?shade:limit)<<shift;
     }
-    unsigned elapsed=frame<=20?frame:frame<46?20:frame-11;
+    unsigned elapsed=frame<=20?frame:frame<resume?20:frame-pause;
     *out=(NorthExitFrame){palette,0xc0+(((initial_counter+elapsed)>>4)&1),
-        frame<=20||frame>=46,frame>=46,frame>=76};
+        frame<=20||frame>=resume,frame>=resume,frame>=resume+30};
     return 1;
 }

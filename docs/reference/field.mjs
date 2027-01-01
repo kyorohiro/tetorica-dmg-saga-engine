@@ -418,14 +418,17 @@ function fieldPalette(limit){
   return palette;
 }
 
-// 4833 -> 489D only. Frame zero is the first fade write.
-// C4FF pauses for 11 frames. DMA resumes later than page preparation.
-export function northExitFrame(frame,initialCounter){
-  if(!Number.isInteger(frame)||frame<0||frame>76)throw RangeError('north exit frame');
-  const limit=frame<21?2-Math.floor(frame/7):frame<55?0:1+Math.floor((frame-55)/7);
-  const dma=frame<=20||frame>=46;
-  const elapsed=frame<=20?frame:frame<46?20:frame-11;
+// Measured timings for the 4833 / 489D doorway only, from the first fade write.
+// The first DMA after blanking precedes the first visible row by nine frames.
+export function northExitFrame(frame,initialCounter,route='out'){
+  const resume=route==='out'?46:route==='back'?45:route==='reuse'?21:0;
+  const pause=route==='out'?11:route==='back'?12:0;
+  if(!resume||!Number.isInteger(frame)||frame<0||frame>resume+30)throw RangeError('north exit frame');
+  const fadeIn=resume+9;
+  const limit=frame<21?2-Math.floor(frame/7):frame<fadeIn?0:1+Math.floor((frame-fadeIn)/7);
+  const dma=frame<=20||frame>=resume;
+  const elapsed=frame<=20?frame:frame<resume?20:frame-pause;
   const counter=(initialCounter+elapsed)&255;
   return {palette:fieldPalette(limit),page:0xc0+((counter>>4)&1),dma,
-    destination:frame>=46,npcs:frame>=76};
+    destination:frame>=resume,npcs:frame>=resume+30};
 }

@@ -74,5 +74,6 @@ int field_transfer(FieldPosition *p,unsigned type,unsigned number,const uint8_t 
 typedef struct {
     uint8_t palette,page,dma,destination,npcs;
 } NorthExitFrame;
-int north_exit_frame(unsigned frame, uint8_t initial_counter, NorthExitFrame *out);
+enum NorthRoute { NORTH_OUT, NORTH_BACK, NORTH_REUSE };
+int north_exit_frame(enum NorthRoute route, unsigned frame, uint8_t initial_counter, NorthExitFrame *out);
 #endif

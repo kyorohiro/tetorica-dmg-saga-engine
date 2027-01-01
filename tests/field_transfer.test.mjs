@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {openingField,fieldTransfer,fieldCamera,advanceCamera,placeBackground,loadTerrainTiles} from '../docs/reference/field.mjs';
+import {scrollTerrainRow,initialField,northExitFrame,openingField,fieldTransfer,fieldCamera,advanceCamera,placeBackground,loadTerrainTiles} from '../docs/reference/field.mjs';
 import {drawTiles} from '../docs/viewer/terrain.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -110,4 +110,81 @@ test('Rev 0: enter the north exit and reload the background from Files',
   }
   assert.deepEqual(rows,Array.from({length:9},(_,i)=>12926+i));
   assert.deepEqual(checks,[12903,12925,12934]);
+});
+
+test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const {files}=project,bank=files.get('banks/07.bin');
+  const out=fieldTransfer(files,'4833',openingField(files),{x:31,y:18,direction:1});
+  const field=initialField(files,out.id,out.player,new Uint8Array(32),[]);
+  const player={x:30,y:27,direction:0};
+  const gb=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm))).exports;
+  gb._initialize();
+  const mem=new Uint8Array(gb.memory.buffer);
+  mem.set(project.assemble(),gb.image());
+  assert.ok(gb.boot());
+  const r=mem.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const v=mem.subarray(gb.video_ram(),gb.video_ram()+8192);
+  const regs=mem.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
+  for(let f=1;f<=12956;f++)assert.ok(gb.frame(f<=12840?openingButtons(f):f<12878?64:0));
+  const seed=mem.slice();
+  assert.deepEqual([...r.slice(0x316,0x31a)],out.saved);
+  const entry=files.get('events/489D.json').find(e=>e.source==='地形'&&e.index===0);
+  assert.deepEqual([entry.type,entry.number,bank[0x8a2]],[6,207,207]);
+  const originalY=bank[0x73f];
+  for(const mode of ['original','saved','reuse']){
+    mem.set(seed);
+    // Only the two controls change the in-memory image. FF reads C316..C319.
+    const saved=out.saved.slice();
+    if(mode==='saved'){
+      entry.number=bank[0x8a2]=255;
+      saved[2]|=128;
+      r.set(saved,0x316);
+    }
+    if(mode==='reuse')bank[0x73f]|=64;
+    mem.set(bank,gb.image()+7*16384);
+    const result=fieldTransfer(files,out.id,field,player,saved);
+    assert.equal(result.id,'4833');
+    assert.deepEqual(result.player,{x:31,y:19,direction:mode==='saved'?2:0});
+    assert.equal(result.skipTerrainLoad,mode==='reuse');
+    checkNative(t,files,[{id:out.id,player,saved,result}]);
+    for(let f=12957;f<=12991;f++)assert.ok(gb.frame(128));
+    assert.deepEqual([...r.slice(0x442,0x444)],[entry.number,6]);
+    assert.deepEqual([...r.slice(0x316,0x31a)],result.saved);
+    assert.deepEqual([r[0x2a5]+256*r[0x2a6],r[0x42c],r[0x42d],r[0x436]],
+      [0x4833,result.camera.x,result.camera.y,result.player.direction]);
+    const before=v.slice(),counter=r[0x4ff],reuse=result.skipTerrainLoad;
+    const last=reuse?51:75,route=reuse?'reuse':'back';
+    const tiles=new Uint8Array(8192);
+    assert.ok(loadTerrainTiles(files,result.id,tiles));
+    const loads=[],inputs=[];
+    for(let i=0;i<=last;i++){
+      const expected=northExitFrame(i,counter,route);
+      gb.begin_frame(i===0?128:0);
+      let pc,dma=0;
+      while((pc=gb.step())>=0){
+        if(pc===0xff80)dma++;
+        if(pc===0x1fa3){
+          loads.push(i);
+          assert.deepEqual(v.slice(0x1000,0x1800),tiles.slice(0x1000,0x1800));
+        }
+        if(pc===0x21ea&&loads.length)scrollTerrainRow(tiles,r[0x439],r[0x456]);
+        if(pc===0x1a43)inputs.push(i);
+      }
+      assert.equal(dma,+expected.dma);
+      assert.equal(gb.dma_page(),expected.page);
+      assert.deepEqual([...regs.slice(7,10)],Array(3).fill(expected.palette));
+      assert.equal(regs[2],expected.destination?0:32);
+    }
+    assert.deepEqual(loads,reuse?[]:[22]);
+    assert.deepEqual(inputs,[last-1,last]);
+    if(reuse){
+      assert.deepEqual(v.slice(0x100,0x700),before.slice(0x100,0x700));
+      assert.deepEqual(v.slice(0x1000,0x1800),before.slice(0x1000,0x1800));
+    }
+    else assert.deepEqual(v.slice(0x1000,0x1800),tiles.slice(0x1000,0x1800));
+    entry.number=bank[0x8a2]=207;
+    bank[0x73f]=originalY;
+  }
 });

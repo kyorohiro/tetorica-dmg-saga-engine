@@ -11,8 +11,8 @@ import {lcdComparison} from './lcd-helper.mjs';
 test('North exit fade and DMA timing across counter wrap',t=>{
   const counters=[0,15,16,251,255],expected=[];
   for(const counter of counters){
-    for(let i=0;i<=76;i++){
-      const {palette,page,dma,destination,npcs}=northExitFrame(i,counter);
+    for(const [route,last] of [['out',76],['back',75],['reuse',51]])for(let i=0;i<=last;i++){
+      const {palette,page,dma,destination,npcs}=northExitFrame(i,counter,route);
       expected.push(palette,page,+dma,+destination,+npcs);
     }
   }

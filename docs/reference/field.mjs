@@ -327,11 +327,55 @@ export function openingMenuPanels(files,key){
   });
 }
 
+// Initial Start page only. Read the two short text streams following the
+// layout headers. Build the result separately so C800 cannot supply glyphs.
+export function lowerMenuTiles(files,ram,{address,width,height}){
+  const bank=files.get('banks/0B.bin');
+  if(address!==0x72d5&&address!==0x72dd)return null;
+  const money=address===0x72d5;
+  if(height!==3||width!==(money?10:8)||bank?.length!==16384||ram.length<=0x2d9)
+    throw RangeError('unsupported lower menu layout');
+  const tiles=new Uint8Array(width*height);
+  for(let row=0;row<3;row++){
+    const offset=row*width;
+    tiles[offset]=[0xf7,0xfa,0xfc][row];
+    tiles.fill([0xf8,0xff,0xfd][row],offset+1,offset+width-1);
+    tiles[offset+width-1]=[0xf9,0xfb,0xfe][row];
+  }
+  let pos=width+1;
+  function digits(value,n){
+    const text=String(value).padStart(n);
+    for(const ch of text)tiles[pos++]=ch===' '?0xff:0x80+Number(ch);
+  }
+  let pc=address-0x4000+4;
+  if(bank[pc++]!==3)throw RangeError('unsupported menu text prefix');
+  if(money){
+    if(bank[pc++]!==0x1e||bank[pc++]!==0)throw RangeError('unsupported money source');
+    // 00:132C. All bits set skips the usual decimal conversion.
+    const amount=ram[0x2a2]|ram[0x2a3]<<8|ram[0x2a4]<<16;
+    if(amount===0xffffff)throw RangeError('unsupported money sentinel');
+    digits(Math.min(amount,999999),6);
+    tiles.set([0xc4,0xe6],pos);
+  }else{
+    function literal(){
+      const glyph=bank[pc++];
+      if(glyph<0x80||glyph>0xef)throw RangeError('unsupported menu glyph');
+      tiles[pos++]=glyph;
+    }
+    for(let i=0;i<3;i++)literal();
+    if(bank[pc++]!==0x2c)throw RangeError('unsupported counter');
+    digits(Math.min(ram[0x2d9],99),2);
+    literal();
+  }
+  if(bank[pc]!==0)throw RangeError('unterminated menu text');
+  return tiles;
+}
+
 // 00:0B0F. C800 is reused for each rectangle, with no padding between rows.
-export function drawMenuPanel(vram,ram,{x,y,width,height}){
+export function drawMenuPanel(vram,tiles,{x,y,width,height}){
   for(let row=0;row<height;row++){
-    const src=0x800+row*width;
-    vram.set(ram.subarray(src,src+width),0x1c00+(y+row)*32+x);
+    const src=row*width;
+    vram.set(tiles.subarray(src,src+width),0x1c00+(y+row)*32+x);
   }
 }
 

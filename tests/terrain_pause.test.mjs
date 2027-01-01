@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -61,13 +61,33 @@ test('Window layout comes from Files, clips coordinate flags and preserves row g
   const v=new Uint8Array(8192),ram=new Uint8Array(8192);
   bank.set([0x91,0x30,3,2],0x355d);
   ram.set([1,2,3,4,5,6],0x800);
-  drawMenuPanel(v,ram,openingMenuPanels(files,4)[0]);
+  drawMenuPanel(v,ram.subarray(0x800),openingMenuPanels(files,4)[0]);
   const first=0x1c00+16*32+17;
   assert.deepEqual([...v.slice(first,first+3)],[1,2,3]);
   assert.deepEqual([...v.slice(first+32,first+35)],[4,5,6]);
   assert.equal(v.filter(Boolean).length,6);
   bank[0x355f]=4;
   assert.throws(()=>openingMenuPanels(files,4),RangeError);
+});
+
+test('Lower Start panels use live counters, literal tiles and fixed decimal widths',()=>{
+  const bank=new Uint8Array(16384),files=new Map([['banks/0B.bin',bank]]);
+  const ram=new Uint8Array(8192);
+  bank.set([3,0x1e,0,0],0x32d9);
+  bank.set([3,0x81,0x82,0x83,0x2c,0x84,0],0x32e1);
+  const left=()=>lowerMenuTiles(files,ram,{address:0x72d5,width:10,height:3});
+  const right=()=>lowerMenuTiles(files,ram,{address:0x72dd,width:8,height:3});
+  assert.deepEqual([...left().slice(11,19)],[255,255,255,255,255,0x80,0xc4,0xe6]);
+  ram.set([0x40,0x42,0x0f],0x2a2);
+  assert.deepEqual([...left().slice(11,17)],Array(6).fill(0x89));
+  ram[0x2d9]=7;
+  assert.deepEqual([...right().slice(9,15)],[0x81,0x82,0x83,255,0x87,0x84]);
+  ram[0x2d9]=100;
+  assert.deepEqual([...right().slice(12,14)],[0x89,0x89]);
+  ram.fill(255,0x2a2,0x2a5);
+  assert.throws(left,/sentinel/);
+  bank[0x32e5]=0;
+  assert.throws(right,/counter/);
 });
 
 // Only count Window cells on screen. Other cells contain tile backup data.
@@ -108,6 +128,33 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     const left=0x1c00+32*(edited.y+row);
     assert.equal(video[left],0x75);
     assert.equal(video[left+1],row===0?0xf7:row===1?0xfa:0xfc);
+  }
+  // Vary both live counters and a literal in the right panel. Observe the
+  // actual copy frame rather than assuming constant decimal conversion cost.
+  const source=new Map(files),labels=files.get('banks/0B.bin').slice();
+  source.set('banks/0B.bin',labels);
+  labels[0x32e2]=0x81;
+  const lower=openingMenuPanels(source,8).slice(0,2);
+  for(const [amount,count] of [[0,0],[1,9],[99,10],[256,77],[65536,99],[123456,100],[999999,255],[1000000,1],[0xfffffe,42]]){
+    memory.set(seed);
+    memory.set(labels,gb.image()+11*0x4000);
+    for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+    ram.set([amount,amount>>8,amount>>16],0x2a2);
+    ram[0x2d9]=count;
+    const expected=lower.map(p=>lowerMenuTiles(source,ram,p)),frames=[];
+    for(let age=0;age<=21;age++){
+      gb.begin_frame(openingButtons(12908+age,12908,8));
+      let pc;
+      while((pc=gb.step())>=0){
+        if(pc!==0xb0f||gb.source_address()!==0xc800)continue;
+        const tiles=expected[frames.length];
+        assert.deepEqual(ram.slice(0x800,0x800+tiles.length),tiles,'amount '+amount+' count '+count);
+        frames.push(age);
+      }
+    }
+    assert.equal(frames.length,2);
+    if(amount===0)assert.deepEqual(frames,[16,19]);
+    if(amount===123456)assert.deepEqual(frames,[17,20]);
   }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});
@@ -172,7 +219,9 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
           if(gb.source_address()===0xc800){
             const panel=panels.find(p=>p.draw===f-open);
             assert.ok(panel,'unexpected Window transfer at +'+(f-open));
-            drawMenuPanel(v,ram,panel);
+            const tiles=lowerMenuTiles(files,ram,panel);
+            if(tiles)assert.deepEqual(ram.slice(0x800,0x800+tiles.length),tiles);
+            drawMenuPanel(v,tiles??ram.subarray(0x800),panel);
           }
         }
         if(pc===0x21ea)calls++;

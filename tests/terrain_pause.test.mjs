@@ -17,6 +17,20 @@ test('Start cursor wraps, filters taps and repeats after 30 then every 5 frames'
   for(let i=0;i<3;i++)assert.equal(advanceMenuCursor(cursor,32)[0],i===2?32:48);
 });
 
+test('Start resolves direction before cancel before confirm and locks the result',()=>{
+  const files=new Map([['banks/0F.bin',new Uint8Array(0x238)]]);
+  for(const [key,expected] of [[1,{index:1,pc:0x5573}],[3,{index:255,pc:0x5eb1}]]){
+    const cursor=startMenuCursor(files,[2,0,4,0]);
+    for(const raw of [129,129,0,0,0,key,key,0])advanceMenuCursor(cursor,raw);
+    assert.equal(cursor.index,1);
+    assert.equal(cursor.decision,undefined);
+    advanceMenuCursor(cursor,0);
+    assert.deepEqual(cursor.decision,expected);
+    for(let i=0;i<8;i++)advanceMenuCursor(cursor,128);
+    assert.equal(cursor.index,1);
+  }
+});
+
 test('Terrain resumes on dialogue return and one pass after menu return',()=>{
   const clock=openingTerrainClock();
   const step=action=>terrainFrame(clock,action);
@@ -419,6 +433,45 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       assert.ok(gb.frame(raw));
       const expected=advanceMenuCursor(cursor,raw,age>=first-1);
       if(age>=first)assert.deepEqual(oam.slice(144),expected,'cursor '+[state,edit,held,age]);
+    }
+  }
+  // Compare the first dispatch PC, including the frame of entry, from each row.
+  memory.set(seed);
+  for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+  const menu=openingMenuPanels(files,8,ram).at(-1);
+  const current=startMenuCursor(files,openingMenuList(files,menu).positions);
+  for(let age=0;age<50;age++){
+    const raw=age<6?8:0;
+    assert.ok(gb.frame(raw));
+    advanceMenuCursor(current,raw,age>=menu.draw+2);
+  }
+  const targets=new Set([0x54f8,0x5573,0x55fd,0x5919,0x5a89,0x5df8,0x5eb1]);
+  for(let row=0;row<6;row++){
+    assert.equal(current.index,row);
+    const base=memory.slice();
+    for(const key of [1,2,3,0x11,0x21,0x41,0x81,0x82,0x83]){
+      memory.set(base);
+      const cursor={...current};
+      let actual;
+      for(let frame=0;frame<8;frame++){
+        const raw=frame<2?key:0;
+        const expected=advanceMenuCursor(cursor,raw);
+        gb.begin_frame(raw);
+        let pc;
+        while((pc=gb.step())>=0){
+          if(targets.has(pc)&&gb.rom_bank()===1)actual??=pc;
+        }
+        assert.equal(actual,cursor.decision?.pc,'dispatch '+[row,key,frame]);
+        if(actual)break;
+        assert.deepEqual(oam.slice(144),expected);
+      }
+      assert.equal(Boolean(actual),key<4);
+    }
+    memory.set(base);
+    for(let frame=0;frame<10;frame++){
+      const raw=frame<4?128:0;
+      assert.ok(gb.frame(raw));
+      advanceMenuCursor(current,raw);
     }
   }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];

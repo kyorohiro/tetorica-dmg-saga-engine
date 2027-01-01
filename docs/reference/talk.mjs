@@ -98,14 +98,28 @@ export function startMenuCursor(files,positions){
   return {positions,offsets,index:0,queued:0,previous:0,filtered:0,lastAction:0,repeat:30};
 }
 
+// Bank 01, Rev 0. The upper-left list dispatches by ordinal at 54B5.
+const startTargets=[0x54f8,0x5573,0x55fd,0x5919,0x5a89,0x5df8];
+function startDecision(index,action){
+  if(action&2)return {index:0xff,pc:0x5eb1};
+  if(index>=startTargets.length)throw RangeError('unknown Start item');
+  return {index,pc:startTargets[index]};
+}
+
 // Sample throughout opening. The caller enables polling one frame before
 // the first visible cursor. Selection -> CC90 -> FE90 spans two frames.
 export function advanceMenuCursor(s,raw,poll=true){
   const keys=sampleInput(s,raw);
   const at=s.queued*2;
   s.queued=s.index;
-  if(poll){
-    const action=repeatedKeys(s,keys&0xf0);
+  // The caller takes over on the dispatch frame. Do not poll the old list again.
+  if(s.pendingDecision){
+    s.decision=s.pendingDecision;
+    delete s.pendingDecision;
+  }
+  if(poll&&!s.decision){
+    const action=repeatedKeys(s,keys);
+    if(!(action&0xf0)&&(action&3))s.pendingDecision=startDecision(s.index,action);
     const delta=action&0x80?1:action&0x60?-1:action&0x10?1:0;
     const count=s.positions.length/2;
     if(action&0xc0){

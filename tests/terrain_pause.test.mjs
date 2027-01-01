@@ -2,10 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
-import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
+import {startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
+
+test('Start cursor wraps, filters taps and repeats after 30 then every 5 frames',()=>{
+  const bank=new Uint8Array(0x238);
+  bank.set([16,8,16,16,24,8,24,16],0x230);
+  const cursor=startMenuCursor(new Map([['banks/0F.bin',bank]]),[2,0,4,1,6,2]);
+  const frames=Array.from({length:40},(_,i)=>advanceMenuCursor(cursor,i===0?16:i>=3?32:0));
+  assert.deepEqual([...frames[7]],[64,24,120,0,64,32,121,0,72,24,122,0,72,32,123,0]);
+  assert.deepEqual(frames.map(f=>f[0]),[...Array(7).fill(32),...Array(30).fill(64),48,48,48]);
+  for(let i=0;i<3;i++)assert.equal(advanceMenuCursor(cursor,32)[0],i===2?32:48);
+});
 
 test('Terrain resumes on dialogue return and one pass after menu return',()=>{
   const clock=openingTerrainClock();
@@ -389,6 +399,27 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     }
     assert.deepEqual([first,back,phases.size],[32,147,2]);
     assert.ok(checks>90);
+  }
+  const directions=Array.from({length:15},(_,i)=>[...Array(3).fill((i+1)<<4),...Array(5).fill(0)]).flat();
+  for(const [state,edit,held] of [[0,false,64],[0xa0,false,128],[0,1,128],[0,2,128],[0,false,0]]){
+    memory.set(seed);
+    labels.set(files.get('banks/0B.bin'));
+    if(edit)labels.set([0x2e,0x81,6,0xff,0x2e,0x82,...(edit===2?[6,0x2e,0x83]:[]),0],0x32af);
+    memory.set(labels,gb.image()+11*0x4000);
+    for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+    ram.copyWithin(0x280,0x200,0x220);
+    ram[0x2f6]=state;
+    const panel=openingMenuPanels(source,8,ram).at(-1);
+    const {positions}=openingMenuList(source,panel);
+    const cursor=startMenuCursor(source,positions);
+    const first=panel.draw+3;
+    const inputs=[...Array(100).fill(held),0,0,0,16,0,0,64,64,0,0,0,...directions];
+    for(let age=0;age<inputs.length;age++){
+      const raw=age<6?8:age<30?0:inputs[age];
+      assert.ok(gb.frame(raw));
+      const expected=advanceMenuCursor(cursor,raw,age>=first-1);
+      if(age>=first)assert.deepEqual(oam.slice(144),expected,'cursor '+[state,edit,held,age]);
+    }
   }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});

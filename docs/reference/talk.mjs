@@ -78,12 +78,51 @@ export function sampleInput(s,raw){
 
 export function requestTalk(s,keys){
   if(s.pending){s.pending--;return false;}
+  return Boolean(repeatedKeys(s,keys)&1);
+}
+
+function repeatedKeys(s,keys){
   if(keys!==s.lastAction){
     s.lastAction=keys;
     s.repeat=30;
-  }else if(--s.repeat)return false;
+  }else if(--s.repeat)return 0;
   else s.repeat=5;
-  return Boolean(keys&1);
+  return keys;
+}
+
+// Start's upper-left list. One 16x16 cursor, assembled from four OAM entries.
+export function startMenuCursor(files,positions){
+  const offsets=files.get('banks/0F.bin')?.slice(0x230,0x238);
+  if(offsets?.length!==8||!positions.length||positions.length%2)
+    throw RangeError('invalid menu cursor data');
+  return {positions,offsets,index:0,queued:0,previous:0,filtered:0,lastAction:0,repeat:30};
+}
+
+// Sample throughout opening. The caller enables polling one frame before
+// the first visible cursor. Selection -> CC90 -> FE90 spans two frames.
+export function advanceMenuCursor(s,raw,poll=true){
+  const keys=sampleInput(s,raw);
+  const at=s.queued*2;
+  s.queued=s.index;
+  if(poll){
+    const action=repeatedKeys(s,keys&0xf0);
+    const delta=action&0x80?1:action&0x60?-1:action&0x10?1:0;
+    const count=s.positions.length/2;
+    if(action&0xc0){
+      // Vertical search falls back to the list boundary even in another column.
+      const column=s.positions[s.index*2+1];
+      let next=s.index+delta;
+      while(next>=0&&next<count&&s.positions[next*2+1]!==column)next+=delta;
+      s.index=(next+count)%count;
+    }else s.index=(s.index+count+delta)%count;
+  }
+  const oam=new Uint8Array(16);
+  for(let q=0;q<4;q++){
+    oam[q*4]=s.positions[at]*8+s.offsets[q*2];
+    oam[q*4+1]=s.positions[at+1]*8+s.offsets[q*2+1];
+    oam[q*4+2]=0x78+q;
+  }
+  return oam;
 }
 
 // Normal field only (FF8B = 0), command 1F 00. Preserve all four slots.

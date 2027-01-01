@@ -53,7 +53,7 @@ test('Rev 0 opening: NPC pixels, blocked step and A-button event selection',{ski
     assert.ok(gb.boot());
     let lcd,first;
     for(let frame=1;frame<=talkFrame;frame++){
-      const ptr=gb.frame(openingButtons(frame,talk));
+      const ptr=gb.frame(openingButtons(frame,talk?12869:0));
       assert.ok(ptr);
       if(frame===12862)lcd=new Uint8Array(gb.memory.buffer,ptr,160*144).slice();
       if(frame<12869)continue;
@@ -75,4 +75,45 @@ test('Rev 0 opening: NPC pixels, blocked step and A-button event selection',{ski
   assert.ok(front.every(i=>i%160>=73&&i%160<=87&&i>=80*160&&i<96*160));
   assert.deepEqual(changes(replay(32,20,true)),front.map(i=>i+16));
   assert.deepEqual(changes(replay(31,20,false)),front);
+});
+
+test('Rev 0 opening: moving NPC occupancy, LCD and input boundaries',{skip:!existsSync(path)},async()=>{
+  const project=await importProject(new Blob([readFileSync(path)]));
+  const gb=(await WebAssembly.instantiate(readFileSync('docs/reference/player.wasm'))).instance.exports;
+  gb._initialize();
+  Object.assign(project.files.get('npc/4833.json')[0],{x:31,y:20});
+  const rom=project.assemble();
+  function replay(start,down=false){
+    new Uint8Array(gb.memory.buffer,gb.image(),rom.length).set(rom);
+    assert.ok(gb.boot());
+    const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    const occupied=y=>ram[4096+y*64+31]>>7;
+    let talk,step,pixels;
+    for(let f=1;f<=talkFrame;f++){
+      const input=down&&f>=start&&f<start+6?128:openingButtons(f,down?0:start);
+      const ptr=gb.frame(input);
+      assert.ok(ptr);
+      if(f<12869)continue;
+      const state=fieldSnapshot(gb);
+      if(state.type===1&&state.event===8)talk??=f;
+      if(state.y===20)step??=f;
+      if(start||f>12897)continue;
+      const moving=f>=12881;
+      assert.deepEqual([occupied(20),occupied(21)],moving?[0,1]:[1,0]);
+      assert.deepEqual([ram[0x602],ram[0x603]],f===12897?[21,0]:[20,Math.max(0,f-12880)]);
+      if(f>=12880&&f<=12883){
+        const lcd=new Uint8Array(gb.memory.buffer,ptr,160*144);
+        const rect=Array.from({length:16},(_,i)=>lcd.slice((80+i)*160+72,(80+i)*160+88));
+        if(f===12880)pixels=rect;
+        else if(f<12883)assert.deepEqual(rect,pixels);
+        else assert.notDeepEqual(rect,pixels);
+      }
+    }
+    return [talk,step];
+  }
+  assert.deepEqual(replay(0),[undefined,undefined]);
+  for(let start=12876;start<=12883;start++){
+    assert.deepEqual(replay(start),[start<=12879?start+2:undefined,undefined],'A '+start);
+    assert.deepEqual(replay(start,true),[undefined,Math.max(12882,start+2)],'Down '+start);
+  }
 });

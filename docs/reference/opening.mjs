@@ -1,11 +1,11 @@
 // Frame numbers start at 1 after boot. No RAM writes or save states.
 export const endFrame=12879;
 export const talkFrame=12960;
-export function openingButtons(frame,talk=false){
+export function openingButtons(frame,aStart=0){
   if(frame<=180)return 0;
   if(frame<=12840)return (frame-181)%30<4?1:0;
   if(frame<=12868)return 128;
-  return talk&&frame<=12874?1:0;
+  return frame>=aStart&&frame<aStart+6?1:0;
 }
 
 export function fieldSnapshot(gb){

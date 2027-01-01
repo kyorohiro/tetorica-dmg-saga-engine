@@ -369,7 +369,14 @@ try {
   await y.fill('20');
   await y.press('Tab');
   await page.click('[data-view=game]');
-  await page.check('#openingTalk');
+  for(const start of ['12869','12880']){
+    await page.selectOption('#openingTalk',start);
+    await page.click('#opening');
+    await page.waitForFunction(s=>document.querySelector('#gameStatus').textContent.includes('A 開始 '+s),start,{timeout:15000});
+    assert.equal(await page.isVisible('#openingEvent'),start==='12869');
+    if(start==='12880')assert.match(await page.textContent('#gameStatus'),/予約なし/);
+  }
+  await page.selectOption('#openingTalk','12879');
   await page.click('#opening');
   await page.waitForSelector('#openingEvent',{timeout:15000});
   assert.match(await page.textContent('#gameStatus'),/移動なし · A 後の予約 01:08/);

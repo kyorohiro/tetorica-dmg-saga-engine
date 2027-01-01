@@ -30,7 +30,12 @@
 <div id="screen" hidden>
 <p>原作コードをエミュレーターで実行します。無音・セーブ保持なし。解析タブを開くと一時停止します。</p><button id="pause">一時停止</button> <button id="reboot">Files から再起動</button>
 <button id="opening" disabled>起動から最初の移動入力まで早送り</button>
-<label><input type="checkbox" id="openingTalk">下の直後に A（会話を確認）</label>
+<label>下入力後の会話 <select id="openingTalk" disabled>
+<option value="0">A なし</option>
+<option value="12869">直後に A（12869）</option>
+<option value="12879">10 フレーム待って A（12879）</option>
+<option value="12880">11 フレーム待って A（12880）</option>
+</select></label>
 <p id="gameStatus" role="status"></p><canvas id="lcd" width="160" height="144" tabindex="0" aria-label="原作画面"></canvas>
 <div id="pad"></div>
 <div id="openingResult" hidden><p></p><button id="openingNpc">Files の NPC 配置を開く</button> <button id="openingEvent" hidden></button></div>

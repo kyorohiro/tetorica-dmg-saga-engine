@@ -113,15 +113,15 @@ for(const [i,name] of ['A','B','Select','Start','→','←','↑','↓'].entries
 }
 
 $('#opening').onclick=async()=>{
-  const talk=$('#openingTalk').checked;
-  const finish=talk?talkFrame:endFrame;
-  if(!confirm('セーブを消去して Files から再起動し、冒頭を早送りしますか？ 最後の入力は'+(talk?'下 → A':'下')+'です。'))return;
+  const aStart=Number($('#openingTalk').value);
+  const finish=aStart?talkFrame:endFrame;
+  if(!confirm('セーブを消去して Files から再起動し、冒頭を早送りしますか？ 最後の入力は'+(aStart?'下 → A（'+aStart+'）':'下')+'です。'))return;
   const token=++generation;
   setBusy(true);
   try {
     boot();
     for(let frame=1;frame<=finish;frame++){
-      const ptr=gb.frame(openingButtons(frame,talk));
+      const ptr=gb.frame(openingButtons(frame,aStart));
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
       if(frame%360===0||frame===finish){
         draw(ptr);
@@ -141,12 +141,13 @@ $('#opening').onclick=async()=>{
     $('#gameStatus').textContent+=y===19?' · 移動なし':' · 下に1歩';
     const link=$('#openingEvent');
     link.hidden=true;
-    if(talk){
+    if(aStart){
       const events=project.files.get('events/'+map+'.json');
       const matches=events.filter(e=>e.source==='NPC'&&e.type===type&&e.number===event);
       const hex=n=>n.toString(16).padStart(2,'0').toUpperCase();
       const key=hex(type)+':'+hex(event);
       $('#gameStatus').textContent+=type===255&&event===255?' · A 後の予約なし':' · A 後の予約 '+key;
+      $('#gameStatus').textContent+='（A 開始 '+aStart+'）';
       if(matches.length===1){
         link.dataset.index=events.indexOf(matches[0]);
         link.textContent='Event '+key+' を開く';

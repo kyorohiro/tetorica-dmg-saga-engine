@@ -1,5 +1,5 @@
 import {interruptedWalk,advanceConversationStep,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
-import {requestNpcMove,beginNpcMove,drawNpcMove,openingField,stepDown,openingSample} from './field.mjs';
+import {npcFrame,openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
@@ -269,10 +269,13 @@ $('#finishTalk').onclick=()=>{
   let releasedAt,arrived=false;
   const draws=[];
   const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
-  const limit=menu?13260:13240;
+  const limit=menu?13260:13256;
+  // The closing dialogue freezes the field. Seed once before the close input.
+  let model,firstDiff;
+  const ranges=[[0xa0,0xa2],[0xc0,0xd0],[0x600,0x700],[0x1000,0x2000]];
   for(let f=talkFrame+1;f<=limit;f++){
     const raw=f>=13200&&f<(menu?13205:13204)?(menu?2:1):0;
-    const prior=!menu&&f>=13199?ram.slice():null;
+    if(!menu&&f===13200)model=ram.slice();
     const ptr=gb.frame(raw);
     compareStep(prediction,f,raw);
     if(!ptr){
@@ -302,25 +305,23 @@ $('#finishTalk').onclick=()=>{
       releasedAt=f;
       record(f,menu?'位置変化':'予約解除',state);
     }
-    if(prior&&releasedAt&&ram[0xa1]===((prior[0xa1]+1)&255)){
-      const draw=drawNpcMove(prior,project.files.get('banks/0F.bin'));
+    if(model&&releasedAt){
+      const draw=npcFrame(model,project.files.get('banks/0F.bin'));
+      if(!firstDiff){
+        compare: for(const [start,end] of ranges)for(let i=start;i<end;i++){
+          if(model[i]===ram[i])continue;
+          firstDiff=f+' · '+(0xc000+i).toString(16).toUpperCase();
+          break compare;
+        }
+      }
       if(draw){
-        const {slot,direction}=draw;
-        const result=direction===undefined?(prior[0x600+16*slot]&128?'空き':'対象外'):
+        const {slot,direction,decision}=draw;
+        const result=direction===undefined?(model[0x600+16*slot]&128?'空き':'対象外'):
           ['下','上','左','右'][direction];
         let detail='';
         if(direction!==undefined){
-          const p=0x600+slot*16;
-          const decision=requestNpcMove(prior,draw);
-          if(decision==='accepted'){
-            const from=0x1000+prior[p+2]*64+prior[p];
-            beginNpcMove(prior,slot);
-            const to=from+[64,-64,-1,1][direction];
-            const matches=[p+1,p+3,p+4,p+5,p+6,p+11,from,to].every(i=>prior[i]===ram[i]);
-            detail=matches?' 1px・占有移転一致':' 移動開始に差';
-          }else{
-            detail=' '+({busy:'移動中',outside:'範囲外',occupied:'占有済み',blocked:'通行不可',layer:'通行層不一致'}[decision]??'対象外');
-          }
+          if(decision==='accepted')detail=firstDiff?' 1px（予測）':' 1px・占有移転一致';
+          else detail=' '+({busy:'移動中',outside:'範囲外',occupied:'占有済み',blocked:'通行不可',layer:'通行層不一致'}[decision]??'対象外');
         }
         draws.push('+'+(f-releasedAt)+' 枠'+slot+'（'+result+'）'+detail);
       }
@@ -330,13 +331,16 @@ $('#finishTalk').onclick=()=>{
       arrived=true;
       if(f!==releasedAt)record(f,'枠0 補正なし',state);
     }
-    if((releasedAt&&f===releasedAt+(menu?25:24))||f===limit){
+    if(model&&releasedAt&&f===releasedAt+24)record(f,'解除から24フレーム',state);
+    if((releasedAt&&f===releasedAt+(menu?25:40))||f===limit){
       record(f,'観測終了',state);
       if(prediction){
         const {resume,arrival,mismatch}=prediction;
         $('#fieldMatch').textContent+=' · 枠0（JS）再開 '+(resume??'未確認')+' → 到着 '+(arrival??'未確認')
           +(mismatch?' · 最初の差 '+mismatch:arrival?' · 到着まで原本と一致':'');
       }
+      if(model&&releasedAt)$('#fieldMatch').textContent+=' · NPC 全16枠・占有・乱数（JS）'
+        +(firstDiff?'最初の差 '+firstDiff:(f-releasedAt+1)+' フレーム連続一致');
       if(draws.length)$('#fieldMatch').textContent+=' · 解除からの移動候補（JS）'+draws.join(' → ');
       draw(ptr);
       showSlots(state.slots,state.offsets);

@@ -418,11 +418,13 @@ try {
   assert.match(await page.textContent('#fieldMatch'),/再開 13208 → 到着 13222 · 到着まで原本と一致/);
   assert.match(await page.textContent('#fieldMatch'),/移動候補.*[+]0 枠9（空き）.*[+]24 枠1（右） 1px・占有移転一致/);
   const rows=await page.locator('#walkLog tbody tr').evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,c=>c.textContent)));
-  assert.deepEqual(rows.map(row=>row[0]),['12960','13199','13208','13222','13232']);
+  assert.deepEqual(rows.map(row=>row[0]),['12960','13199','13208','13222','13232','13248']);
   assert.deepEqual(rows[0].slice(2),rows[1].slice(2));
   assert.deepEqual(rows[2].slice(2),['(32, 21) [-3, 0]','(28, 32) [0, 0]','(32, 35) [5, 0]','(35, 32) [-9, 0]']);
   assert.equal(rows[3][2],'(31, 21) [0, 0]');
   assert.equal(rows[4][3],'(28, 32) [1, 0]');
+  assert.equal(rows[5][3],'(29, 32) [0, 0]');
+  assert.match(await page.textContent('#fieldMatch'),/41 フレーム連続一致/);
   assert.equal(await page.isVisible('#finishTalk'),false);
   for(const key of ['Start','Select']){
     await page.selectOption('#openingTalk',key);

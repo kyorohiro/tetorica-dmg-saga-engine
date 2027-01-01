@@ -34,6 +34,19 @@ int main(int argc, char **argv){
         }
         return 0;
     }
+    if(argc==2 && argv[1][0]=='f'){
+        uint8_t ram[8192],table[256];
+        int lo=getchar(),hi=getchar();
+        if(hi<0 || fread(table,1,256,stdin)!=256 || fread(ram,1,sizeof ram,stdin)!=sizeof ram)return 1;
+        for(int i=0;i<lo+256*hi;i++){
+            npc_frame(ram,table);
+            fwrite(ram+0xa0,1,2,stdout);
+            fwrite(ram+0xc0,1,16,stdout);
+            fwrite(ram+0x600,1,256,stdout);
+            fwrite(ram+0x1000,1,4096,stdout);
+        }
+        return 0;
+    }
     Talk t;
     if(argc==2 && argv[1][0]=='w'){
         uint8_t seed[5];

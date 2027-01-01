@@ -33,3 +33,14 @@ export function nativeDraws(t,table,frames){
 export function nativeMoves(t,frames){
   return execFileSync(build(t),['move'],{input:Buffer.concat(frames),maxBuffer:16*1024*1024});
 }
+
+export function nativeFrames(t){
+  const exe=build(t);
+  return (seed,table,count)=>{
+    const size=2+16+256+4096;
+    const input=Buffer.concat([Buffer.from([count,count>>8]),table.subarray(0,256),seed]);
+    const output=execFileSync(exe,['frames'],{input,maxBuffer:size*count+1024});
+    if(output.length!==size*count)throw Error('Incomplete NPC trace');
+    return i=>output.subarray(i*size,(i+1)*size);
+  };
+}

@@ -103,3 +103,26 @@ export function beginNpcMove(ram,slot){
   ram[p+6]=(tile&32)!==ram[0x43c]||((attr&4)&&(ram[p+11]&1))?48:attr&48;
   return true;
 }
+
+// One ordinary field update. Draw before advancing any slot, even on arrival.
+export function npcFrame(ram,table){
+  const draw=drawNpcMove(ram,table);
+  if(draw)draw.decision=requestNpcMove(ram,draw);
+  for(let slot=0;slot<16;slot++){
+    const p=0x600+16*slot;
+    if((ram[p]&128)||ram[p+2]>=64)continue;
+    const axis=ram[p+1]?0:2;
+    const delta=(ram[p+axis+1]<<24)>>24;
+    if(delta&&Math.abs(delta)<16){
+      ram[p+axis+1]+=Math.sign(delta);
+      continue;
+    }
+    if(delta){
+      ram[p+axis]=(ram[p+axis]&192)|((ram[p+axis]+Math.sign(delta))&63);
+      ram[p+axis+1]=0;
+    }
+    if(ram[p+4])beginNpcMove(ram,slot);
+    else ram[0x1000+64*ram[p+2]+(ram[p]&63)]|=128;
+  }
+  return draw;
+}

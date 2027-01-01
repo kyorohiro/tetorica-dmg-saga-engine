@@ -158,3 +158,26 @@ int npc_begin(uint8_t ram[8192], unsigned slot){
     p[6]=(tile&32)!=ram[0x43c] || ((attr&4)&&(p[11]&1)) ? 48 : attr&48;
     return 1;
 }
+
+void npc_frame(uint8_t ram[8192], const uint8_t table[256]){
+    int dir;
+    int slot=npc_draw(ram,table,&dir);
+    if(dir>=0)npc_request(ram,slot,dir);
+    for(unsigned i=0;i<16;i++){
+        uint8_t *p=ram+0x600+i*16;
+        if((p[0]&128) || p[2]>=64)continue;
+        unsigned axis=p[1]?0:2;
+        int delta=p[axis+1];
+        if(delta>=128)delta-=256;
+        if(delta && delta>-16 && delta<16){
+            p[axis+1]+=direction(delta);
+            continue;
+        }
+        if(delta){
+            p[axis]=(p[axis]&192)|((p[axis]+direction(delta))&63);
+            p[axis+1]=0;
+        }
+        if(p[4])npc_begin(ram,i);
+        else ram[0x1000+64*p[2]+(p[0]&63)]|=128;
+    }
+}

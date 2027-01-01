@@ -10,4 +10,6 @@ typedef struct {
 
 /* One opaque grayscale byte per pixel, row-major. WX is fixed at 7. */
 void field_raster(const FieldVideo *v, uint8_t out[FIELD_WIDTH * FIELD_HEIGHT]);
+void field_raster_dmg(const FieldVideo *v, uint8_t *out, int signed_tiles,
+                      uint8_t bgp, uint8_t obp0, uint8_t obp1);
 #endif

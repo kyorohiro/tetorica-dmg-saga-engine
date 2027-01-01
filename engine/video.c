@@ -31,6 +31,12 @@ static void objects(const FieldVideo *v, int y, ObjectPixel line[FIELD_WIDTH])
 
 void field_raster(const FieldVideo *v, uint8_t out[FIELD_WIDTH * FIELD_HEIGHT])
 {
+    field_raster_dmg(v, out, 0, 0xe4, 0xe0, 0xe0);
+}
+
+void field_raster_dmg(const FieldVideo *v, uint8_t *out, int signed_tiles,
+                      uint8_t bgp, uint8_t obp0, uint8_t obp1)
+{
     for (int y = 0; y < FIELD_HEIGHT; ++y) {
         ObjectPixel line[FIELD_WIDTH] = {0};
         objects(v, y, line);
@@ -39,10 +45,13 @@ void field_raster(const FieldVideo *v, uint8_t out[FIELD_WIDTH * FIELD_HEIGHT])
         const uint8_t *map = v->vram + (window ? 0x1c00 : 0x1800) + 32 * (sy / 8);
         for (int x = 0; x < FIELD_WIDTH; ++x) {
             unsigned sx = window ? x : (x + v->scx) % 256;
-            unsigned shade = tile_pixel(v, map[sx / 8], sx, sy);
+            unsigned id = map[sx / 8];
+            if (signed_tiles && id < 128) id += 256;
+            unsigned raw = tile_pixel(v, id, sx, sy);
+            unsigned shade = (bgp >> (2 * raw)) & 3u;
             ObjectPixel obj = line[x];
-            if (obj.color && (!shade || !(obj.flags & 0x80)))
-                shade = (0xe0u >> (2 * obj.color)) & 3u;
+            if (obj.color && (!raw || !(obj.flags & 0x80)))
+                shade = ((obj.flags & 16 ? obp1 : obp0) >> (2 * obj.color)) & 3u;
             *out++ = 255 - 85 * shade;
         }
     }

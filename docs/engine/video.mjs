@@ -1,4 +1,4 @@
-// DMG field subset: unsigned tile IDs, 8x8 OBJ, fixed palettes, WX=7.
+// DMG field subset: signed or unsigned BG tiles, 8x8 OBJ, DMG palettes, WX=7.
 // Build tiles directly in bitplane order, before assigning shared VRAM slots.
 export function tiles(cols,rows){
   const data=new Uint8Array(cols*rows*16);
@@ -65,9 +65,9 @@ export function scanline(oam,y){
   return line;
 }
 
-// Fixed BGP = E4, OBP0 = E0. Color 0 on an object is transparent.
+// Defaults preserve the original demo palettes. Color 0 on an object is transparent.
 export function raster(v,out=new Uint8ClampedArray(160*144*4)){
-  const {vram,bg,win,oam,scx,scy,wy}=v;
+  const {vram,bg,win,oam,scx,scy,wy,signedTiles=false,bgp=0xe4,obp0=0xe0,obp1=0xe0}=v;
   const objects=new Uint8Array(160);
   let dst=0;
   for(let y=0;y<144;y++){
@@ -81,7 +81,7 @@ export function raster(v,out=new Uint8ClampedArray(160*144*4)){
         const x=left+i;
         if(x<0 || x>=160) continue;
         const shade=pixel(vram,oam[p+2],flags&32?7-i:i,flags&64?7-row:row);
-        if(shade) objects[x]=shade|(flags&128);
+        if(shade) objects[x]=shade|(flags&0x90);
       }
     }
     const windowLine=y>=wy, map=windowLine?win:bg;
@@ -89,9 +89,10 @@ export function raster(v,out=new Uint8ClampedArray(160*144*4)){
     for(let x=0;x<160;x++){
       const sx=windowLine?x:(x+scx)&255;
       const id=map[(sy>>3)*32+(sx>>3)];
-      let shade=pixel(vram,id,sx,sy);
+      const raw=pixel(vram,signedTiles && id<128?id+256:id,sx,sy);
+      let shade=(bgp>>(2*raw))&3;
       const obj=objects[x];
-      if(obj && (!(obj&128) || !shade)) shade=(obj&3)===1?0:obj&3;
+      if(obj && (!(obj&128) || !raw)) shade=((obj&16?obp1:obp0)>>(2*(obj&3)))&3;
       const grey=255-85*shade;
       out[dst++]=grey; out[dst++]=grey; out[dst++]=grey; out[dst++]=255;
     }

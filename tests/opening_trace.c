@@ -22,3 +22,4 @@ EMSCRIPTEN_KEEPALIVE uint8_t *scroll_shadow(void) { return &gb.hram_io[0xc1]; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *sprite_ram(void) { return gb.oam; }
 EMSCRIPTEN_KEEPALIVE unsigned dma_page(void) { return gb.hram_io[0x46]; }
 EMSCRIPTEN_KEEPALIVE uint8_t *display_mode(void) { return &gb.hram_io[0x96]; }
+EMSCRIPTEN_KEEPALIVE uint8_t *lcd_registers(void) { return &gb.hram_io[0x40]; }

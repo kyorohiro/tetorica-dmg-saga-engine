@@ -5,7 +5,7 @@
 #include <io.h>
 #endif
 
-int main(void)
+int main(int argc, char **argv)
 {
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
@@ -20,7 +20,11 @@ int main(void)
         if (!fread(&v.scy, 1, 1, stdin) || !fread(&v.wy, 1, 1, stdin) ||
             !fread(v.vram, sizeof v.vram, 1, stdin) ||
             !fread(v.oam, sizeof v.oam, 1, stdin)) return 1;
-        field_raster(&v, out);
+        if (argc == 2 && argv[1][0] == 'd') {
+            uint8_t regs[4];
+            if (fread(regs, 1, 4, stdin) != 4) return 1;
+            field_raster_dmg(&v, out, regs[0], regs[1], regs[2], regs[3]);
+        } else field_raster(&v, out);
         if (!fwrite(out, sizeof out, 1, stdout)) return 1;
     }
 }

@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {lcdComparison} from './lcd-helper.mjs';
+import {loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativePages} from './talk-helper.mjs';
@@ -46,6 +47,10 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   const scroll=memory.subarray(gb.scroll_shadow(),gb.scroll_shadow()+2);
   const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
   const frames=[],expected=[],skips=[],switches=[];
+  const regs=memory.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
+  const video=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
+  const lcd=lcdComparison(t);
+  let ptr,displayed;
   let input,model,args,pending,lastPage,seed,leader;
   const updates=[];
   function renderLeader(){
@@ -58,12 +63,13 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   }
   for(let f=1;f<=12960;f++){
     const buttons=openingButtons(f,12908);
-    if(f<12863){assert.ok(gb.frame(buttons));continue;}
+    if(f<12863){ptr=gb.frame(buttons);assert.ok(ptr);continue;}
     gb.begin_frame(buttons);
     let pc,transfers=0;
     while((pc=gb.step())>=0){
       if(pc===0xff80&&f>12863){
         transfers++;
+        displayed=pending.subarray(2);
         assert.equal(gb.dma_page(),pending[0]);
         assert.deepEqual(Buffer.from(oam),pending.subarray(2),'OAM frame '+f);
         if(lastPage!==pending[0])switches.push([f,pending[0]]);
@@ -91,9 +97,19 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       }
       if(pc===0x6f0)assert.deepEqual(packet(r),pending,'prepared frame '+f);
     }
+    if(f>12863){
+      assert.ok([0xc3,0xe3].includes(regs[0]));
+      assert.equal(regs[11],7);
+      const vram=video.slice();
+      assert.ok(loadLeaderTiles(r,project.files,vram));
+      assert.deepEqual(vram.subarray(0,256),video.subarray(0,256));
+      lcd.check({vram,oam:displayed,scx:regs[3],scy:regs[2],wy:regs[0]&32?regs[10]:144,
+        signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},memory.subarray(ptr,ptr+160*144),f);
+    }
     if(f>12863&&!transfers)skips.push(f);
     else if(f>12863)assert.equal(transfers,1);
   }
+  lcd.finish(97);
   assert.deepEqual(updates,[12863,...Array.from({length:32},(_,i)=>12879+i)]);
   assert.deepEqual(switches,[[12864,192],[12869,193],[12885,192],[12901,193],[12911,204]]);
   assert.deepEqual(skips,[12912,12913]);
@@ -194,4 +210,17 @@ test('Leader uses a byte-wide direction offset and rejects unknown layout addres
   const snapshot=r.slice();
   assert.equal(drawLeaderSprites(r,bank),false);
   assert.deepEqual(r,snapshot);
+});
+
+test('Signed BG tile IDs, transparent OBJ, priority before palette mapping and both flips',t=>{
+  const lcd=lcdComparison(t),vram=new Uint8Array(8192),oam=new Uint8Array(160);
+  // BG index 0 uses $9000. Colors 0 and 1 deliberately map to the same shade.
+  vram[0x1000]=0x40;
+  vram[0]=0xc0;
+  oam.set([16,8,0,0x80,16,16,0,0x70]);
+  const shades=new Uint8Array(160*144);
+  shades[0]=2;
+  shades[7*160+14]=shades[7*160+15]=3;
+  lcd.check({vram,oam,scx:0,scy:0,wy:144,signedTiles:true,bgp:0xe0,obp0:8,obp1:12},shades,0);
+  lcd.finish(1);
 });

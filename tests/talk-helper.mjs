@@ -72,3 +72,8 @@ export function nativeLeaderTiles(t,files,parties){
   const images=files.get('banks/0D.bin').subarray(0x2b70,0x2c70);
   return execFileSync(build(t),['L'],{input:Buffer.concat([images,files.get('banks/03.bin'),...parties])});
 }
+
+export function nativeNpcTiles(t,files,frames){
+  const input=Buffer.concat([files.get('banks/03.bin'),files.get('banks/04.bin'),...frames]);
+  return execFileSync(build(t),['N'],{input,timeout:15000});
+}

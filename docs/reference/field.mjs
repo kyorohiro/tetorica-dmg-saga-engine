@@ -212,6 +212,29 @@ function drawActor(ram,bank,base,offset,x,y,tile,layer){
   }
 }
 
+// 00:363F reloads only the listed slots. Slot 7 is loaded separately.
+export function loadNpcTiles(files,id,vram){
+  const images=files.get('maps/'+id+'.json')?.images;
+  if(!Array.isArray(images)||images.length>6||vram.length<0x700)return false;
+  const sources=[];
+  for(const image of images){
+    if(!Number.isInteger(image)||image<0||image>127)return false;
+    const bank=files.get(image<64?'banks/03.bin':'banks/04.bin');
+    const p=(image&63)*256;
+    if(!bank||bank.length<p+256)return false;
+    sources.push(bank.subarray(p,p+256));
+  }
+  sources.forEach((bytes,i)=>vram.set(bytes,(i+1)*256));
+  return true;
+}
+
+export function loadSharedTiles(files,vram){
+  const bank=files.get('banks/03.bin');
+  if(!bank||bank.length<0x4000||vram.length<0x800)return false;
+  vram.set(bank.subarray(0x3f00,0x4000),0x700);
+  return true;
+}
+
 // 00:1F23, 1B99. Model the completed transfer, not the LCD wait.
 export function loadLeaderTiles(ram,files,vram){
   const images=files.get('banks/0D.bin'),tiles=files.get('banks/03.bin');

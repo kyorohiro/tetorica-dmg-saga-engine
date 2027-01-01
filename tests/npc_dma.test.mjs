@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
-import {loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativePages} from './talk-helper.mjs';
@@ -101,7 +101,13 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       assert.ok([0xc3,0xe3].includes(regs[0]));
       assert.equal(regs[11],7);
       const vram=video.slice();
+      // Do not inherit any sprite tiles, including the unused sixth slot.
+      vram.fill(0,0,0x800);
+      assert.ok(loadNpcTiles(project.files,'4833',vram));
+      assert.ok(loadSharedTiles(project.files,vram));
       assert.ok(loadLeaderTiles(r,project.files,vram));
+      assert.deepEqual(vram.subarray(256,0x600),video.subarray(256,0x600));
+      assert.deepEqual(vram.subarray(0x700,0x800),video.subarray(0x700,0x800));
       assert.deepEqual(vram.subarray(0,256),video.subarray(0,256));
       lcd.check({vram,oam:displayed,scx:regs[3],scy:regs[2],wy:regs[0]&32?regs[10]:144,
         signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},memory.subarray(ptr,ptr+160*144),f);

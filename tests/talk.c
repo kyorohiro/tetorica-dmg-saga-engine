@@ -2,6 +2,17 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='N'){
+        uint8_t banks[32768],vram[2048],args[8];
+        if(fread(banks,1,sizeof banks,stdin)!=sizeof banks)return 1;
+        while(fread(args,1,sizeof args,stdin)==sizeof args){
+            if(fread(vram,1,sizeof vram,stdin)!=sizeof vram)return 1;
+            if(args[0])shared_tiles(banks,vram);
+            putchar(npc_tiles(args+2,args[1],banks,vram));
+            if(fwrite(vram,1,sizeof vram,stdout)!=sizeof vram)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='L'){
         uint8_t party[161],images[256],tiles[16384],vram[256];
         if(fread(images,1,sizeof images,stdin)!=sizeof images ||

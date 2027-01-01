@@ -273,6 +273,19 @@ static void draw_actor(uint8_t *ram, const uint8_t *layout, NpcSprite s,
     }
 }
 
+int npc_tiles(const uint8_t *images, unsigned count, const uint8_t banks[32768],
+              uint8_t vram[2048]){
+    if(count>6)return 0;
+    for(unsigned i=0;i<count;i++)if(images[i]>=128)return 0;
+    for(unsigned i=0;i<count;i++)
+        memcpy(vram+256*(i+1),banks+256*images[i],256);
+    return 1;
+}
+
+void shared_tiles(const uint8_t bank03[16384], uint8_t vram[2048]){
+    memcpy(vram+0x700,bank03+0x3f00,256);
+}
+
 int leader_tiles(const uint8_t party[161], const uint8_t images[256],
                  const uint8_t tiles[16384], uint8_t vram[256]){
     for(unsigned i=0;i<5;i++){

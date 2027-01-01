@@ -1,12 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {openingField,fieldTransfer,initialField,arrivalSprites,placeBackground,
+import {northExitFrame,openingField,fieldTransfer,initialField,arrivalSprites,placeBackground,
   loadTerrainTiles,loadLeaderTiles,loadNpcTiles,loadSharedTiles} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
-import {nativeOpening,nativePages} from './talk-helper.mjs';
+import {nativeNorthExit,nativeOpening,nativePages} from './talk-helper.mjs';
 import {lcdComparison} from './lcd-helper.mjs';
+
+test('North exit fade and DMA timing across counter wrap',t=>{
+  const counters=[0,15,16,251,255],expected=[];
+  for(const counter of counters){
+    for(let i=0;i<=76;i++){
+      const {palette,page,dma,destination,npcs}=northExitFrame(i,counter);
+      expected.push(palette,page,+dma,+destination,+npcs);
+    }
+  }
+  assert.deepEqual(nativeNorthExit(t,counters),Buffer.from(expected));
+  assert.deepEqual([0,7,14,54,55,62,69].map(f=>northExitFrame(f,0).palette),
+    [0x92,0x51,0,0,0x51,0x92,0xd2]);
+});
 
 const rom='w/roms/SaGa2.gb',wasm='w/build/opening_trace.wasm';
 test('Rev 0: north exit arrival with original and alternate NPC placement',
@@ -23,8 +36,16 @@ test('Rev 0: north exit arrival with original and alternate NPC placement',
   const v=mem.subarray(gb.video_ram(),gb.video_ram()+8192);
   const regs=mem.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
   const lcd=lcdComparison(t);
-  for(let f=1;f<=12879;f++)assert.ok(gb.frame(f<=12840?openingButtons(f):f<12878?64:0));
-  const seed=mem.slice();
+  for(let f=1;f<12879;f++)assert.ok(gb.frame(f<=12840?openingButtons(f):f<12878?64:0));
+  const ptr=gb.frame(0); // The step interface updates this same framebuffer.
+  assert.ok(ptr);
+  const seed=mem.slice(),counter=r[0x4ff];
+  const previous=new Uint8Array(8192);
+  assert.ok(loadLeaderTiles(r,files,previous));
+  assert.ok(loadTerrainTiles(files,'4833',previous));
+  const bg=previous.subarray(0x1800,0x1c00),{terrain}=openingField(files);
+  placeBackground(bg,terrain,{x:26,y:15});
+  placeBackground(bg,terrain,{x:26,y:14,offset:960,strip:'row'});
   assert.equal(r[0x2fd],3);
   for(const value of [3,2]){
     mem.set(seed);
@@ -45,24 +66,27 @@ test('Rev 0: north exit arrival with original and alternate NPC placement',
     native[0x4ff]=15;
     const oam=model.slice(256,416);
     assert.deepEqual(nativePages(t,bank,[Buffer.of(3,0,0,0,0),native]),Buffer.from([193,16,...oam]));
-    for(let f=12880;f<12955;f++)assert.ok(gb.frame(0));
-    const first=gb.frame(0);
+    for(let i=0;i<=76;i++){
+      const {palette,page,dma,destination,npcs}=northExitFrame(i,counter);
+      gb.begin_frame(0);
+      let pc,transfers=0;
+      while((pc=gb.step())>=0)if(pc===0xff80)transfers++;
+      assert.equal(transfers,+dma,'DMA at frame '+(12880+i));
+      const sprites=model.slice((page-192)*256,(page-192)*256+160);
+      if(!npcs)sprites.fill(0,16);
+      assert.equal(gb.dma_page(),page);
+      assert.deepEqual(sprites,mem.slice(gb.sprite_ram(),gb.sprite_ram()+160));
+      const scx=8,scy=destination?0:240;
+      assert.deepEqual([regs[2],regs[3],regs[7],regs[8],regs[9]],[scy,scx,palette,palette,palette]);
+      lcd.check({vram:destination?vram:previous,oam:sprites,scx,scy,wy:144,signedTiles:true,
+        bgp:palette,obp0:palette,obp1:palette},mem.slice(ptr,ptr+160*144),12880+i);
+    }
     assert.deepEqual(model.slice(4096),r.slice(4096));
     for(let p=0x600;p<0x700;p+=16){
       const end=p+(model[p]&128?1:16);
       assert.deepEqual(model.slice(p,end),r.slice(p,end));
     }
     assert.deepEqual(vram.slice(0,0x800),v.slice(0,0x800));
-    const {scx,scy}=result.camera;
-    const leaderOnly=oam.slice();
-    leaderOnly.fill(0,16);
-    for(const [frame,sprites] of [[12955,leaderOnly],[12956,oam]]){
-      const ptr=frame===12955?first:gb.frame(0);
-      assert.equal(gb.dma_page(),193);
-      assert.deepEqual(sprites,mem.slice(gb.sprite_ram(),gb.sprite_ram()+160));
-      lcd.check({vram,oam:sprites,scx,scy,wy:144,signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},
-        mem.slice(ptr,ptr+160*144),frame);
-    }
   }
-  lcd.finish(4);
+  lcd.finish(154);
 });

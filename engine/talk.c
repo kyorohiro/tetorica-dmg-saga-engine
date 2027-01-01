@@ -432,3 +432,18 @@ int field_transfer(FieldPosition *p,unsigned type,unsigned number,const uint8_t 
     p->skip_terrain_load=(record[3]>>6)&1;
     return 1;
 }
+
+/* Rev 0 north exit, starting with the first fade write. */
+int north_exit_frame(unsigned frame, uint8_t initial_counter, NorthExitFrame *out){
+    if(frame>76)return 0;
+    unsigned limit=frame<21?2-frame/7:frame<55?0:1+(frame-55)/7;
+    unsigned palette=0;
+    for(unsigned shift=0;shift<8;shift+=2){
+        unsigned shade=(0xd2>>shift)&3;
+        palette|=(shade<limit?shade:limit)<<shift;
+    }
+    unsigned elapsed=frame<=20?frame:frame<46?20:frame-11;
+    *out=(NorthExitFrame){palette,0xc0+(((initial_counter+elapsed)>>4)&1),
+        frame<=20||frame>=46,frame>=46,frame>=76};
+    return 1;
+}

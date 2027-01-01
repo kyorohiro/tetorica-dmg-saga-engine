@@ -2,6 +2,18 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='Z'){
+        int counter;
+        while((counter=getchar())!=EOF){
+            NorthExitFrame v;
+            for(unsigned i=0;i<=76;i++){
+                if(!north_exit_frame(i,counter,&v))return 1;
+                putchar(v.palette);putchar(v.page);putchar(v.dma);
+                putchar(v.destination);putchar(v.npcs);
+            }
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='X'){
         uint8_t dest[2048],a[11];
         if(fread(dest,1,sizeof dest,stdin)!=sizeof dest)return 1;

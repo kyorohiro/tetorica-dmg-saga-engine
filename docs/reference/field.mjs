@@ -409,3 +409,23 @@ export function arrivalSprites(field,bank,{kind,base}){
   drawNpcSprites(r,bank);
   return r;
 }
+
+// 00:3E80 / 3EC6. Clamp each shade independently for BG and both OBJ palettes.
+function fieldPalette(limit){
+  let palette=0;
+  for(let shift=0;shift<8;shift+=2)
+    palette|=Math.min(limit,(0xd2>>shift)&3)<<shift;
+  return palette;
+}
+
+// 4833 -> 489D only. Frame zero is the first fade write.
+// C4FF pauses for 11 frames. DMA resumes later than page preparation.
+export function northExitFrame(frame,initialCounter){
+  if(!Number.isInteger(frame)||frame<0||frame>76)throw RangeError('north exit frame');
+  const limit=frame<21?2-Math.floor(frame/7):frame<55?0:1+Math.floor((frame-55)/7);
+  const dma=frame<=20||frame>=46;
+  const elapsed=frame<=20?frame:frame<46?20:frame-11;
+  const counter=(initialCounter+elapsed)&255;
+  return {palette:fieldPalette(limit),page:0xc0+((counter>>4)&1),dma,
+    destination:frame>=46,npcs:frame>=76};
+}

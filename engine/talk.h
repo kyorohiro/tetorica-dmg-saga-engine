@@ -71,4 +71,8 @@ typedef struct {
 } FieldPosition;
 
 int field_transfer(FieldPosition *p,unsigned type,unsigned number,const uint8_t destinations[2048]);
+typedef struct {
+    uint8_t palette,page,dma,destination,npcs;
+} NorthExitFrame;
+int north_exit_frame(unsigned frame, uint8_t initial_counter, NorthExitFrame *out);
 #endif

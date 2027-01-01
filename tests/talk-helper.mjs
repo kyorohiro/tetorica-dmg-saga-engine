@@ -101,3 +101,7 @@ export function nativeTransfers(t,files,requests){
   const input=Buffer.concat([files.get('banks/07.bin').subarray(0,2048),...requests]);
   return execFileSync(build(t),['X'],{input});
 }
+
+export function nativeNorthExit(t,counters){
+  return execFileSync(build(t),['Z'],{input:Buffer.from(counters)});
+}

@@ -330,7 +330,7 @@ python3 -B -m tools.map_inventory w/roms/SaGa2.gb --list
 | [11 x](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2347-L2356) | 0CD9 | 068Fを2回呼んでから8ビットのカウンターを減らす。00なら256周で512呼び出し。これは表示更新ルーチンの呼び出し数であり、実測時間ではない。 |
 | [45 x](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2201-L2207) | 0C10 | C2A1 が x 未満なら4バイト飛ばす。同値なら続行。1Aとは比較対象も条件も異なる。 |
 | [46](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L2765-L2777) | 0F33 | 引数なし。01:5021（60AA）、C2A0にE4を書き込み、01:5024（607A）、00:1921（1F1A）の順で元のバンクに復帰する。05EFの並び順を先頭から0・1・2・3に戻す。 |
-| [4A](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3738-L3743) | 1485 | 07:6233の候補6で46の先に出現。引数なしでC765に03、C31Bに06を書く。用途未確定。 |
+| [4A](https://github.com/Bananattack/fflsaga2/blob/34d43d78982c7b83709554c0016c02c491011edf/rom0/code.asm#L3738-L3743) | 1485 | 07:6233の候補6で46の先に出現。引数なしでC765に03、C31Bに06を書く。[文字ごとに12回待ち、A早送り・B一時停止を無効化](REFERENCE.md#文字待ちとボタンの優先順)。 |
 
 17の検索はC20Fから20（16進）間隔で4人分、各8枠。0608で状態00が非ゼロならC28Fからの5人目も調べる。最後にC2B9から16枠を調べる。セーブデータを使わないため、ビューアーでは一致の有無を選ぶ。45はC2A1を仮入力し、1AのC2D9とは独立して保持する。38・46・4Aは操作内容の表示にとどめ、パーティーの実データを変更しない。
 

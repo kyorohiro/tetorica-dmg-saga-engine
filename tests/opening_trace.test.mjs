@@ -607,7 +607,7 @@ test('Rev 0 field: filtered joypad, whole-mask changes and delayed repeats',loca
   }
 });
 
-test('Rev 0 dialogue 01:08: text speed, release barriers and field return',localTrace,async()=>{
+async function fixedSpeaker(){
   const project=await importProject(new Blob([readFileSync(rom)]));
   const first=project.files.get('npc/4833.json')[0];
   Object.assign(first,{x:31,y:20});
@@ -621,6 +621,11 @@ test('Rev 0 dialogue 01:08: text speed, release barriers and field return',local
   const ptr=gb.frame(0);
   const lcd=memory.subarray(ptr,ptr+160*144);
   const snapshot=memory.slice();
+  return {gb,memory,lcd,snapshot};
+}
+
+test('Rev 0 dialogue 01:08: text speed, release barriers and field return',localTrace,async()=>{
+  const {gb,memory,lcd,snapshot}=await fixedSpeaker();
   function run(input,end){
     memory.set(snapshot);
     const waits=[],accepted=[],polls=[],returns=[],checks=[],screens=[];
@@ -663,5 +668,64 @@ test('Rev 0 dialogue 01:08: text speed, release barriers and field return',local
     assert.deepEqual(result.accepted,length===1?[]:[[12922,button]]);
     assert.deepEqual(result.returns,length===1?[]:[resume]);
     assert.deepEqual(result.checks,result.returns);
+  }
+});
+
+test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks',localTrace,async()=>{
+  const {gb,memory,lcd,snapshot}=await fixedSpeaker();
+  const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  function trace(button,mask=0,speed=6){
+    memory.set(snapshot);
+    let entries=0,loads=0,holds=0,waits=0,counter=0;
+    const screens=[];
+    for(let f=12857;f<=13200;f++){
+      if(f===12868){
+        assert.equal(ram[0x765],0);
+        assert.equal(ram[0x31b],6);
+        if(mask)ram[0x765]=mask;
+        if(speed!==6)ram[0x31b]=speed;
+      }
+      gb.begin_frame(f>=12872&&f<12972?button:Number(f>=12862&&f<=12868));
+      for(let i=0;;i++){
+        const pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        if(pc===0x8ef)entries++;
+        if(pc===0x901){
+          loads++;
+          counter=(speed*2)&255;
+          assert.equal(gb.byte_count()>>8,counter);
+        }
+        if(pc===0x912){
+          holds++;
+          assert.equal(gb.input_flags()&2,2);
+          assert.equal(gb.byte_count()>>8,++counter);
+        }
+        if(pc===0x916){
+          waits++;
+          assert.equal(gb.byte_count()>>8,--counter);
+        }
+        if(pc===0xcc2){
+          assert.equal(entries,16);
+          return {summary:[f,loads,holds,waits],screens};
+        }
+      }
+      if(f>=12872&&f<12888)screens.push(lcd.slice());
+    }
+    assert.fail('Dialogue did not reach the input wait');
+  }
+  const fast=trace(1),both=trace(3);
+  assert.deepEqual(fast.summary,[12888,1,0,4]);
+  assert.deepEqual(both,fast);
+  assert.deepEqual(trace(0).summary,[13064,15,0,180]);
+  assert.deepEqual(trace(2).summary,[13163,15,99,279]);
+  // Synthetic settings, including the pair of values written by event 4A.
+  assert.deepEqual(trace(3,1).summary,[13175,16,99,291]);
+  assert.deepEqual(trace(3,2).summary,fast.summary);
+  assert.deepEqual(trace(2,2).summary,[13064,15,0,180]);
+  assert.deepEqual(trace(3,3).summary,[13076,16,0,192]);
+  for(const speed of [0,1,2,128,129]){
+    const delay=(2*speed)&255;
+    assert.deepEqual(trace(0,0,speed).summary,[12884+15*delay,delay?15:0,0,15*delay]);
   }
 });

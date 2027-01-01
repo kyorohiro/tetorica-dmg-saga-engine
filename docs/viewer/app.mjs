@@ -655,6 +655,7 @@ function previewScript(out,result,player,talk,replay) {
       if (s.price!=null) action+=' · 所持金から '+s.price+' ケロを引く（下限0）';
       if (s.events) action+=' · フィールド処理';
       else if (s.type!=null) action+=' · 呼び出し指定 '+hex(s.type)+':'+hex(s.event);
+      if (s.op===0x4a) action+=' · 文字ごとに12回待つ（A早送り・B一時停止を無効化）';
       if (s.writes) action+=' → '+describeWrites(s.writes)+' → 続行';
       if (s.op===0x4c) action+=' · ドアとテレポートのフィールド使用を禁止';
       if (s.op===0x34) action+=' · 仲間の作成（01:5006、枠1〜3）'+

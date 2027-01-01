@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
-import {startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
+import {partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
@@ -146,6 +146,12 @@ test('Party panel resolves each field through the formation independently',()=>{
     bank.set([2,0x2e,1,8,i,3,255,255,255,255,0x24,1,5,255,255,
       0x1f,i,0x2f,0x3b,2,i===3?0:6],0x32ec+i*21);
   }
+  bank.set([7,1,13,10],0x32e8);
+  for(const at of [0x32ab,0x32d5,0x32dd])bank.set([0,0,3,3],at);
+  const picker=partyMenuCursor(files,ram,2);
+  for(const raw of [64,64,0,0,1,1,0,0])advanceMenuCursor(picker,raw);
+  assert.deepEqual(picker.decision,{index:3,member:0x200,pc:0x5e0d});
+  assert.throws(()=>partyMenuCursor(files,ram,1),/unsupported/);
   const {tiles,positions}=read();
   assert.deepEqual(positions,[3,6,5,6,7,6,9,6]);
   assert.deepEqual([...tiles.slice(20,23)],[255,255,0x83]);
@@ -473,6 +479,62 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       assert.ok(gb.frame(raw));
       advanceMenuCursor(current,raw);
     }
+  }
+  for(const parent of [0,2])for(const order of [0xe4,0x1b])for(const state of [0,0xa0]){
+    memory.set(seed);
+    for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+    ram[0x2a0]=order;
+    ram.copyWithin(0x280,0x200,0x220);
+    ram[0x2f6]=state;
+    function pulse(key,frames=10){
+      for(let f=0;f<frames;f++)assert.ok(gb.frame(f<3?key:0));
+    }
+    pulse(8,50);
+    for(let i=0;i<parent;i++)pulse(128);
+    const previous=oam.slice(144);
+    const party=partyMenuCursor(files,ram,parent);
+    const first=state?21:16;
+    for(let f=0;f<28;f++){
+      assert.ok(gb.frame(f<3?1:0));
+      assert.deepEqual(oam.slice(144),f<first?previous:advanceMenuCursor(party,0));
+    }
+    const count=state?5:4;
+    assert.equal(ram[0x7ca],count);
+    assert.deepEqual([...ram.slice(0x380,0x380+2*count)],party.positions);
+    for(let row=0;row<count;row++){
+      const snapshot=memory.slice();
+      for(const key of [1,2]){
+        memory.set(snapshot);
+        const cursor={...party};
+        let target,caller,fieldAddress;
+        for(let f=0;f<12;f++){
+          const raw=f<3?key:0;
+          advanceMenuCursor(cursor,raw);
+          gb.begin_frame(raw);
+          let pc;
+          while((pc=gb.step())>=0){
+            if(pc===0x5ed)fieldAddress??=gb.source_address();
+            if(gb.rom_bank()!==1)continue;
+            if(pc===0x54fb||pc===0x5600)caller??=pc;
+            if(pc===0x548e||pc===0x5e0d)target??=pc;
+          }
+          assert.equal(target,cursor.decision?.pc);
+          if(key===2&&f===8)assert.deepEqual(oam.slice(144),previous);
+        }
+        assert.equal(caller,parent===0?0x54fb:0x5600);
+        if(key===1){
+          assert.equal(ram[0x709],row);
+          assert.equal(fieldAddress,0xc000+cursor.decision.member+0x0b);
+        }else assert.equal(cursor.decision.restore,parent);
+      }
+      memory.set(snapshot);
+      for(let f=0;f<10;f++){
+        const raw=f<3?128:0;
+        assert.ok(gb.frame(raw));
+        assert.deepEqual(oam.slice(144),advanceMenuCursor(party,raw));
+      }
+    }
+    assert.equal(party.index,0);
   }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});

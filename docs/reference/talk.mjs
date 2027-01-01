@@ -1,4 +1,4 @@
-import {npcFrame,npcMovementDifference} from './field.mjs';
+import {openingMenuPanels,openingPartyPanel,partyOffset,npcFrame,npcMovementDifference} from './field.mjs';
 
 // Static south-facing placement or a pre-poll snapshot from frontSpeaker.
 export function reserveTalk(field,events,names,speaker){
@@ -106,6 +106,23 @@ function startDecision(index,action){
   return {index,pc:startTargets[index]};
 }
 
+// 01:5BAD rebuilds C380 from the party panels, not the left menu labels.
+export function partyMenuCursor(files,ram,parent){
+  if(parent!==0&&parent!==2)throw RangeError('unsupported party menu');
+  const positions=[];
+  for(const panel of openingMenuPanels(files,8,ram)){
+    const party=openingPartyPanel(files,ram,panel);
+    if(party)positions.push(...party.positions);
+  }
+  return {...startMenuCursor(files,positions),parent,order:ram[0x2a0]};
+}
+
+function menuDecision(s,action){
+  if(s.parent===undefined)return startDecision(s.index,action);
+  if(action&2)return {index:0xff,pc:0x548e,restore:s.parent};
+  return {index:s.index,pc:0x5e0d,member:partyOffset(s.order,s.index)};
+}
+
 // Sample throughout opening. The caller enables polling one frame before
 // the first visible cursor. Selection -> CC90 -> FE90 spans two frames.
 export function advanceMenuCursor(s,raw,poll=true){
@@ -119,7 +136,7 @@ export function advanceMenuCursor(s,raw,poll=true){
   }
   if(poll&&!s.decision){
     const action=repeatedKeys(s,keys);
-    if(!(action&0xf0)&&(action&3))s.pendingDecision=startDecision(s.index,action);
+    if(!(action&0xf0)&&(action&3))s.pendingDecision=menuDecision(s,action);
     const delta=action&0x80?1:action&0x60?-1:action&0x10?1:0;
     const count=s.positions.length/2;
     if(action&0xc0){

@@ -348,6 +348,13 @@ function menuGlyph(tiles,table,width,pos,code){
   }else tiles[pos]=code;
 }
 
+// Field formation, WRAM-relative. The fifth slot bypasses C2A0.
+export function partyOffset(order,slot){
+  if(slot===4)return 0x280;
+  if(!Number.isInteger(slot)||slot<0||slot>3)throw RangeError('unsupported party slot');
+  return 0x200+32*((order>>(slot*2))&3);
+}
+
 // The companion overlaps the lower border of the first four rows.
 export function openingPartyPanel(files,ram,{address,width,height,x,y}){
   const companion=address===0x7340;
@@ -363,10 +370,7 @@ export function openingPartyPanel(files,ram,{address,width,height,x,y}){
     if(bank[pc++]!==cmd)throw RangeError('unsupported party command');
   }
   function member(){
-    const slot=bank[pc++];
-    if(slot===4)return 0x280;
-    if(slot>3)throw RangeError('unsupported party slot');
-    return 0x200+32*((ram[0x2a0]>>(slot*2))&3);
+    return partyOffset(ram[0x2a0],bank[pc++]);
   }
   function hp(pos,offset){
     const at=member()+offset;

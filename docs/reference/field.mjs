@@ -197,22 +197,44 @@ export function scrollNpcSprites(ram,scrollY,scrollX){
   }
 }
 
+// 00:2A5D, shared by the leader and NPCs. One aligned 32-byte layout.
+function drawActor(ram,bank,base,offset,x,y,tile,layer){
+  for(let q=0;q<4;q++){
+    const priority=layer&(q<2?32:16)?128:0;
+    for(let frame=0;frame<2;frame++){
+      const part=spriteLayout(bank,base>>7,(base>>5)&3,q,frame);
+      const i=frame*256+offset+q*4;
+      ram[i]=y+part.dy;
+      ram[i+1]=x+part.dx;
+      ram[i+2]=tile+part.tile;
+      ram[i+3]=part.flags|priority;
+    }
+  }
+}
+
+// 00:29E2. Reject unobserved table ranges rather than guessing a pose.
+export function drawLeaderSprites(ram,bank){
+  if(ram[0x45b]){
+    ram.fill(0,0,16);
+    ram.fill(0,256,272);
+    return true;
+  }
+  const kind=ram[0x431],dir=(ram[0x436]&3)*32;
+  const base=ram[0x437]&&(kind===0||kind===2)
+    ?384+kind*128+dir
+    :(ram[0x433]-64)*256+((ram[0x432]+dir)&255);
+  if(base<0||base>=1024||base%32||base+32>bank.length)return false;
+  const tile=ram[0x430];
+  drawActor(ram,bank,base,0,ram[0x42e],ram[0x42f]+16,(tile<<4)|(tile>>4),ram[0x43b]);
+  return true;
+}
+
 // Build both OAM pages before advancing NPC movement. Only unused Y is cleared.
 export function drawNpcSprites(ram,bank){
   for(const {slot,offset,x,y} of assignNpcSprites(ram)){
     if(offset===160)break;
-    const p=0x600+slot*16,pose=ram[p+5]&7,direction=(ram[p+5]>>4)&3;
-    for(let q=0;q<4;q++){
-      const priority=ram[p+6]&(q<2?32:16)?128:0;
-      for(let frame=0;frame<2;frame++){
-        const part=spriteLayout(bank,pose,direction,q,frame);
-        const i=frame*256+offset+q*4;
-        ram[i]=y+part.dy;
-        ram[i+1]=x+part.dx;
-        ram[i+2]=ram[p+8]+part.tile;
-        ram[i+3]=part.flags|priority;
-      }
-    }
+    const p=0x600+slot*16,base=(ram[p+5]&7)*128+(ram[p+5]&48)*2;
+    drawActor(ram,bank,base,offset,x,y,ram[p+8],ram[p+6]);
   }
   for(let i=ram[0x47f];i<160;i+=4)ram[i]=ram[i+256]=0;
 }

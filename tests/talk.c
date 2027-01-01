@@ -7,7 +7,8 @@ int main(int argc, char **argv){
         if(fread(bank,1,sizeof bank,stdin)!=sizeof bank)return 1;
         while(fread(args,1,sizeof args,stdin)==sizeof args){
             if(fread(ram,1,sizeof ram,stdin)!=sizeof ram)return 1;
-            if(args[0]){
+            if((args[0]&2) && !leader_render(ram,bank))return 1;
+            if(args[0]&1){
                 npc_render(ram,bank);
                 npc_scroll(ram,args[1],args[2]);
             }

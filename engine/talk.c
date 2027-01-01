@@ -258,6 +258,38 @@ void npc_scroll(uint8_t ram[8192], uint8_t scroll_y, uint8_t scroll_x){
     }
 }
 
+static void draw_actor(uint8_t *ram, const uint8_t *layout, NpcSprite s,
+                       uint8_t tile, uint8_t layer){
+    for(unsigned q=0;q<4;q++){
+        const uint8_t *part=layout+8*q;
+        unsigned priority=(layer&(q<2?32:16))?128:0;
+        for(unsigned f=0;f<2;f++){
+            uint8_t *o=ram+256*f+s.offset+4*q;
+            o[0]=s.y+8*(q/2)+part[f];
+            o[1]=s.x+8*(q%2)+part[3-f];
+            o[2]=tile+part[4+f];
+            o[3]=priority|part[7-f];
+        }
+    }
+}
+
+int leader_render(uint8_t ram[8192], const uint8_t bank[1024]){
+    if(ram[0x45b]){
+        memset(ram,0,16);
+        memset(ram+256,0,16);
+        return 1;
+    }
+    unsigned kind=ram[0x431],dir=(ram[0x436]&3)*32;
+    unsigned base=ram[0x437] && (kind==0 || kind==2)
+        ? 384+kind*128+dir
+        : (ram[0x433]-64u)*256+((ram[0x432]+dir)&255);
+    if(base>=1024 || base%32)return 0;
+    uint8_t tile=ram[0x430];
+    NpcSprite leader={0,0,ram[0x42e],ram[0x42f]+16};
+    draw_actor(ram,bank+base,leader,(tile<<4)|(tile>>4),ram[0x43b]);
+    return 1;
+}
+
 void npc_render(uint8_t ram[8192], const uint8_t bank[1024]){
     NpcSprite rows[16];
     unsigned count=npc_sprites(ram,rows);
@@ -265,17 +297,7 @@ void npc_render(uint8_t ram[8192], const uint8_t bank[1024]){
         NpcSprite s=rows[n];
         const uint8_t *p=ram+0x600+16*s.slot;
         unsigned base=(p[5]&7)*128+(p[5]&0x30)*2;
-        for(unsigned q=0;q<4;q++){
-            const uint8_t *part=bank+base+8*q;
-            unsigned priority=(p[6]&(q<2?32:16))?128:0;
-            for(unsigned f=0;f<2;f++){
-                uint8_t *o=ram+256*f+s.offset+4*q;
-                o[0]=s.y+8*(q/2)+part[f];
-                o[1]=s.x+8*(q%2)+part[3-f];
-                o[2]=p[8]+part[4+f];
-                o[3]=priority|part[7-f];
-            }
-        }
+        draw_actor(ram,bank+base,s,p[8],p[6]);
     }
     for(unsigned i=ram[0x47f];i<160;i+=4)ram[i]=ram[i+256]=0;
 }

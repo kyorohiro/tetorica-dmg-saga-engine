@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativePages} from './talk-helper.mjs';
@@ -46,7 +46,16 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   const scroll=memory.subarray(gb.scroll_shadow(),gb.scroll_shadow()+2);
   const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
   const frames=[],expected=[],skips=[],switches=[];
-  let input,model,args,pending,lastPage,seed;
+  let input,model,args,pending,lastPage,seed,leader;
+  const updates=[];
+  function renderLeader(){
+    input=r.slice();
+    for(const i of [0x42e,0x42f,0x430,0x431,0x432,0x433,0x436,0x437,0x43b,0x45b])input[i]=leader[i];
+    for(const i of [0,256])input.fill(0xee,i,i+16);
+    model=input.slice();
+    assert.ok(drawLeaderSprites(model,bank));
+    for(const i of [0,256])assert.deepEqual(model.slice(i,i+16),r.slice(i,i+16));
+  }
   for(let f=1;f<=12960;f++){
     const buttons=openingButtons(f,12908);
     if(f<12863){assert.ok(gb.frame(buttons));continue;}
@@ -60,21 +69,20 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
         if(lastPage!==pending[0])switches.push([f,pending[0]]);
         lastPage=pending[0];
       }
+      if(pc===0x29e2){leader=r.slice();updates.push(f);}
       if(pc===0x344b){
-        input=r.slice();
-        model=input.slice();
+        renderLeader();
         drawNpcSprites(model,bank);
       }
       if(pc===0x35dc){
-        args=Uint8Array.of(1,...scroll,0,0);
+        args=Uint8Array.of(3,...scroll,0,0);
         scrollNpcSprites(model,...scroll);
       }
       if(pc===0x6b0){
         if(!seed)seed=memory.slice();
-        args??=new Uint8Array(5);
+        if(!input){renderLeader();args=Uint8Array.of(2,0,0,0,0);}
         args[3]=r[0x7de];args[4]=memory[gb.display_mode()];
-        frames.push(args,input??r.slice());
-        model??=r.slice();
+        frames.push(args,input);
         model[0x7de]=args[3];
         prepareSpritePage(model,args[4]);
         pending=packet(model);
@@ -86,6 +94,7 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
     if(f>12863&&!transfers)skips.push(f);
     else if(f>12863)assert.equal(transfers,1);
   }
+  assert.deepEqual(updates,[12863,...Array.from({length:32},(_,i)=>12879+i)]);
   assert.deepEqual(switches,[[12864,192],[12869,193],[12885,192],[12901,193],[12911,204]]);
   assert.deepEqual(skips,[12912,12913]);
   assert.equal(expected.length,98);
@@ -111,4 +120,78 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
     expected.push(packet(r));
   }
   assert.deepEqual(nativePages(t,bank,frames),Buffer.concat(expected));
+});
+
+test('Rev 0: leader layout, tile offset, priority and hiding in four directions',
+  {skip:!existsSync(rom)||!existsSync(wasm)},t=>{
+  const image=readFileSync(rom),bank=image.subarray(0x4000,0x4400);
+  const gb=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm))).exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(image,gb.image());
+  assert.ok(gb.boot());
+  const r=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  for(let f=1;f<=12840;f++)assert.ok(gb.frame(openingButtons(f)));
+  const ready=memory.slice(),frames=[],expected=[],dirs=[];
+  function until(target){
+    for(;;){
+      const pc=gb.step();
+      assert.ok(pc>=0);
+      if(pc===target)return;
+    }
+  }
+  for(const button of [128,64,32,16]){
+    memory.set(ready);
+    for(let f=12841;f<12863;f++)assert.ok(gb.frame(button));
+    gb.begin_frame(button);
+    until(0x29e2);
+    dirs.push(r[0x436]);
+    const seed=memory.slice();
+    function compare(kind,alternate,layer,hidden){
+      memory.set(seed);
+      r.set([252,240,0x12,kind,0x80,0x40],0x42e);
+      r[0x437]=alternate;r[0x43b]=layer;r[0x45b]=hidden;
+      for(const i of [0,256])r.fill(0xee,i,i+16);
+      const input=r.slice(),model=input.slice();
+      assert.ok(drawLeaderSprites(model,bank));
+      until(hidden?0x2a5c:0x2a4c);
+      for(const page of [0,1]){
+        const i=page*256;
+        assert.deepEqual(model.slice(i,i+16),r.slice(i,i+16));
+        input[0x4ff]=page*16;
+        frames.push(Uint8Array.of(2,0,0,0,0),input.slice());
+        expected.push(Buffer.from([0xc0+page,page*16+1,...r.slice(i,i+160)]));
+      }
+    }
+    for(const kind of [0,1,2,3])for(const alternate of [0,1]){
+      for(const layer of [0,16,32,48])compare(kind,alternate,layer,0);
+    }
+    compare(2,1,48,1);
+  }
+  assert.deepEqual(dirs.sort(),[0,1,2,3]);
+  assert.deepEqual(nativePages(t,bank,frames),Buffer.concat(expected));
+});
+
+test('Leader uses a byte-wide direction offset and rejects unknown layout addresses',t=>{
+  const bank=new Uint8Array(1024),r=new Uint8Array(8192);
+  r.set([8,16,0x12,1,0xe0,0x40],0x42e);
+  r[0x436]=1;r[0x43b]=32;
+  bank.set([1,2,3,4,5,6,7,8]);
+  assert.ok(drawLeaderSprites(r,bank));
+  assert.deepEqual([...r.slice(0,4)],[33,12,38,136]);
+  assert.deepEqual([...r.slice(256,260)],[34,11,39,135]);
+  const frames=[],expected=[];
+  for(const counter of [0,16]){
+    r[0x4ff]=counter;
+    const input=r.slice();
+    for(const i of [0,256])input.fill(0xee,i,i+16);
+    frames.push(Uint8Array.of(2,0,0,0,0),input);
+    prepareSpritePage(r,0);
+    expected.push(packet(r));
+  }
+  assert.deepEqual(nativePages(t,bank,frames),Buffer.concat(expected));
+  r[0x433]=0x44;
+  const snapshot=r.slice();
+  assert.equal(drawLeaderSprites(r,bank),false);
+  assert.deepEqual(r,snapshot);
 });

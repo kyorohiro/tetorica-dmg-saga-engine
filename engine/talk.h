@@ -37,6 +37,7 @@ uint8_t prepare_sprite_page(uint8_t ram[8192], uint8_t mode);
 /* Map slots 1..6 and common slot 7. Banks 03 and 04 are contiguous. */
 int terrain_tiles(unsigned set,const uint8_t lists[2048],const uint8_t bank02[16384],uint8_t out[2048]);
 unsigned scroll_terrain_row(uint8_t block[64],unsigned cursor,unsigned speed);
+unsigned animate_terrain_row(uint8_t pair[128],unsigned cursor,unsigned mode);
 int npc_tiles(const uint8_t *images, unsigned count, const uint8_t banks[32768],
               uint8_t vram[2048]);
 void shared_tiles(const uint8_t bank03[16384], uint8_t vram[2048]);

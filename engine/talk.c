@@ -349,6 +349,23 @@ int terrain_tiles(unsigned set,const uint8_t lists[2048],const uint8_t bank02[16
     return 1;
 }
 
+static unsigned next_terrain_row(unsigned cursor){
+    return cursor==14?32:cursor==46?0:cursor+2;
+}
+
+unsigned animate_terrain_row(uint8_t pair[128],unsigned cursor,unsigned mode){
+    if(mode>3 || cursor>46 || (cursor&17))return cursor;
+    if(mode)return scroll_terrain_row(pair+64,cursor,mode);
+    for(unsigned side=0;side<=16;side+=16){
+        for(unsigned i=cursor+side;i<cursor+side+2;i++){
+            uint8_t tmp=pair[i];
+            pair[i]=pair[i+64];
+            pair[i+64]=tmp;
+        }
+    }
+    return next_terrain_row(cursor);
+}
+
 unsigned scroll_terrain_row(uint8_t block[64],unsigned cursor,unsigned speed){
     if(!speed || cursor>46 || (cursor&17))return cursor;
     for(unsigned i=cursor;i<cursor+2;i++){
@@ -357,7 +374,7 @@ unsigned scroll_terrain_row(uint8_t block[64],unsigned cursor,unsigned speed){
         block[i]=rotated>>8;
         block[i+16]=(uint8_t)rotated;
     }
-    return cursor==14?32:cursor==46?0:cursor+2;
+    return next_terrain_row(cursor);
 }
 
 int place_background(uint8_t bg[1024],const uint8_t terrain[4096],uint8_t x,uint8_t y,

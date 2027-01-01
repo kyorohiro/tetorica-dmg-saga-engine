@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
 import {arrivalSprites,loadLeaderTiles,loadNpcTiles,loadSharedTiles,
-  scrollTerrainRow,initialField,northExitFrame,openingField,fieldTransfer,fieldCamera,advanceCamera,placeBackground,loadTerrainTiles} from '../docs/reference/field.mjs';
+  animateTerrainRow,initialField,northExitFrame,openingField,fieldTransfer,fieldCamera,advanceCamera,placeBackground,loadTerrainTiles} from '../docs/reference/field.mjs';
 import {drawTiles} from '../docs/viewer/terrain.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -174,7 +174,7 @@ test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
   const floor=field.terrain[(player.y-1)*64+player.x];
   const departure=arrivalSprites({...field,player},layout,{...pose,priority:field.attributes[floor]&48});
   let oldCursor=0;
-  for(let f=12956;f<=12991;f++)oldCursor=scrollTerrainRow(old,oldCursor,1);
+  for(let f=12956;f<=12991;f++)oldCursor=animateTerrainRow(old,oldCursor,files.get('maps/'+out.id+'.json').terrainAnimation);
   for(const mode of ['original','saved','reuse']){
     mem.set(seed);
     // Only the two controls change the in-memory image. FF reads C316..C319.
@@ -235,7 +235,7 @@ test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
       const sprites=(destination?arrival:departure).slice(offset,offset+160);
       if(!npcs)sprites.fill(0,16);
       assert.deepEqual(sprites,mem.slice(gb.sprite_ram(),gb.sprite_ram()+160));
-      if(i===last)cursor=scrollTerrainRow(tiles,cursor,1);
+      if(expected.npcs)cursor=animateTerrainRow(tiles,cursor,files.get('maps/'+result.id+'.json').terrainAnimation);
       const shades=mem.slice(ptr,ptr+160*144);
       if(!destination&&palette)differences.push(departurePriority(shades,old,sprites,palette));
       lcd.check({vram:destination?tiles:old,oam:sprites,scx:8,scy,wy:144,signedTiles:true,

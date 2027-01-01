@@ -52,7 +52,7 @@ function mapAt(bank, address) {
         x:read(p+2)&63, y:read(p+3)&63, type:read(p+5)&15, event:read(p+4)});
     }
   }
-  return {address, rows, entries, images, imageAddress, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
+  return {address, rows, entries, images, imageAddress, terrainAnimation:(flags>>4)&3, tileCount:flags&15, refs:[], enabled:Boolean(flags & 128)};
 }
 
 // Script transfers and the sixteen destinations of the travel menu.

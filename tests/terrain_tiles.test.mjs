@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {loadTerrainTiles,scrollTerrainRow} from '../docs/reference/field.mjs';
+import {loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeTerrainTiles} from './talk-helper.mjs';
@@ -62,8 +62,8 @@ test('Terrain boundaries, row rotation and wrap',t=>{
   assert.equal(v[0x1800],222);
   assert.equal(v[0x17c0],128);
   let cursor=0;
-  const speeds=[0,1,...Array(15).fill(2)];
-  for(const speed of speeds)cursor=scrollTerrainRow(v,cursor,speed);
+  const speeds=[1,...Array(15).fill(2)];
+  for(const speed of speeds)cursor=animateTerrainRow(v,cursor,speed);
   assert.equal(cursor,0);
   assert.deepEqual([...v.slice(0x17c0,0x17c2)],[192,0]);
   assert.equal(v[0x17d1],128);
@@ -73,4 +73,66 @@ test('Terrain boundaries, row rotation and wrap',t=>{
     terrain.set=set;
     assert.equal(loadTerrainTiles(files,'test',v),false);
   }
+});
+
+test('Rev 0: header bits select row exchange or rotation for two full passes',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const {files,maps}=project;
+  assert.deepEqual([0,1,2,3].map(mode=>maps.filter(m=>m.terrainAnimation===mode).length),[75,136,1,7]);
+  const gb=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm))).exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(project.assemble(),gb.image());
+  assert.ok(gb.boot());
+  const ram=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const video=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
+  for(let f=1;f<12802;f++)gb.frame(openingButtons(f,12908));
+  const seed=memory.slice(),requests=[],expected=[];
+  const flags=gb.image()+7*16384+0x836;
+  for(const mode of [0,1,2,3]){
+    memory.set(seed);
+    memory[flags]=(memory[flags]&0xcf)|(mode<<4);
+    const v=new Uint8Array(8192);
+    assert.ok(loadTerrainTiles(files,'4833',v));
+    let cursor=0,count=0;
+    for(let f=12802;f<=12893;f++){
+      gb.begin_frame(openingButtons(f,12908));
+      let pc,calls=0;
+      while((pc=gb.step())>=0)if(pc===0x21ea)calls++;
+      assert.equal(ram[0x456],mode);
+      const update=f===12857||f>=12863;
+      assert.equal(calls,+update);
+      if(!update)continue;
+      cursor=animateTerrainRow(v,cursor,mode);
+      assert.equal(cursor,ram[0x439]);
+      assert.deepEqual(v.slice(0x1780,0x1800),video.slice(0x1780,0x1800));
+      count++;
+      requests.push(Buffer.of(0,count,...Array(count).fill(mode)));
+      expected.push(Buffer.of(cursor),video.slice(0x1000,0x1800));
+    }
+    assert.equal(count,32);
+    assert.equal(cursor,0);
+  }
+  assert.deepEqual(nativeTerrainTiles(t,files,requests),Buffer.concat(expected));
+});
+
+test('Mode zero swaps both halves of a single row and restores after two passes',t=>{
+  const lists=new Uint8Array(16384),bank=new Uint8Array(16384);
+  lists[0x381f]=1;
+  for(let i=0;i<128;i++)bank[i]=i;
+  const files=new Map([['banks/07.bin',lists],['banks/02.bin',bank],['maps/test.json',{terrain:{set:0}}]]);
+  const v=new Uint8Array(8192);
+  assert.ok(loadTerrainTiles(files,'test',v));
+  const before=v.slice(),requests=[],expected=[];
+  let cursor=0;
+  for(let i=1;i<=32;i++){
+    cursor=animateTerrainRow(v,cursor,0);
+    if(i===1)assert.deepEqual([...v.slice(0x1780,0x1793)],[64,65,2,3,4,5,6,7,8,9,10,11,12,13,14,15,80,81,18]);
+    if(i===16)assert.deepEqual(v.slice(0x1780,0x17c0),bank.slice(64,128));
+    requests.push(Buffer.concat([Buffer.of(0,i),Buffer.alloc(i)]));
+    expected.push(Buffer.of(cursor),v.slice(0x1000,0x1800));
+  }
+  assert.deepEqual(v,before);
+  assert.deepEqual(nativeTerrainTiles(t,files,requests),Buffer.concat(expected));
 });

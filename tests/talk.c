@@ -66,7 +66,7 @@ int main(int argc, char **argv){
             for(unsigned i=0;i<args[1];i++){
                 int speed=getchar();
                 if(speed==EOF)return 1;
-                cursor=scroll_terrain_row(tiles+1984,cursor,speed);
+                cursor=animate_terrain_row(tiles+1920,cursor,speed);
             }
             putchar(cursor);
             if(fwrite(tiles,1,sizeof tiles,stdout)!=sizeof tiles)return 1;

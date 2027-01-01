@@ -308,7 +308,23 @@ export function loadTerrainTiles(files,id,vram){
   return true;
 }
 
-// 00:21EA. Shift one 16-pixel row of the final block, both bitplanes.
+// 00:21EA. Mode zero exchanges a row of tiles 30 and 31 (00:21C2).
+// Modes 1..3 rotate the last tile right by that many pixels.
+export function animateTerrainRow(vram,cursor,mode){
+  if(!Number.isInteger(mode)||mode<0||mode>3)throw RangeError('terrain animation');
+  if(mode)return scrollTerrainRow(vram,cursor,mode);
+  if(cursor<0||cursor>46||(cursor&17))return cursor;
+  for(const delta of [0,1,16,17]){
+    const p=0x1780+cursor+delta;
+    [vram[p],vram[p+64]]=[vram[p+64],vram[p]];
+  }
+  return nextTerrainRow(cursor);
+}
+
+function nextTerrainRow(cursor){
+  return cursor===14?32:cursor===46?0:cursor+2;
+}
+
 export function scrollTerrainRow(vram,cursor,speed){
   if(!speed||cursor<0||cursor>46||(cursor&17))return cursor;
   const shift=speed&15;
@@ -319,7 +335,7 @@ export function scrollTerrainRow(vram,cursor,speed){
     vram[p]=value>>8;
     vram[p+16]=value&255;
   }
-  return cursor===14?32:cursor===46?0:cursor+2;
+  return nextTerrainRow(cursor);
 }
 
 // 20DB, 2104/212C and 2155/2178. Use terrain before exits and actors

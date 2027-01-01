@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
-import {fieldCamera,advanceCamera,openingField,placeBackground,loadTerrainTiles,scrollTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {fieldCamera,advanceCamera,openingField,placeBackground,loadTerrainTiles,animateTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeBackground,nativePages,nativeTerrainTiles} from './talk-helper.mjs';
@@ -81,12 +81,17 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       if(edge)place(edge);
     }
     gb.begin_frame(buttons);
-    let pc,transfers=0;
+    const animate=f===12857||(f>=12863&&f<12911);
+    const mode=project.files.get('maps/4833.json').terrainAnimation;
+    if(animate){
+      speeds.push(mode);
+      cursor=animateTerrainRow(terrain,cursor,mode);
+    }
+    let pc,transfers=0,calls=0;
     while((pc=gb.step())>=0){
-      if(pc===0x21ea&&r[0x456]){
-        assert.equal(cursor,r[0x439]);
-        speeds.push(r[0x456]);
-        cursor=scrollTerrainRow(terrain,cursor,r[0x456]);
+      if(pc===0x21ea){
+        calls++;
+        assert.equal(r[0x456],mode);
       }
       if(pc===0x221c){
         assert.deepEqual(terrain.subarray(0x17c0,0x1800),video.subarray(0x17c0,0x1800),'rotation frame '+f);
@@ -124,6 +129,8 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       }
       if(pc===0x6f0)assert.deepEqual(packet(r),pending,'prepared frame '+f);
     }
+    assert.equal(calls,+animate);
+    if(animate)assert.equal(cursor,r[0x439]);
     if(f>12863){
       assert.ok([0xc3,0xe3].includes(regs[0]));
       assert.equal(regs[11],7);

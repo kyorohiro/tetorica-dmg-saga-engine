@@ -1,5 +1,5 @@
 import {interruptedWalk,advanceConversationStep,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
-import {drawNpcMove,openingField,stepDown,openingSample} from './field.mjs';
+import {requestNpcMove,beginNpcMove,drawNpcMove,openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
@@ -308,7 +308,21 @@ $('#finishTalk').onclick=()=>{
         const {slot,direction}=draw;
         const result=direction===undefined?(prior[0x600+16*slot]&128?'空き':'対象外'):
           ['下','上','左','右'][direction];
-        draws.push('+'+(f-releasedAt)+' 枠'+slot+'（'+result+'）');
+        let detail='';
+        if(direction!==undefined){
+          const p=0x600+slot*16;
+          const decision=requestNpcMove(prior,draw);
+          if(decision==='accepted'){
+            const from=0x1000+prior[p+2]*64+prior[p];
+            beginNpcMove(prior,slot);
+            const to=from+[64,-64,-1,1][direction];
+            const matches=[p+1,p+3,p+4,p+5,p+6,p+11,from,to].every(i=>prior[i]===ram[i]);
+            detail=matches?' 1px・占有移転一致':' 移動開始に差';
+          }else{
+            detail=' '+({busy:'移動中',outside:'範囲外',occupied:'占有済み',blocked:'通行不可',layer:'通行層不一致'}[decision]??'対象外');
+          }
+        }
+        draws.push('+'+(f-releasedAt)+' 枠'+slot+'（'+result+'）'+detail);
       }
     }
     const offset=state.offsets[0];

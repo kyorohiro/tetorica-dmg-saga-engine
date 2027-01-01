@@ -19,6 +19,21 @@ int main(int argc, char **argv){
         }
         return 0;
     }
+    if(argc==2 && argv[1][0]=='m'){
+        uint8_t ram[8192];
+        int slot,dir;
+        while((slot=getchar())!=EOF){
+            dir=getchar();
+            if(slot>=16 || dir>=4 || fread(ram,1,sizeof ram,stdin)!=sizeof ram)return 1;
+            enum NpcDecision decision=npc_request(ram,slot,dir);
+            putchar(decision);
+            fwrite(ram+0x600+16*slot,1,12,stdout);
+            if(decision==NPC_ACCEPTED && !npc_begin(ram,slot))return 1;
+            fwrite(ram+0x600+16*slot,1,12,stdout);
+            fwrite(ram+0x1000,1,4096,stdout);
+        }
+        return 0;
+    }
     Talk t;
     if(argc==2 && argv[1][0]=='w'){
         uint8_t seed[5];

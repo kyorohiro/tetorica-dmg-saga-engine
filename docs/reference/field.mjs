@@ -61,3 +61,45 @@ export function drawNpcMove(ram,table){
   if(ram[0x600+16*slot]&0xc0)return {slot};
   return {slot,direction:draw(0xc0+slot,3)};
 }
+
+// Normal automatic movement only. Call after drawNpcMove, before updating sprites.
+const dx=[0,0,-1,1],dy=[1,-1,0,0];
+export function requestNpcMove(ram,{slot,direction:d}){
+  if(!Number.isInteger(slot)||slot<0||slot>=16||!Number.isInteger(d)||d<0||d>3)return 'excluded';
+  const p=0x600+16*slot;
+  if(ram[p]&0xc0)return 'excluded';
+  if(ram[p+1]||ram[p+3]||ram[p+4])return 'busy';
+  const x=ram[p]+dx[d],y=ram[p+2]+dy[d];
+  if((x|y)&~63)return 'outside';
+  const cell=ram[0x1000+y*64+x];
+  if(cell&128)return 'occupied';
+  const tile=cell&64?ram[0x500+(cell&31)]:cell;
+  const attr=ram[0x520+(tile&31)];
+  if(attr&128)return 'blocked';
+  if(attr&ram[p+11])return 'layer';
+  if(!(attr&4)){
+    if((attr&3)===3)return 'layer';
+    ram[p+11]=[0,2,1][attr&3];
+  }
+  ram[p+4]=1;
+  ram[p+5]=(ram[p+5]&15)|(d<<6)|(d<<4);
+  return 'accepted';
+}
+
+// Consume a single accepted request. Do not advance already walking actors here.
+export function beginNpcMove(ram,slot){
+  const p=0x600+16*slot;
+  if(!Number.isInteger(slot)||slot<0||slot>=16||ram[p+4]!==1||ram[p+1]||ram[p+3])return false;
+  const d=ram[p+5]>>6,x=ram[p],y=ram[p+2];
+  if(((x+dx[d])|(y+dy[d]))&~63)return false;
+  ram[p+1]=dx[d];
+  ram[p+3]=dy[d];
+  ram[p+4]=0;
+  const from=0x1000+y*64+x,to=from+dy[d]*64+dx[d];
+  ram[from]&=127;
+  ram[to]|=128;
+  const tile=ram[to]&64?ram[0x500+(ram[to]&31)]:ram[to]&127;
+  const attr=ram[0x520+(tile&31)];
+  ram[p+6]=(tile&32)!==ram[0x43c]||((attr&4)&&(ram[p+11]&1))?48:attr&48;
+  return true;
+}

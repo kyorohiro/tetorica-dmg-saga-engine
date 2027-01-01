@@ -29,3 +29,7 @@ export function nativeDraws(t,table,frames){
   const input=Buffer.concat([table.subarray(0,256),...frames]);
   return execFileSync(build(t),['draw'],{input});
 }
+
+export function nativeMoves(t,frames){
+  return execFileSync(build(t),['move'],{input:Buffer.concat(frames),maxBuffer:16*1024*1024});
+}

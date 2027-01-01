@@ -114,3 +114,47 @@ int npc_draw(uint8_t ram[8192], const uint8_t table[256], int *direction_out){
     if(!(ram[0x600+16*slot]&0xc0))*direction_out=table[++ram[0xc0+slot]]&3;
     return slot;
 }
+
+static const int dx[]={0,0,-1,1},dy[]={1,-1,0,0};
+static unsigned npc_tile(const uint8_t *ram, unsigned cell){
+    return cell&64 ? ram[0x500+(cell&31)] : cell&127;
+}
+
+enum NpcDecision npc_request(uint8_t ram[8192], unsigned slot, unsigned dir){
+    if(slot>=16 || dir>=4)return NPC_EXCLUDED;
+    uint8_t *p=ram+0x600+16*slot;
+    if(p[0]&0xc0)return NPC_EXCLUDED;
+    if(p[1] || p[3] || p[4])return NPC_BUSY;
+    int x=p[0]+dx[dir],y=p[2]+dy[dir];
+    if(x<0 || x>=64 || y<0 || y>=64)return NPC_OUTSIDE;
+    unsigned cell=ram[0x1000+y*64+x];
+    if(cell&128)return NPC_OCCUPIED;
+    unsigned attr=ram[0x520+(npc_tile(ram,cell)&31)];
+    if(attr&128)return NPC_BLOCKED;
+    if(attr&p[11])return NPC_LAYER;
+    if(!(attr&4)){
+        if((attr&3)==3)return NPC_LAYER;
+        p[11]=(attr&3) ? 3-(attr&3) : 0;
+    }
+    p[4]=1;
+    p[5]=(p[5]&15)|(dir<<6)|(dir<<4);
+    return NPC_ACCEPTED;
+}
+
+int npc_begin(uint8_t ram[8192], unsigned slot){
+    if(slot>=16)return 0;
+    uint8_t *p=ram+0x600+16*slot;
+    if(p[4]!=1 || p[1] || p[3])return 0;
+    unsigned dir=p[5]>>6;
+    int x=p[0]+dx[dir],y=p[2]+dy[dir];
+    if(x<0 || x>=64 || y<0 || y>=64)return 0;
+    p[1]=dx[dir];
+    p[3]=dy[dir];
+    p[4]=0;
+    ram[0x1000+p[2]*64+p[0]]&=127;
+    unsigned dest=0x1000+y*64+x;
+    ram[dest]|=128;
+    unsigned tile=npc_tile(ram,ram[dest]),attr=ram[0x520+(tile&31)];
+    p[6]=(tile&32)!=ram[0x43c] || ((attr&4)&&(p[11]&1)) ? 48 : attr&48;
+    return 1;
+}

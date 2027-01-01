@@ -475,7 +475,7 @@ test('Rev 0 event 10: bit 7 is cleared in address order even outside NPC rows',l
   assert.deepEqual(map,terrain);
 });
 
-test('Rev 0 event 10: held direction resumes but talking needs a fresh A press',localTrace,async()=>{
+test('Rev 0 event 10: held direction resumes before the first A repeat',localTrace,async()=>{
   const project=await importProject(new Blob([readFileSync(rom)]));
   const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
   gb._initialize();
@@ -533,5 +533,76 @@ test('Rev 0 event 10: held direction resumes but talking needs a fresh A press',
         assert.deepEqual(searches,button===1&&talk?[talk]:[],label);
       }
     }
+  }
+});
+
+test('Rev 0 field: filtered joypad, whole-mask changes and delayed repeats',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  const r=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  const A=1,down=128,both=A|down;
+  for(const front of [false,true,"fixed"]){
+    if(front)Object.assign(project.files.get('npc/4833.json')[0],{x:31,y:20});
+    memory.set(project.assemble(),gb.image());
+    if(front==="fixed"){
+      const first=project.files.get('npc/4833.json')[0];
+      memory[gb.image()+6*0x4000+first.pc+5]|=128;
+    }
+    assert.ok(gb.boot());
+    for(let f=1;f<12857;f++)assert.ok(gb.frame(f<=12840?openingButtons(f):0));
+    const snapshot=memory.slice();
+    function run(input,end=12868){
+      memory.set(snapshot);
+      assert.equal(r[0x775],A);
+      const actions=[],checks=[],talks=[],samples=[];
+      let moved=0;
+      for(let f=12857;f<=end;f++){
+        gb.begin_frame(input(f));
+        for(let i=0;;i++){
+          const pc=gb.step();
+          if(pc<0)break;
+          assert.ok(i<100000);
+          if(pc===0x1761){
+            const [now,last,older,oldest]=r.subarray(0x770,0x774);
+            assert.equal(gb.input_flags(),now&last&(older|oldest));
+            if(gb.input_flags())samples.push(f);
+          }
+          if(pc===0x47c||pc===0x485||pc===0x48e){
+            actions.push([f,pc,gb.input_action(),r[0x774],r[0x775]]);
+          }
+          if(pc===0x3071)checks.push(f);
+          if(pc===0x30d6&&r[0x443]===1&&r[0x442]===8)talks.push(f);
+        }
+        if(fieldSnapshot(gb).y===20)moved||=f;
+      }
+      return {actions,checks,talks,samples,moved};
+    }
+    if(front==="fixed"){
+      const held=run(()=>A,12901);
+      assert.deepEqual(held.checks,[12892]);
+      assert.deepEqual(held.talks,[12892]);
+      continue;
+    }
+    for(const button of [A,down,both]){
+      const tap=run(f=>f===12862?button:0);
+      assert.deepEqual(tap.samples,[]);
+      assert.deepEqual(tap.checks,[]);
+      assert.equal(tap.moved,0);
+    }
+    for(const initial of [0,A,down]){
+      const result=run(f=>f<12862?initial:both);
+      assert.deepEqual(result.actions[0],initial===A?[12863,0x47c,0,29,A]:[12863,0x48e,initial,30,A]);
+      const walking=!front&&initial===down;
+      if(!walking)assert.deepEqual(result.actions[1],[12864,0x48e,both,30,initial]);
+      assert.deepEqual(result.checks,walking?[]:[12864]);
+      assert.deepEqual(result.talks,front?[12864]:[]);
+      assert.equal(result.moved,front?0:walking?12863:12864);
+    }
+    const held=run(()=>A,12901);
+    assert.deepEqual(held.actions.filter(row=>row[2]),[[12892,0x485,A,5,A],[12897,0x485,A,5,A]]);
+    assert.deepEqual(held.checks,[12892,12897]);
+    assert.deepEqual(held.talks,[]);
   }
 });

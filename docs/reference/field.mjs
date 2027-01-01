@@ -313,12 +313,14 @@ export function openingMenuWindow(vram,lcd,openAge,closeAge=-1){
 
 // 00:0943 reads the layout. These entry points and frame offsets are
 // observations for the opening party, not a general menu script decoder.
-export function openingMenuPanels(files,key){
+export function openingMenuPanels(files,key,ram){
   const bank=files.get('banks/0B.bin');
   if(bank?.length!==16384||![8,4].includes(key))throw RangeError('opening menu');
   const layout=key===8
     ? [[0x72d5,15,16],[0x72dd,18,19],[0x72e8,21,30],[0x72ab,32,34]]
     : [[0x755d,15,25]];
+  if(key===8&&(ram?.[0x2f6]>>4))
+    layout.splice(3,1,[0x7340,32,35],[0x72ab,37,39]);
   return layout.map(([address,read,draw])=>{
     const at=address-0x4000;
     const x=bank[at]&31,y=bank[at+1]&31,width=bank[at+2],height=bank[at+3];
@@ -346,20 +348,23 @@ function menuGlyph(tiles,table,width,pos,code){
   }else tiles[pos]=code;
 }
 
-// Initial four-member panel. Only model the observed two-row layout.
-// 08 has no visible text output here. Object graphics are separate.
+// The companion overlaps the lower border of the first four rows.
 export function openingPartyPanel(files,ram,{address,width,height,x,y}){
-  if(address!==0x72e8)return null;
+  const companion=address===0x7340;
+  if(address!==0x72e8&&!companion)return null;
+  const count=companion?1:4;
   const bank=files.get('banks/0B.bin'),table=files.get('banks/0F.bin');
-  if(width!==13||height!==10||bank?.length!==16384||table?.length!==16384||ram.length<=0x2a0)
+  if(width!==13||height!==2*count+2||bank?.length!==16384||table?.length!==16384||ram.length<=0x2a0)
     throw RangeError('unsupported party layout');
   const tiles=menuFrame(width,height),positions=[];
+  const portraits=[];
   let pc=address-0x4000+4;
   function expect(cmd){
     if(bank[pc++]!==cmd)throw RangeError('unsupported party command');
   }
   function member(){
     const slot=bank[pc++];
+    if(slot===4)return 0x280;
     if(slot>3)throw RangeError('unsupported party slot');
     return 0x200+32*((ram[0x2a0]>>(slot*2))&3);
   }
@@ -369,14 +374,14 @@ export function openingPartyPanel(files,ram,{address,width,height,x,y}){
     const digits=String(value).padStart(3);
     for(const digit of digits)tiles[pos++]=digit===' '?0xff:0x80+Number(digit);
   }
-  for(let i=0;i<4;i++){
+  for(let i=0;i<count;i++){
     const row=2+i*2,top=(row-1)*width,bottom=row*width;
     expect(2);
     expect(0x2e);
     positions.push(y+row,x-1);
     expect(1);
     expect(8);
-    member();
+    portraits.push(ram[member()+4]);
     expect(3);
     for(let col=3;col<=6;col++)menuGlyph(tiles,table,width,top+col,bank[pc++]);
     expect(0x24);
@@ -391,9 +396,22 @@ export function openingPartyPanel(files,ram,{address,width,height,x,y}){
     else menuGlyph(tiles,table,width,bottom+7,separator);
     expect(0x3b);
     hp(bottom+9,9);
-    expect(i===3?0:6);
+    expect(i===count-1?0:6);
   }
-  return {tiles,positions};
+  return {tiles,positions,portraits,portraitOffset:companion?0x200:0};
+}
+
+// 08 copies only the first eight tiles of the field image per display row.
+export function loadPartyPortraits(files,vram,panel){
+  const images=files.get('banks/0D.bin'),tiles=files.get('banks/03.bin');
+  const start=panel.portraitOffset;
+  if(images?.length!==16384||tiles?.length!==16384||vram.length<start+128*panel.portraits.length)
+    throw RangeError('party image data');
+  panel.portraits.forEach((id,i)=>{
+    const image=images[0x2b70+id];
+    if(!(image<64))throw RangeError('party image index');
+    vram.set(tiles.subarray(image*256,image*256+128),start+128*i);
+  });
 }
 
 // 0B:72AB only. The marker records a row/column pair without printing.

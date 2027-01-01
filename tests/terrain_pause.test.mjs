@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -133,6 +133,30 @@ test('Party panel resolves each field through the formation independently',()=>{
   assert.throws(read,/command/);
 });
 
+test('Companion state selects an extra panel and only replaces its own eight tiles',()=>{
+  const bank=new Uint8Array(16384),ram=new Uint8Array(8192);
+  const images=bank.slice(),graphics=bank.slice();
+  const files=new Map([['banks/0B.bin',bank],['banks/0D.bin',images],['banks/03.bin',graphics],['banks/0F.bin',bank.slice()]]);
+  for(const at of [0x32ab,0x32d5,0x32dd,0x32e8])bank.set([0,0,3,3],at);
+  bank.set([7,10,13,4,2,0x2e,1,8,4,3,255,255,255,255,0x24,4,
+    5,255,255,0x1f,4,0x2f,0x3b,4,0],0x3340);
+  ram.fill(0x81,0x280,0x284);
+  ram[0x284]=7;
+  images[0x2b77]=3;
+  graphics.fill(123,768,1024);
+  ram[0x2f6]=15;
+  assert.equal(openingMenuPanels(files,8,ram).length,4);
+  ram[0x2f6]=16;
+  const panel=openingPartyPanel(files,ram,openingMenuPanels(files,8,ram)[3]);
+  assert.deepEqual(panel.positions,[12,6]);
+  assert.deepEqual(panel.portraits,[7]);
+  const v=new Uint8Array(8192);
+  loadPartyPortraits(files,v,panel);
+  assert.deepEqual(v,new Uint8Array(8192).fill(123,512,640));
+  images[0x2b77]=64;
+  assert.throws(()=>loadPartyPortraits(files,v,panel),/image index/);
+});
+
 // Only count Window cells on screen. Other cells contain tile backup data.
 function menuCells(v){
   const cells=[];
@@ -253,6 +277,52 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       }
     }
     assert.ok(checked);
+  }
+  // Keep a populated fifth record even in the no-companion cases.
+  for(const state of [0,15,...Array.from({length:15},(_,i)=>(i+1)*16),0xff]){
+    memory.set(seed);
+    labels.set(files.get('banks/0B.bin'));
+    if(state===0xff)labels[0x32f0]=1; // only redirect the first portrait
+    memory.set(labels,gb.image()+11*0x4000);
+    for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+    ram.copyWithin(0x280,0x200,0x220);
+    ram[0x280]=0x85;
+    ram[0x287]=17;
+    ram[0x289]=72;
+    ram[0x2f6]=state;
+    ram[0x2a0]=state===0x20?0x1b:0xe4;
+    for(const [i,id] of [0xf0,0xf1,0xf2,0xf3,0xea].entries())ram[0x204+i*32]=id;
+    const panels=openingMenuPanels(source,8,ram);
+    const predicted=video.slice(),positions=[],reads=[],draws=[];
+    for(let row=0;row<18;row++)predicted.fill(0x75,0x1c00+32*row,0x1c14+32*row);
+    for(const p of panels){
+      const party=openingPartyPanel(source,ram,p);
+      if(party)loadPartyPortraits(source,predicted,party);
+      const tiles=party?.tiles??openingMenuList(source,p)?.tiles??lowerMenuTiles(source,ram,p);
+      drawMenuPanel(predicted,tiles,p);
+    }
+    for(let age=0;age<=43;age++){
+      gb.begin_frame(openingButtons(12908+age,12908,8));
+      let pc;
+      while((pc=gb.step())>=0){
+        if(pc===0x943)reads.push([gb.destination(),age]);
+        if(pc!==0xb0f||gb.source_address()!==0xc800)continue;
+        const p=panels[draws.length];
+        draws.push([gb.destination(),age]);
+        const party=openingPartyPanel(source,ram,p);
+        if(party){
+          positions.push(...party.positions);
+          checkList({tiles:party.tiles,positions});
+        }
+      }
+    }
+    assert.deepEqual(reads,panels.map(p=>[p.address,p.read]));
+    assert.deepEqual(draws,panels.map(p=>[0x9c00+p.y*32+p.x,p.draw]));
+    assert.deepEqual(video.slice(0,0x280),predicted.slice(0,0x280),'images '+state);
+    for(let row=1;row<=13;row++){
+      const at=0x1c07+32*row;
+      assert.deepEqual(video.slice(at,at+13),predicted.slice(at,at+13),'party row '+row);
+    }
   }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});

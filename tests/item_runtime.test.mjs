@@ -644,12 +644,19 @@ test('Local SM83: initial monster choices reach removable abilities through inde
   // Carry the actual transformed member into the field, including its abilities.
   assert.ok(files.get('battles/62EA.json').events.some(e=>e.argument===0x8e&&e.bank===10&&e.pc===0x6329));
   const packed=Symbol('battle party ready');
+  let normalReturn=false;
   const skip=new Set([0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x2cbe]);
   const trace=[];
   const {ram:r,call:run}=await routeMachine((pc,r,bank)=>{
     if(skip.has(pc))return 0xc9;
     if(pc===0x710)trace.push(r[0xffa2]+256*r[0xffa3]);
     if(pc===0x2b14)trace.push(run.save().registers[1]);
+    if(normalReturn && (pc===0x1535 || pc===0x3c93))return 0xc9;
+    if(normalReturn && bank===13 && pc===0x4000){
+      r[0xc763]=0;
+      r[0xff8b]=0;
+      return 0xc9;
+    }
     if(bank===13&&pc===0x4074)throw packed;
   },true,true);
   const base=run.save();
@@ -676,11 +683,23 @@ test('Local SM83: initial monster choices reach removable abilities through inde
     assert.equal(r[0xc442]===0xb8&&r[0xc443]===1,visible);
     if(!visible)continue;
     trace.length=0;
+    const before=r.slice(),regs=run.save();
     assert.throws(()=>run(0x391d),e=>e===packed);
     assert.deepEqual(trace,[0x6329,0x8e]);
     assert.deepEqual([r[0xc7f3],r[0xd00a],r[0xd00b],r[0xd50a]],[0x8e,5,2,0xbd]);
     ram.set(r.subarray(0xc000,0xe000),0xc000);
     remove(reward('62EA',0xbd,0x1d,256),4,0x9e,30);
+
+    // Replay the conversation with a normal battle return, preserving the field.
+    r.set(before);
+    run.restore(regs);
+    normalReturn=true;
+    trace.length=0;
+    run(0x391d);
+    normalReturn=false;
+    assert.deepEqual(trace,[0x6329,0x8e,0x632b,0x632c,0x632e,0x632f]);
+    assert.equal(r[0xc2fc]&15,progress+1);
+    assert.equal(r[0xd000+41*64+40]>>7,Number(progress<4));
   }
 });
 

@@ -36,3 +36,4 @@ EMSCRIPTEN_KEEPALIVE uint8_t *frame(unsigned buttons) {
     for (unsigned i = 0; i < 100000 && !gb.gb_frame; ++i) __gb_step_cpu(&gb);
     return gb.gb_frame ? pixels[0] : NULL;
 }
+EMSCRIPTEN_KEEPALIVE const uint8_t *work_ram(void) { return gb.wram; }

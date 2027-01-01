@@ -1,3 +1,4 @@
+import {openingButtons,endFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
 let generation=0, project, gb, playing=false, timer, last, loading;
@@ -8,6 +9,8 @@ function pause(stop) {
   playing=!stop;
   $('#pause').textContent=playing?'一時停止':'再開';
   if (playing) {
+    $('#openingResult').hidden=true;
+    $('#gameStatus').textContent='Files から起動 · 16 banks';
     last=performance.now();
     timer=requestAnimationFrame(run);
   }
@@ -22,29 +25,35 @@ function run(now) {
       if (!ptr) throw Error('フレーム待ちが上限を超えました。');
       last+=interval;
     }
-    if (ptr) {
-      const shades=new Uint8Array(gb.memory.buffer,ptr,160*144);
-      for(let i=0;i<shades.length;i++) {
-        image.data.fill(255-85*shades[i],4*i,4*i+3);
-        image.data[4*i+3]=255;
-      }
-      ctx.putImageData(image,0,0);
-    }
+    if(ptr)draw(ptr);
     timer=requestAnimationFrame(run);
   } catch(error) { pause(true); $('#gameStatus').textContent=error.message; }
 }
-function start() {
+function draw(ptr) {
+  const shades=new Uint8Array(gb.memory.buffer,ptr,160*144);
+  for(let i=0;i<shades.length;i++) {
+    image.data.fill(255-85*shades[i],4*i,4*i+3);
+    image.data[4*i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+}
+function boot() {
+  $('#openingResult').hidden=true;
   pause(true);
   const rom=project.assemble();
   new Uint8Array(gb.memory.buffer,gb.image(),rom.length).set(rom);
   if (!gb.boot()) throw Error('起動できません。');
-
-  $('#gameStatus').textContent='Files から起動 · 16 banks';
-
+}
+function start() {
+  boot();
   pause(false);
 }
 export function closeGame() {
   generation++;
+  if(project && $('#opening').disabled){
+    $('#gameStatus').textContent='早送りを中断 · 一時停止';
+    $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=false;
+  }
   pause(true);
 }
 export function clearGame() {
@@ -54,9 +63,9 @@ export function clearGame() {
   $('#gameStatus').textContent='';
 }
 export async function openGame(next) {
+  if(project===next)return;
   const token=++generation;
-  if (project===next) return;
-  $('#pause').disabled=$('#reboot').disabled=true;
+  $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=true;
   $('#gameStatus').textContent='起動中…';
   try {
     loading ??= fetch(new URL('./player.wasm',import.meta.url)).then(async res=>{
@@ -69,7 +78,7 @@ export async function openGame(next) {
     if(token!==generation || project===next) return;
     project=next;
     start();
-    $('#pause').disabled=$('#reboot').disabled=false;
+    $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=false;
   } catch(error) {
     if(token!==generation) return;
     loading=null;
@@ -99,3 +108,37 @@ for(const [i,name] of ['A','B','Select','Start','→','←','↑','↓'].entries
   b.onlostpointercapture=e=>held.delete(e.pointerId);
   $('#pad').append(b);
 }
+
+$('#opening').onclick=async()=>{
+  if(!confirm('セーブを消去して Files から再起動し、A の連打と下入力で最初の一歩まで進めますか？'))return;
+  const token=++generation;
+  $('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=true;
+  try {
+    boot();
+    for(let frame=1;frame<=endFrame;frame++){
+      const ptr=gb.frame(openingButtons(frame));
+      if(!ptr)throw Error('フレーム待ちが上限を超えました。');
+      if(frame%360===0||frame===endFrame){
+        draw(ptr);
+        $('#gameStatus').textContent='早送り · '+frame+' / '+endFrame;
+        if(frame!==endFrame){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          if(token!==generation)return;
+        }
+      }
+    }
+    const {map,x,y,slots,moving}=fieldSnapshot(gb);
+    $('#gameStatus').textContent='固定入力終了 · 一時停止 · 07:'+map+' ('+x+', '+y+')';
+    if(map!=='4833'||x!==31||y!==20||moving){
+      $('#gameStatus').textContent+=' · 想定地点と異なります';
+      return;
+    }
+    $('#openingResult p').textContent='配置中の NPC（マップ全体） · '+
+      slots.map(s=>'枠'+s.slot+' ('+s.x+', '+s.y+')').join(' ／ ');
+    $('#openingResult').hidden=false;
+  } catch(error) {
+    $('#gameStatus').textContent=error.message;
+  } finally {
+    if(token===generation)$('#opening').disabled=$('#pause').disabled=$('#reboot').disabled=false;
+  }
+};

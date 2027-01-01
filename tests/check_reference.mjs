@@ -348,6 +348,20 @@ try {
   await page.click('#reboot');
   await page.waitForTimeout(900);
   assert.equal(await screen(),title);
+  await page.click('#opening');
+  await page.waitForSelector('#openingNpc',{timeout:15000});
+  assert.match(await page.textContent('#gameStatus'),/07:4833 .*31, 20/);
+  assert.equal(await page.textContent('#pause'),'再開');
+  assert.match(await page.textContent('#openingResult'),/枠0 .33, 27/);
+  await page.click('#openingNpc');
+  assert.equal(await page.textContent('#path'),'npc/4833.json');
+  await x.fill('34');
+  await x.press('Tab');
+  await page.click('[data-view=game]');
+  await page.click('#opening');
+  await page.waitForFunction(()=>document.querySelector('#openingResult').textContent.includes('枠0 (34, 27)'),null,{timeout:15000});
+  await page.click('#pause');
+  assert.equal(await page.isVisible('#openingResult'),false);
   assert.deepEqual(errors,[]);
   console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');
 } finally {await browser.close();}

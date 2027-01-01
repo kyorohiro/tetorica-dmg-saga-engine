@@ -29,8 +29,10 @@
 <div id="path" hidden></div>
 <div id="screen" hidden>
 <p>原作コードをエミュレーターで実行します。無音・セーブ保持なし。解析タブを開くと一時停止します。</p><button id="pause">一時停止</button> <button id="reboot">Files から再起動</button>
+<button id="opening" disabled>起動から最初の一歩まで早送り</button>
 <p id="gameStatus" role="status"></p><canvas id="lcd" width="160" height="144" tabindex="0" aria-label="原作画面"></canvas>
 <div id="pad"></div>
+<div id="openingResult" hidden><p></p><button id="openingNpc">Files の NPC 配置を開く</button></div>
 <p>方向キーで移動、Z で A、X で B、Enter で Start、Shift で Select。最初は A で決定します。</p><a href="../reference/LICENSE.txt">Peanut-GB · MIT</a>
 </div>
 <div id="resource" hidden></div>

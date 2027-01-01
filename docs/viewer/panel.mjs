@@ -25,6 +25,12 @@ export function projectPanel({selectMap,current,previewScript}) {
   const events=()=>project.files.get(pathFor('events'))??[];
   const mapWithId=key=>project.maps.find(m=>hex(m.address)===key);
 
+  $('#openingNpc').onclick=()=>{
+    $('#filter').value='';
+    selectMap(mapWithId('4833'));
+    show('npc');
+  };
+
   function load(next) {
     clearGame();
     project=next;

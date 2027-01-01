@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {partyDetailRows,menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -130,6 +130,20 @@ test('Start list separates selection markers, spaces and voiced kana',()=>{
   assert.throws(read,/overflow/);
   bank.fill(0x2e,0x32af,0x32d5);
   assert.throws(read,/unterminated/);
+});
+
+test('Party details keep stat order, item marks, unlimited uses and empty slots distinct',()=>{
+  const table=new Uint8Array(16384).fill(0xff),ram=new Uint8Array(0x300);
+  table[0x2640]=0x4e;
+  table[0x3aa0]=0x91;
+  ram.set([1,0,0,4,1,2,3,4,0,254,255,1],0x207);
+  const rows=partyDetailRows(new Map([['banks/0F.bin',table]]),ram,0x200,0);
+  assert.deepEqual([...rows[0].tiles],[255,255,129,116,137,137,137]);
+  assert.deepEqual(rows.slice(1,5).map(r=>r.tiles[1]),[129,132,130,131]);
+  assert.equal(rows[5].tiles[0],0xf0);
+  assert.equal(rows[6].tiles[0],0x91);
+  assert.equal(rows[6].tiles[10],0xf2);
+  assert.ok(rows[8].tiles.every(t=>t===255));
 });
 
 test('Party panel resolves each field through the formation independently',()=>{
@@ -501,8 +515,27 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     const count=state?5:4;
     assert.equal(ram[0x7ca],count);
     assert.deepEqual([...ram.slice(0x380,0x380+2*count)],party.positions);
+    function compareDetails(member,label){
+      const rows=partyDetailRows(files,ram,member,parent);
+      pulse(1,65);
+      for(const {x,y,tiles} of rows){
+        const at=0x1c00+32*y+x;
+        assert.deepEqual(video.slice(at,at+tiles.length),tiles,'detail '+[parent,label,x,y]);
+      }
+    }
+    if(order===0xe4&&!state){
+      const before=memory.slice();
+      for(let id=0;id<256;id+=6){
+        memory.set(before);
+        ram.set([id,1,id,2,id,47,10,3],0x207);
+        for(let i=0;i<6;i++)ram.set([(id+i)&255,[0,9,10,100,254,255][i]],0x20f+2*i);
+        compareDetails(0x200,id);
+      }
+      memory.set(before);
+    }
     for(let row=0;row<count;row++){
       const snapshot=memory.slice();
+      compareDetails(row===4?0x280:0x200+32*(order===0xe4?row:3-row),row);
       for(const key of [1,2]){
         memory.set(snapshot);
         const cursor={...party};

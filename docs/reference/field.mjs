@@ -355,6 +355,43 @@ export function partyOffset(order,slot){
   return 0x200+32*((order>>(slot*2))&3);
 }
 
+// Visible, data-dependent spans of the first status/equipment Window.
+export function partyDetailRows(files,ram,member,parent){
+  const table=files.get('banks/0F.bin');
+  if(![0,2].includes(parent)||table?.length!==0x4000||
+     !Number.isInteger(member)||member<0x200||member>0x280||member%32||ram.length<member+32)
+    throw RangeError('unsupported party detail');
+  const rows=[];
+  const read=offset=>ram[member+offset];
+  function digits(value,width){
+    const n=Math.min(value,10**width-1);
+    return Array.from(String(n).padStart(width),c=>c===' '?0xff:0x80+Number(c));
+  }
+  function add(x,y,tiles){
+    rows.push({x,y,tiles:Uint8Array.from(tiles)});
+  }
+  // Equipment overlays the right side of the HP row from column 7.
+  const hp=offset=>digits(read(offset)+256*read(offset+1),3);
+  add(1,3,[...hp(7),0x74,...hp(9)].slice(0,parent===2?6:7));
+  for(const [i,offset] of [11,14,12,13].entries())add(2,7+i*3,digits(read(offset),2));
+  for(let i=0;i<6;i++){
+    const id=read(15+i*2),uses=read(16+i*2);
+    const tiles=new Uint8Array(22).fill(0xff);
+    if(id!==0xff){
+      for(let k=0;k<8;k++){
+        const code=table[0x2640+8*id+k];
+        if(code===0x3c||code===0x3d)tiles[11+k]=0x77+code-0x3c;
+        else if(code===0x2f)tiles[11+k]=0x74;
+        else menuGlyph(tiles,table,11,11+k,code);
+      }
+      tiles.set(uses===0xfe?[0xff,0xf2]:digits(uses,2),20);
+    }
+    add(6,5+i*2,tiles.subarray(0,11));
+    add(6,6+i*2,tiles.subarray(11));
+  }
+  return rows;
+}
+
 // The companion overlaps the lower border of the first four rows.
 export function openingPartyPanel(files,ram,{address,width,height,x,y}){
   const companion=address===0x7340;

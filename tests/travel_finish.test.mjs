@@ -17,7 +17,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続移動を確認',local,async()=>{
+test('SM83 で秘宝36個からレース4枠を経て68個の門と06:A3までの連続移動を確認',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -191,5 +191,78 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
       [0x77,0xc2f6,0x80],[0x41,0xc2f6,0],[0x78,0xc2f6,0x90],
       [0x78,0xc284,0xe9],[0x1d4,0xc2f6,0],
     ]);
+    const south=()=>{
+      const id=map();
+      for(let frame=0;frame<1200 && map()===id;frame++){
+        const y=position()[1];
+        ram[0xff89]=(y>=7 && y<=58)||y===63?0:128;
+        call(0x1a43);
+      }
+      ram[0xff89]=0;call(0x1a43);
+    };
+    // Separate threshold probe. Restore the untouched route before going south.
+    if(talks===3){
+      const here=ram.slice(),cpuState=call.save();
+      walk('DDRRRRRRURUR');
+      at(0x5f09,40,2);
+      const gateRam=ram.slice(),gateCpu=call.save();
+      for(let n=0;n<256;n++){
+        ram.set(gateRam);call.restore(gateCpu);
+        ram[0xc2d9]=n;
+        calls.length=0;
+        walk('U');
+        assert.deepEqual(calls,n<68?[0x35]:[0x35,0x688]);
+        if(n<68)at(0x5f09,40,2);
+        else at(0x61fe,15,36);
+        assert.equal(ram[0xc2fe],0);
+      }
+      ram.set(here);call.restore(cpuState);
+    }
+    calls.length=state11.length=battles.length=0;
+    south();
+    at(0x5efc,26,9);
+    walk('D'.repeat(18));
+    at(0x63b1,4,2);
+    assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4],[67,11]);
+    walk('DDDA');
+    at(0x63b1,4,5);
+    assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4],[68,12]);
+    assert.deepEqual(state11,temporary(0x5e));
+    walk('U'.repeat(22));
+    at(0x5f09,32,61);
+    walk('U'.repeat(55)+'RRRRRRURURU');
+    at(0x61fe,15,36);
+    walk('DRDDDRDR');
+    at(0x5f37,32,2);
+    south();
+    at(0x5f24,4,11);
+    assert.deepEqual(calls,[4,4,0x32,0x9b,0x683,0x31,0x500,0xa9,0x5e,0xa9,0x501,0x31,
+      0x586,0x32,4,4,0x35,0x688,0x689,4,4,0x32,0x9c,0x686]);
+    for(const [path,id,x,y,...expected] of [
+      ['RRRRRRDDDRRRRRRRRRRRRRRRRU',0x5f48,8,12,0x690,0x54],
+      ['UURRRUUUUUUURRUU',0x5f67,17,5,0x694],
+      ['UULLDLLLLLLLLLLDDDDDDLLLUU',0x5f7a,1,11,0x698],
+      ['UURRDDRRRRRRRRRRRRRRRRRRUU',0x5f85,18,11,0x69c],
+      ['UULLDDLLLLLLLLLUUUUULLLLUULUU',0x5f98,2,5,0x6a0],
+      ['UURRRRRRRRRRRRRDDDDDDLLLLLLLLUULLDDLDDDLLLUU',0x5fab,1,11,0x6e9],
+      ['UUUUUUURRRRRURRRRRRRRRRDRRRRRRRDDDDDDDLLULLDDLLLUU',0x5fbe,2,22,0x6eb],
+      ['UUURUUUUUUUUUUUUUURRRRRRRRRDDDDDDDDDDRDDDDLLLUUUUUUULLU',0x5fc9,21,37,0x6a3],
+    ]){
+      calls.length=0;
+      walk(path);
+      at(id,x,y);
+      assert.deepEqual(calls,expected);
+    }
+    assert.deepEqual(battles,[]);
+    assert.deepEqual(state11,temporary(0x5e));
+    assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4,ram[0xc2fe]],[68,12,0]);
+    calls.length=0;
+    walk('UUUUUUUU');
+    at(0x5fc9,21,29);
+    walk('A');
+    assert.deepEqual(calls,[0x84]);
+    assert.deepEqual(battles,[2]);
+    assert.deepEqual(state11,temporary(0x5e));
+    assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4,ram[0xc2fe],ram[0xc2fb]&15],[76,13,0,1]);
   }
 });

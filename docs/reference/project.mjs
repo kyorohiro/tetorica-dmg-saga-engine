@@ -24,7 +24,9 @@ export async function importProject(file) {
     if(terrain.ops.some(o=>o.op===5)){
       terrain.arcs=Object.fromEntries(Array.from({length:7},(_,i)=>[i+1,arcPoints(rom,i+1)]));
     }
-    files.set('maps/'+id+'.json', {...header,terrain});
+    const base=0x1f000+terrain.set*32;
+    const attributes=Array.from(rom.subarray(base,base+32));
+    files.set('maps/'+id+'.json', {...header,terrain,attributes});
     // Preserve aliases when multiple headers lead to the same physical row.
     files.set('npc/'+id+'.json', rows.map(row => {
       if (!placements.has(row.pc)) placements.set(row.pc,row);

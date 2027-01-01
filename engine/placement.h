@@ -13,4 +13,9 @@ int placement_draw(Placement *p, unsigned op, int x, int y, uint8_t a, uint8_t b
                    const uint8_t *arc, size_t pairs);
 int placement_events(Placement *p, unsigned tile_count);
 int placement_mark(Placement *p, int x, int y);
+typedef struct { uint8_t x, y, mask, remaining; } FieldWalker;
+enum WalkResult { WALK_IDLE, WALK_START, WALK_MOVING, WALK_ARRIVED,
+                  WALK_OCCUPIED, WALK_BLOCKED, WALK_UNSUPPORTED };
+enum WalkResult placement_down(Placement *p, FieldWalker *w,
+                               const uint8_t attributes[32], int down);
 #endif

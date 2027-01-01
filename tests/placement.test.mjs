@@ -5,14 +5,14 @@ import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {importProject} from '../docs/reference/project.mjs';
-import {initialField,openingField} from '../docs/reference/field.mjs';
+import {initialField,openingField,stepDown,openingSample} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 
 function native(t){
   const dir=mkdtempSync(join(tmpdir(),'placement-')),exe=join(dir,'field');
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   execFileSync('cc',['-std=c99','-Wall','-Wextra','-Werror','engine/placement.c','tests/placement.c','-o',exe]);
-  return (files,state=0)=>{
+  return (files,state=0,tiles=[])=>{
     const {terrain,tileCount}=files.get('maps/4833.json'),rows=files.get('npc/4833.json');
     const input=[];
     let u=0,v=0;
@@ -27,6 +27,7 @@ function native(t){
       assert.equal(condition.id,0);
       input.push(x,y,condition.min,condition.max);
     }
+    for(const tile of tiles)input.push(tile,...files.get('maps/4833.json').attributes);
     return new Uint8Array(execFileSync(exe,{input:Buffer.from(input)}));
   };
 }
@@ -47,7 +48,7 @@ test('Placement: numbered event under an actor retains its layer and index',t=>{
 });
 
 const path='w/roms/SaGa2.gb';
-test('Rev 0: JS and C build D000–DFFF from two JSON files before movement',{skip:!existsSync(path)},async t=>{
+test('Rev 0: JS and C reconstruct placement and the first step from two JSON files',{skip:!existsSync(path)},async t=>{
   const run=native(t),project=await importProject(new Blob([readFileSync(path)]));
   const gb=(await WebAssembly.instantiate(readFileSync('docs/reference/player.wasm'))).instance.exports;
   gb._initialize();
@@ -58,10 +59,36 @@ test('Rev 0: JS and C build D000–DFFF from two JSON files before movement',{sk
     const {cells,links,actors}=openingField(files);
     assert.equal(links.length,7);
     assert.equal(actors.length,4);
-    assert.deepEqual(run(files),cells);
+    // 254 is idle, 255 steps onto the original cell. Other cases substitute ordinary tiles
+    // after initial placement, bypassing event dispatch and map transitions.
+    const tiles=[254,255];
+    if(x===33)files.get('maps/4833.json').attributes.forEach((a,i)=>{if(a<128)tiles.push(i);});
+    const nativeBytes=run(files,0,tiles);
+    assert.deepEqual(nativeBytes.slice(0,4096),cells);
     new Uint8Array(gb.memory.buffer,gb.image(),project.rom.length).set(project.assemble());
     assert.ok(gb.boot());
     for(let f=1;f<=12840;f++)assert.ok(gb.frame(openingButtons(f)));
-    assert.deepEqual(cells,new Uint8Array(gb.memory.buffer,gb.work_ram()+4096,4096));
+    const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    assert.deepEqual(cells,ram.subarray(4096));
+    const memory=new Uint8Array(gb.memory.buffer),saved=memory.slice();
+    let offset=4096;
+    for(const tile of tiles){
+      memory.set(saved);
+      for(let f=12841;f<=12862;f++)assert.ok(gb.frame(tile===254?0:openingButtons(f)));
+      const field=openingField(files);
+      if(tile<32)field.cells[20*64+31]=ram[0x151f]=tile;
+      for(let f=12863;f<=12879;f++){
+        assert.ok(gb.frame(tile===254?0:openingButtons(f)));
+        const outcome=stepDown(field,tile!==254&&f===12863);
+        if(f===12863&&tile===255)assert.equal(outcome,x===31?'occupied':'started');
+        const expected=[ram[0x42c]+(ram[0x42e]>>4),ram[0x42d]+(ram[0x42f]>>4),
+          ram[0x43d],ram[0x434],ram[0x14df],ram[0x151f]];
+        const label='NPC x='+x+' tile='+tile+' frame='+f;
+        assert.deepEqual(openingSample(field),expected,'JS '+label);
+        assert.deepEqual([...nativeBytes.subarray(offset,offset+6)],expected,'C '+label);
+        offset+=6;
+      }
+    }
+    assert.equal(offset,nativeBytes.length);
   }
 });

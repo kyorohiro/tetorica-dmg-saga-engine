@@ -362,7 +362,7 @@ try {
   assert.match(await page.textContent('#gameStatus'),/07:4833 .*31, 20/);
   assert.equal(await page.textContent('#pause'),'再開');
   assert.match(await page.textContent('#openingResult'),/枠0 .33, 27/);
-  assert.match(await page.textContent('#fieldMatch'),/4096 \/ 4096/);
+  assert.match(await page.textContent('#fieldMatch'),/4096 \/ 4096.*下に1歩.*17 \/ 17/);
   await page.click('#openingNpc');
   assert.equal(await page.textContent('#path'),'npc/4833.json');
   await page.click('[data-view=maps]');
@@ -394,6 +394,7 @@ try {
   await page.click('#opening');
   await page.waitForSelector('#openingEvent',{timeout:15000});
   assert.match(await page.textContent('#gameStatus'),/移動なし · A 後の予約 01:08/);
+  assert.match(await page.textContent('#fieldMatch'),/NPC が正面を占有.*17 \/ 17/);
   await page.click('#openingEvent');
   assert.equal(await page.textContent('#path'),'events/4833.json');
   assert.match(await resource.locator('.eventRows .active').textContent(),/01:08/);

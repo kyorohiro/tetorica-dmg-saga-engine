@@ -15,9 +15,39 @@ export function initialField(files,id,player,state,flags){
       throw RangeError('配置座標が範囲外です');
     cells[y*64+x]|=128;
   }
-  return {cells,terrain,links,actors};
+  return {cells,terrain,links,actors,attributes:map.attributes,player:{...player,remaining:0}};
 }
 
 export function openingField(files){
-  return initialField(files,'4833',{x:31,y:19},new Uint8Array(32),[]);
+  return initialField(files,'4833',{x:31,y:19,mask:2},new Uint8Array(32),[]);
+}
+
+// One accepted input poll, then one call per frame. Ordinary on-foot cells only.
+export function stepDown({player:p,cells,attributes},down){
+  const at=p.y*64+p.x;
+  if(p.remaining){
+    if(p.remaining===16)cells[at]|=128;
+    if(--p.remaining===0){
+      const attr=attributes[cells[at]&31];
+      if(!(attr&4))p.mask=[0,2,1,0][attr&3];
+      return 'arrived';
+    }
+    return 'moving';
+  }
+  if(!down)return 'idle';
+  const target=cells[at+64];
+  if(target===undefined)return 'unsupported';
+  if(target&128)return 'occupied';
+  const attr=attributes[target&31];
+  if((target&64)||!Number.isInteger(attr)||attr>=128)return 'unsupported';
+  if((attr&3)===3||(attr&p.mask))return 'blocked';
+  cells[at]&=127;
+  p.y++;
+  p.remaining=16;
+  return 'started';
+}
+
+export function openingSample(field){
+  const {x,y,remaining,mask}=field.player;
+  return [x,y,Number(remaining>0),mask,field.cells[19*64+31],field.cells[20*64+31]];
 }

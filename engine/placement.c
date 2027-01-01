@@ -83,3 +83,29 @@ int placement_mark(Placement *p,int x,int y) {
     p->cells[y*64+x]|=128;
     return 1;
 }
+
+// On foot, one input poll followed by 16 frames of movement.
+enum WalkResult placement_down(Placement *p, FieldWalker *w,
+                               const uint8_t attributes[32], int down) {
+    static const uint8_t masks[]={0,2,1,0};
+    if(!inside(w->x,w->y)) return WALK_UNSUPPORTED;
+    unsigned at=64*w->y+w->x;
+    if(w->remaining) {
+        if(w->remaining==16) p->cells[at]|=128;
+        if(--w->remaining) return WALK_MOVING;
+        unsigned attr=attributes[p->cells[at]&31];
+        if(!(attr&4)) w->mask=masks[attr&3];
+        return WALK_ARRIVED;
+    }
+    if(!down) return WALK_IDLE;
+    if(w->y==63) return WALK_UNSUPPORTED;
+    unsigned target=p->cells[at+64];
+    if(target&128) return WALK_OCCUPIED;
+    unsigned attr=attributes[target&31];
+    if((target&64) || attr>=128) return WALK_UNSUPPORTED;
+    if((attr&3)==3 || (attr&w->mask)) return WALK_BLOCKED;
+    p->cells[at]&=127;
+    w->y++;
+    w->remaining=16;
+    return WALK_START;
+}

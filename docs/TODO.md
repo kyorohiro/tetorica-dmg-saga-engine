@@ -107,7 +107,8 @@
 - [x] [Start・Select の枠と転送順](REFERENCE.md#startselect-の枠と転送順)を Files の配置データと WRAM C800 から照合
 - [x] [Start 下段の所持金と秘宝数](REFERENCE.md#start-下段の所持金と秘宝数)を Files とカウンターから描画し C800 と照合
 - [x] [Start 左上の項目と選択位置](REFERENCE.md#start-左上の項目と選択位置)を Files から組み立て、原本の C800・C380・C7CA と照合
-- [ ] Start 右上（0B:72E8）の文字列命令と、パーティーの各枠から読む値を切り分ける
+- [x] [Start 右上の隊列・名前・HP](REFERENCE.md#start-右上の隊列名前hp)を Files と WRAM から組み立て、各引数を個別に変更して照合
+- [ ] Start 右上の 08 と人物表示の関係を追い、控えの5人目用とみられる 0B:7340 の表示条件を確認する
 - [ ] 所持金 FFFFFF の用途と、金額による転送時刻の差を切り分ける
 
 以下の自作デモの拡張は保留。

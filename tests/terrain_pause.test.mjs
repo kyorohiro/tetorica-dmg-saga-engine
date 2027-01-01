@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -108,6 +108,31 @@ test('Start list separates selection markers, spaces and voiced kana',()=>{
   assert.throws(read,/unterminated/);
 });
 
+test('Party panel resolves each field through the formation independently',()=>{
+  const bank=new Uint8Array(16384),ram=new Uint8Array(0x2a1);
+  const files=new Map([['banks/0B.bin',bank],['banks/0F.bin',new Uint8Array(16384)]]);
+  const panel={address:0x72e8,x:7,y:1,width:13,height:10};
+  const read=()=>openingPartyPanel(files,ram,panel);
+  ram[0x2a0]=0x1b;
+  for(let i=0;i<4;i++){
+    const at=0x200+i*32;
+    ram.fill(0x81+i,at,at+4);
+    ram[at+7]=i+1;
+    ram[at+9]=20+i;
+    bank.set([2,0x2e,1,8,i,3,255,255,255,255,0x24,1,5,255,255,
+      0x1f,i,0x2f,0x3b,2,i===3?0:6],0x32ec+i*21);
+  }
+  const {tiles,positions}=read();
+  assert.deepEqual(positions,[3,6,5,6,7,6,9,6]);
+  assert.deepEqual([...tiles.slice(20,23)],[255,255,0x83]);
+  assert.deepEqual([...tiles.slice(29,38)],[0x84,0x84,0x84,0x84,0x74,255,255,0x82,0x81]);
+  assert.equal(tiles[8*13+3],0x81);
+  bank[0x32fc]=5;
+  assert.throws(read,/slot/);
+  bank[0x32ec]=0;
+  assert.throws(read,/command/);
+});
+
 // Only count Window cells on screen. Other cells contain tile backup data.
 function menuCells(v){
   const cells=[];
@@ -202,6 +227,33 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       assert.deepEqual(video.slice(start,start+8),list.tiles.slice(y*8,y*8+8));
     }
   }
+  // Distinguish the three independent slot operands from the display row.
+  for(const [order,edit] of [[0xe4,null],[0x1b,null],[0,null],[0xe4,0x32f7],
+    [0xe4,0x32fc],[0xe4,0x32ff],[0xe4,0x32fd],[0xe4,0x32f3]]){
+    labels.set(files.get('banks/0B.bin'));
+    if(edit)labels[edit]=edit===0x32fd||edit===0x32f3?0x81:1;
+    memory.set(seed);
+    memory.set(labels,gb.image()+11*0x4000);
+    for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+    ram[0x2a0]=order;
+    for(let i=0;i<4;i++){
+      const at=0x200+i*32,current=[0,9,1234,65535][i],max=[0,101,998,4321][i];
+      ram[at]=[0x81,0x5e,0xff,0x83][i];
+      ram.set([current,current>>8,max,max>>8],at+7);
+    }
+    const party=openingPartyPanel(source,ram,openingMenuPanels(source,8)[2]);
+    let checked=false;
+    for(let age=0;age<=34;age++){
+      gb.begin_frame(openingButtons(12908+age,12908,8));
+      let pc;
+      while((pc=gb.step())>=0){
+        if(pc!==0xb0f||gb.source_address()!==0xc800||gb.destination()!==0x9c27)continue;
+        checkList(party);
+        checked=true;
+      }
+    }
+    assert.ok(checked);
+  }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});
   for(const {key,images,close,hold} of cases){
@@ -265,10 +317,11 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
           if(gb.source_address()===0xc800){
             const panel=panels.find(p=>p.draw===f-open);
             assert.ok(panel,'unexpected Window transfer at +'+(f-open));
-            const list=openingMenuList(files,panel);
+            const list=openingMenuList(files,panel)??openingPartyPanel(files,ram,panel);
             if(list)checkList(list);
             const tiles=list?.tiles??lowerMenuTiles(files,ram,panel);
-            if(tiles)assert.deepEqual(ram.slice(0x800,0x800+tiles.length),tiles);
+            if(key===8)assert.ok(tiles);
+            if(!list&&tiles)assert.deepEqual(ram.slice(0x800,0x800+tiles.length),tiles);
             drawMenuPanel(v,tiles??ram.subarray(0x800),panel);
           }
         }

@@ -338,6 +338,64 @@ function menuFrame(width,height){
   return tiles;
 }
 
+function menuGlyph(tiles,table,width,pos,code){
+  if(code<0x4e)throw RangeError('unsupported menu command in glyph position');
+  if(code<0x80){
+    tiles[pos-width]=code<0x76?0xf0:0xf1;
+    tiles[pos]=table[0x3aa0+code-0x4e];
+  }else tiles[pos]=code;
+}
+
+// Initial four-member panel. Only model the observed two-row layout.
+// 08 has no visible text output here. Object graphics are separate.
+export function openingPartyPanel(files,ram,{address,width,height,x,y}){
+  if(address!==0x72e8)return null;
+  const bank=files.get('banks/0B.bin'),table=files.get('banks/0F.bin');
+  if(width!==13||height!==10||bank?.length!==16384||table?.length!==16384||ram.length<=0x2a0)
+    throw RangeError('unsupported party layout');
+  const tiles=menuFrame(width,height),positions=[];
+  let pc=address-0x4000+4;
+  function expect(cmd){
+    if(bank[pc++]!==cmd)throw RangeError('unsupported party command');
+  }
+  function member(){
+    const slot=bank[pc++];
+    if(slot>3)throw RangeError('unsupported party slot');
+    return 0x200+32*((ram[0x2a0]>>(slot*2))&3);
+  }
+  function hp(pos,offset){
+    const at=member()+offset;
+    const value=Math.min(999,ram[at]|ram[at+1]<<8);
+    const digits=String(value).padStart(3);
+    for(const digit of digits)tiles[pos++]=digit===' '?0xff:0x80+Number(digit);
+  }
+  for(let i=0;i<4;i++){
+    const row=2+i*2,top=(row-1)*width,bottom=row*width;
+    expect(2);
+    expect(0x2e);
+    positions.push(y+row,x-1);
+    expect(1);
+    expect(8);
+    member();
+    expect(3);
+    for(let col=3;col<=6;col++)menuGlyph(tiles,table,width,top+col,bank[pc++]);
+    expect(0x24);
+    hp(top+7,7);
+    expect(5);
+    for(let col=1;col<=2;col++)menuGlyph(tiles,table,width,bottom+col,bank[pc++]);
+    expect(0x1f);
+    const at=member();
+    for(let j=0;j<4;j++)menuGlyph(tiles,table,width,bottom+3+j,ram[at+j]);
+    const separator=bank[pc++];
+    if(separator===0x2f)tiles[bottom+7]=0x74;
+    else menuGlyph(tiles,table,width,bottom+7,separator);
+    expect(0x3b);
+    hp(bottom+9,9);
+    expect(i===3?0:6);
+  }
+  return {tiles,positions};
+}
+
 // 0B:72AB only. The marker records a row/column pair without printing.
 export function openingMenuList(files,{address,width,height}){
   if(address!==0x72ab)return null;
@@ -359,12 +417,7 @@ export function openingMenuList(files,{address,width,height}){
       positions.push(row,col-1);
       continue;
     }
-    if(code<0x4e)throw RangeError('unsupported menu list command');
-    const pos=row*width+col++;
-    if(code<0x80){
-      tiles[pos-width]=code<0x76?0xf0:0xf1;
-      tiles[pos]=table[0x3aa0+code-0x4e];
-    }else tiles[pos]=code;
+    menuGlyph(tiles,table,width,row*width+col++,code);
   }
   throw RangeError('unterminated menu list');
 }

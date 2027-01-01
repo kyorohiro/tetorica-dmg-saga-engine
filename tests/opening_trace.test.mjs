@@ -237,3 +237,47 @@ test('Rev 0 opening: Start and Select suspend all four slots until B returns to 
     assert.deepEqual(replay(button,close),baseline);
   }
 });
+
+test('Rev 0 opening: menu dispatch, B branches and field VRAM transfers',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const image=project.assemble();
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  // Banked PCs use bank * 65536 + CPU address. Sample DE and BC at CALL 00AC.
+  const points=new Set([
+    0x303c,0x303e,0x3041,0x3043,0x31c5,0x31e1,0x1a1,0x1a4,
+    0x15000,0x15471,0x15003,0x15f51,0x1513e,0x15143,0x15159,0x15160,
+    0x31d6,0x1ec2,0x31f2,0x31f9,0x363f,0x366f,0x31fc,0x1f23,0x31ff,0x3249,0x344b
+  ]);
+  for(const button of [8,4]){
+    new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+    assert.ok(gb.boot());
+    const path=[],copies=[];
+    for(let f=1;f<=13225;f++){
+      const input=f>=13200&&f<13205?2:openingButtons(f,12908,button);
+      if(f!==12910&&f<13200){assert.ok(gb.frame(input));continue;}
+      gb.begin_frame(input);
+      for(let i=0;;i++){
+        const bank=gb.rom_bank();
+        const pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        const address=pc>=0x4000&&pc<0x8000?bank*65536+pc:pc;
+        if(!points.has(address))continue;
+        if(address===0x366f)copies.push([f,gb.destination(),gb.byte_count()]);
+        else path.push([f,address]);
+      }
+    }
+    const start=button===8;
+    const at=(frame,...pcs)=>pcs.map(pc=>[frame,pc]);
+    assert.deepEqual(path,[
+      ...at(12910,0x303c,0x303e,...(start?[0x3041,0x3043,0x31e1,0x1a1,0x15000,0x15471]:[0x31c5,0x1a4,0x15003,0x15f51])),
+      ...at(13203,0x1513e,0x15143,start?0x15160:0x15159),
+      ...at(13213,...(start?[0x31f2]:[0x31d6,0x1ec2]),0x31f9,0x363f),
+      ...at(13223,0x31fc,0x1f23),
+      ...at(13225,0x31ff,0x3249,0x344b)
+    ]);
+    assert.deepEqual(copies,Array.from({length:5},(_,i)=>[13213+2*i,0x8100+i*256,256]));
+  }
+});

@@ -12,3 +12,6 @@ EMSCRIPTEN_KEEPALIVE int step(void) {
     return pc;
 }
 EMSCRIPTEN_KEEPALIVE unsigned input_flags(void) { return gb.hram_io[0x89]; }
+EMSCRIPTEN_KEEPALIVE unsigned rom_bank(void) { return gb.selected_rom_bank; }
+EMSCRIPTEN_KEEPALIVE unsigned destination(void) { return gb.cpu_reg.de.reg; }
+EMSCRIPTEN_KEEPALIVE unsigned byte_count(void) { return gb.cpu_reg.bc.reg; }

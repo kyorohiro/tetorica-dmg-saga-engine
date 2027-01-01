@@ -412,6 +412,7 @@ try {
     assert.ok((await page.textContent('#openingResult')).includes(selected?'枠0 (32, 21) + 移動補正 (-2, 0) px':'枠0 (31, 21)'));
   }
   await page.click('#finishTalk');
+  assert.match(await page.textContent('#fieldMatch'),/2048 \/ 2048 画素/);
   const rows=await page.locator('#walkLog tbody tr').evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,c=>c.textContent)));
   assert.deepEqual(rows.map(row=>row[0]),['12960','13199','13208','13222','13232']);
   assert.deepEqual(rows[0].slice(2),rows[1].slice(2));

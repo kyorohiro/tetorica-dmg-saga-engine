@@ -24,7 +24,7 @@ unsigned talk_frame(Talk *t, uint8_t keys, uint8_t speed, uint8_t mask){
         t->delay=4;
         return POLL|ACCEPT;
     case CLOSING:
-        if(keys||--t->delay)return 0;
+        if((t->delay==4&&keys)||--t->delay)return 0;
         t->phase=FIELD;
         return RETURN_FIELD;
     case FIELD: return 0;
@@ -43,4 +43,25 @@ unsigned talk_frame(Talk *t, uint8_t keys, uint8_t speed, uint8_t mask){
         flags|=WAIT;
     }
     return flags;
+}
+
+void opening_input_init(OpeningInput *s){
+    *s=(OpeningInput){0,0,1,30,6};
+}
+
+uint8_t opening_input_sample(OpeningInput *s, uint8_t raw){
+    uint8_t keys=s->filtered;
+    s->filtered=s->previous & raw;
+    s->previous=raw;
+    return keys;
+}
+
+int opening_talk_request(OpeningInput *s, uint8_t keys){
+    if(s->pending){--s->pending;return 0;}
+    if(s->last_action!=keys){
+        s->last_action=keys;
+        s->repeat=30;
+    }else if(--s->repeat)return 0;
+    else s->repeat=5;
+    return keys&1;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceTalk,reserveTalk,GLYPH,WAIT,POLL,ACCEPT,RETURN} from '../docs/reference/talk.mjs';
+import {advanceTalk,reserveTalk,requestTalk,openingInput,sampleInput,GLYPH,WAIT,POLL,ACCEPT,RETURN} from '../docs/reference/talk.mjs';
 import {nativeTalk} from './talk-helper.mjs';
 
 test('Talk: match the front actor and substitute the selected name before timing the page',t=>{
@@ -17,4 +17,14 @@ test('Talk: match the front actor and substitute the selected name before timing
   const expected=[0,0,0,0,GLYPH,GLYPH,GLYPH|WAIT,0,0,POLL,POLL|ACCEPT,0,0,0,0,RETURN,0];
   assert.deepEqual(keys.map(k=>advanceTalk(talk,k)),expected);
   assert.deepEqual(nativeTalk(t)(3,keys),expected);
+});
+
+test('Opening input: reject isolated presses and repeat A after 30 polls',t=>{
+  const native=nativeTalk(t);
+  for(const [raw,first] of [[Array(40).fill(1),35],[[0,0,0,0,0,1,0,1,0],-1],[[0,0,0,0,0,1,1,0],7]]){
+    const state=openingInput();
+    const requests=raw.map(value=>requestTalk(state,sampleInput(state,value)));
+    assert.equal(requests.indexOf(true),first);
+    assert.equal(native(16,raw,6,0,true).indexOf(32),first);
+  }
 });

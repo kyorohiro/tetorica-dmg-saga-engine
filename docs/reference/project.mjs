@@ -45,8 +45,10 @@ export async function importProject(file) {
         if(event.source!=='NPC'||event.type!==1||event.number!==8)continue;
         const steps=dialogue(rom,event.entry,[]).steps;
         const [name,text,end]=steps;
-        if(steps.length===3&&name.op===0x1f&&text.run&&end.op===0)
-          event.page={partyIndex:name.arg,text:text.run.text};
+        if(steps.length===3&&name.op===0x1f&&name.arg===0&&text.run&&end.op===0){
+          const start=(text.bank-1)*size+text.pc;
+          event.page={partyIndex:name.arg,text:text.run.text,codes:Array.from(rom.subarray(start,start+text.run.length))};
+        }
       }
     }
     if (events.length) files.set('events/'+hex(address)+'.json',events);

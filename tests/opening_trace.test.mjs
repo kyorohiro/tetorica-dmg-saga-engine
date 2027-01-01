@@ -1,4 +1,4 @@
-import {reserveTalk,advanceTalk} from '../docs/reference/talk.mjs';
+import {reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
 import {openingField} from '../docs/reference/field.mjs';
 import {nativeTalk} from './talk-helper.mjs';
 
@@ -633,23 +633,28 @@ test('Rev 0 dialogue 01:08: text speed, release barriers and field return',local
   const native=nativeTalk(t),field=openingField(files);
   function run(input,end){
     memory.set(snapshot);
-    const keys=[],observed=[],predicted=[];
+    const keys=[],observed=[],predicted=[],state=openingInput();
+    const name=leaderName(memory.subarray(gb.work_ram()));
     let talk;
     const waits=[],accepted=[],polls=[],returns=[],checks=[],screens=[];
     for(let f=12857;f<=end;f++){
       let flags=0;
-      if(talk){
-        keys.push(gb.input_flags());
-        predicted.push(advanceTalk(talk,keys.at(-1)));
+      keys.push(input(f));
+      const buttons=sampleInput(state,keys.at(-1));
+      assert.equal(buttons,gb.input_flags());
+      if(talk)predicted.push(advanceTalk(talk,buttons));
+      else{
+        if(requestTalk(state,buttons))talk=reserveTalk(field,files.get('events/4833.json'),[name]);
+        predicted.push(talk?32:0);
       }
-      gb.begin_frame(input(f));
+      gb.begin_frame(keys.at(-1));
       for(let i=0;;i++){
         const pc=gb.step();
         if(pc<0)break;
         assert.ok(i<100000);
         if(pc===0x30d6){
           assert.equal(f,12864);
-          talk=reserveTalk(field,files.get('events/4833.json'),['????']);
+          flags|=32;
           assert.equal(talk.event.number,8);
           assert.equal(talk.glyphs.length,16);
         }
@@ -657,20 +662,24 @@ test('Rev 0 dialogue 01:08: text speed, release barriers and field return',local
         if(pc===0xcc2)flags|=2;
         if(pc===0xccb)flags|=4;
         if(pc===0xcd0)flags|=8;
-        if(pc===0x3039)flags|=16;
+        if(f>12864&&pc===0x3039)flags|=16;
         if(pc===0xcc2)waits.push(f);
         if(pc===0xccb)polls.push(f);
         if(pc===0xcd0)accepted.push([f,gb.input_action()]);
         if(f>12864&&pc===0x3cb0)returns.push(f);
         if(f>12864&&pc===0x3039)checks.push(f);
       }
-      if(f>12864)observed.push(flags);
+      observed.push(flags);
       if(f===12864)assert.equal(fieldSnapshot(gb).event,8);
       if(f===12905||f===13180)screens.push(lcd.slice());
     }
-    for(const [i,v] of predicted.entries())assert.equal(v,observed[i],'JS frame '+(12865+i)+' end '+end);
-    assert.deepEqual(native(talk.glyphs.length,keys),observed);
+    for(const [i,v] of predicted.entries())assert.equal(v,observed[i],'JS frame '+(12857+i)+' end '+end);
+    assert.deepEqual(native(talk.glyphs.length,keys,6,0,true),observed);
     return {waits,accepted,polls,returns,checks,screens};
+  }
+  for(const again of [12925,12926,12927]){
+    const result=run(f=>Number(f>=12862&&f<=12900||f>=12920&&f<12924||f>=again),12928);
+    assert.deepEqual(result.returns,[12928]);
   }
   const held=run(f=>Number(f>=12862),13180);
   assert.deepEqual(held.waits,[12884]);
@@ -703,7 +712,7 @@ test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks'
   const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
   function trace(button,mask=0,speed=6){
     memory.set(snapshot);
-    const talk=reserveTalk(field,files.get('events/4833.json'),['????']);
+    const talk=reserveTalk(field,files.get('events/4833.json'),[leaderName(ram)]);
     const keys=[],expected=[],actual=[];
     let entries=0,loads=0,holds=0,waits=0,counter=0;
     const screens=[];
@@ -811,4 +820,49 @@ test('Rev 0 dialogue 01:E8: event 4A fixes text waits until startup clears RAM',
     }
   }
   assert.fail('Ending did not return to startup defaults');
+});
+
+test('Rev 0 dialogue 01:08: raw A boundary, repeat and party name pixels',localTrace,async t=>{
+  const {gb,memory,lcd,snapshot,files}=await fixedSpeaker();
+  const ram=memory.subarray(gb.work_ram()),native=nativeTalk(t);
+  const page=files.get('events/4833.json')[0].page;
+  for(const [start,length,slot] of [[12862,1,0],[12862,2,0],[12862,30,1],[12863,30,2],[12857,60,3]]){
+    memory.set(snapshot);
+    ram[0x2a0]=[0xe4,0xe1,0xc6,0x27][slot];
+    if(slot)ram.set([0x80+slot,0x81,0xff,0xff],0x200+32*slot);
+    const name=leaderName(ram),input=openingInput(),raw=[],observed=[],expected=[];
+    let talk,seen=0;
+    for(let f=12857;f<=12916;f++){
+      raw.push(Number(f>=start&&f<start+length));
+      const keys=sampleInput(input,raw.at(-1));
+      if(talk)expected.push(advanceTalk(talk,keys));
+      else{
+        if(requestTalk(input,keys))talk=reserveTalk(openingField(files),files.get('events/4833.json'),[name]);
+        expected.push(talk?32:0);
+      }
+      gb.begin_frame(raw.at(-1));
+      let flags=0;
+      for(;;){
+        const pc=gb.step();
+        if(pc<0)break;
+        if(pc===0x30d6)flags|=32;
+        if(pc===0x8ef)flags|=1;
+        if(pc===0xcc2)flags|=2;
+        if(pc===0xccb)flags|=4;
+      }
+      observed.push(flags);
+      if(flags&32)assert.deepEqual(Array.from(ram.slice(0x785,0x789)),name);
+      if(flags&1){
+        seen++;
+        const {x,y,width,pixels}=openingLine(files,page,name,talk.count);
+        for(let j=0;j<16;j++){
+          const offset=(y+j)*160+x;
+          assert.deepEqual(lcd.slice(offset,offset+width),pixels.slice(j*width,(j+1)*width),'frame '+f+' row '+j);
+        }
+      }
+    }
+    assert.equal(seen,length===1?0:length===2?4:16);
+    assert.deepEqual(expected,observed);
+    assert.deepEqual(native(16,raw,6,0,true),observed);
+  }
 });

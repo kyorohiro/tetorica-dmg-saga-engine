@@ -1,3 +1,4 @@
+import {leaderName,openingLine} from './talk.mjs';
 import {openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
@@ -241,6 +242,16 @@ $('#finishTalk').onclick=()=>{
     }
     if(f<13199)continue;
     const state=fieldSnapshot(gb);
+    if(f===13199&&!menu){
+      const page=project.files.get('events/4833.json').find(e=>e.page)?.page;
+      if(page){
+        const name=leaderName(new Uint8Array(gb.memory.buffer,gb.work_ram(),8192));
+        const {pixels,width,x,y}=openingLine(project.files,page,name,16);
+        const lcd=new Uint8Array(gb.memory.buffer,ptr,160*144);
+        const matches=pixels.reduce((sum,v,i)=>sum+(v===lcd[(y+Math.floor(i/width))*160+x+i%width]),0);
+        $('#fieldMatch').textContent+=' · 閉じる前の会話行（名前を含む）原本と一致 '+matches+' / '+pixels.length+' 画素';
+      }
+    }
     if(f===13199)record(f,menu?'B 入力直前':'A 入力直前',state);
     const changed=menu&&state.slots.some(s=>{
       if(s.slot>=4)return false;

@@ -11,4 +11,11 @@ typedef struct {
 
 int talk_start(Talk *t, unsigned glyphs);
 unsigned talk_frame(Talk *t, uint8_t keys, uint8_t speed, uint8_t mask);
+
+typedef struct {
+    uint8_t previous, filtered, last_action, repeat, pending;
+} OpeningInput;
+void opening_input_init(OpeningInput *s);
+uint8_t opening_input_sample(OpeningInput *s, uint8_t raw);
+int opening_talk_request(OpeningInput *s, uint8_t keys);
 #endif

@@ -7,8 +7,11 @@ export function reserveTalk(field,events,names){
   const event=events.find(e=>e.source==='NPC'&&e.index===npc.number&&
     e.type===npc.type&&e.number===npc.event);
   const page=event?.page;
-  if(!page||typeof names[page.partyIndex]!=='string')return;
-  return {event,glyphs:Array.from(names[page.partyIndex]+page.text),count:0,
+  if(!page)return;
+  const name=names[page.partyIndex];
+  if(!name)return;
+  const glyphs=Array.isArray(name)?[...name,...page.codes]:Array.from(name+page.text);
+  return {event,glyphs,count:0,
     phase:'opening',delay:5};
 }
 
@@ -34,7 +37,7 @@ export function advanceTalk(t,keys,speed=6,mask=0){
       t.delay=4;
       return POLL|ACCEPT;
     case 'closing':
-      if(keys||--t.delay)return 0;
+      if((t.delay===4&&keys)||--t.delay)return 0;
       t.phase='field';
       return RETURN;
     case 'field': return 0;
@@ -54,4 +57,54 @@ export function advanceTalk(t,keys,speed=6,mask=0){
   }
   // Wait a frame for the next glyph even while fast-forwarding.
   return flags;
+}
+
+// Snapshot at the end of frame 12856. The field first polls seven frames later.
+export function openingInput(){
+  return {previous:0,filtered:0,lastAction:1,repeat:30,pending:6};
+}
+
+export function sampleInput(s,raw){
+  const keys=s.filtered;
+  // 0080 copies forward across overlapping C770..C773.
+  s.filtered=raw&s.previous;
+  s.previous=raw;
+  return keys;
+}
+
+export function requestTalk(s,keys){
+  if(s.pending){s.pending--;return false;}
+  if(keys!==s.lastAction){
+    s.lastAction=keys;
+    s.repeat=30;
+  }else if(--s.repeat)return false;
+  else s.repeat=5;
+  return Boolean(keys&1);
+}
+
+// Normal field only (FF8B = 0), command 1F 00. Preserve all four slots.
+export function leaderName(ram){
+  const start=0x200+32*(ram[0x2a0]&3);
+  return Array.from(ram.subarray(start,start+4));
+}
+
+// Opening line, with one 8-pixel row above for voiced kana marks.
+export function openingLine(files,page,name,count){
+  const font=files.get('banks/04.bin'),table=files.get('banks/0F.bin');
+  const codes=[...name,...page.codes],width=codes.length*8;
+  const pixels=new Uint8Array(width*16);
+  function stamp(id,x,y){
+    if(id<128||id>255)throw RangeError('未対応の文字番号');
+    for(let row=0;row<8;row++){
+      const bits=font[0x801+(id-128)*16+row*2];
+      for(let bit=0;bit<8;bit++)pixels[(row+y)*width+x+bit]=3*((bits>>(7-bit))&1);
+    }
+  }
+  for(let i=0;i<Math.min(count,codes.length);i++){
+    const code=codes[i];
+    if(code<0x4e)throw RangeError('文字列に制御命令があります');
+    if(code<128)stamp(code<0x76?0xf0:0xf1,i*8,0);
+    stamp(code<128?table[0x3aa0+code-0x4e]:code,i*8,8);
+  }
+  return {pixels,width,x:8,y:88};
 }

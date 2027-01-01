@@ -2,6 +2,23 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='b'){
+        uint8_t ram[8192],bank[1024],args[5];
+        if(fread(bank,1,sizeof bank,stdin)!=sizeof bank)return 1;
+        while(fread(args,1,sizeof args,stdin)==sizeof args){
+            if(fread(ram,1,sizeof ram,stdin)!=sizeof ram)return 1;
+            if(args[0]){
+                npc_render(ram,bank);
+                npc_scroll(ram,args[1],args[2]);
+            }
+            ram[0x7de]=args[3];
+            unsigned page=prepare_sprite_page(ram,args[4]);
+            putchar(page);
+            putchar(ram[0x4ff]);
+            if(fwrite(ram+(page-0xc0)*256,1,160,stdout)!=160)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='r' && argv[1][1]=='e'){
         uint8_t ram[8192],bank[1024];
         if(fread(bank,1,sizeof bank,stdin)!=sizeof bank)return 1;

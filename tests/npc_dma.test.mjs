@@ -1,0 +1,114 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {openingButtons} from '../docs/reference/opening.mjs';
+import {importProject} from '../docs/reference/project.mjs';
+import {nativePages} from './talk-helper.mjs';
+
+function packet(r){
+  const page=r[0x7df],start=(page-0xc0)*256;
+  return Buffer.from([page,r[0x4ff],...r.subarray(start,start+160)]);
+}
+
+test('Page selection wraps, clips at Y 90 and can preserve the last four sprites',t=>{
+  const frames=[],expected=[];
+  for(const counter of [15,31,255])for(const mode of [0,1]){
+    const r=new Uint8Array(8192);
+    r[0x4ff]=counter;r[0x7de]=1;
+    r.fill(11,0xc00,0xca0);
+    for(const i of [0,256]){
+      r.set([89,90,91,92,90,93,94,95],i);
+      r[i+144]=i?3:4;
+    }
+    frames.push(Uint8Array.of(0,0,0,1,mode),r.slice());
+    assert.equal(prepareSpritePage(r,mode),0xcc);
+    assert.equal(r[0x4ff],(counter+1)&255);
+    assert.deepEqual([...r.slice(0xc00,0xc08)],[89,90,91,92,0,93,94,95]);
+    assert.equal(r[0xc90],mode?11:counter===15?3:4);
+    expected.push(packet(r));
+  }
+  assert.deepEqual(nativePages(t,new Uint8Array(1024),frames),Buffer.concat(expected));
+});
+
+const rom='w/roms/SaGa2.gb',wasm='w/build/opening_trace.wasm';
+test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const bank=project.files.get('banks/01.bin');
+  const gb=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm))).exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(project.assemble(),gb.image());
+  assert.ok(gb.boot());
+  const r=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const scroll=memory.subarray(gb.scroll_shadow(),gb.scroll_shadow()+2);
+  const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
+  const frames=[],expected=[],skips=[],switches=[];
+  let input,model,args,pending,lastPage,seed;
+  for(let f=1;f<=12960;f++){
+    const buttons=openingButtons(f,12908);
+    if(f<12863){assert.ok(gb.frame(buttons));continue;}
+    gb.begin_frame(buttons);
+    let pc,transfers=0;
+    while((pc=gb.step())>=0){
+      if(pc===0xff80&&f>12863){
+        transfers++;
+        assert.equal(gb.dma_page(),pending[0]);
+        assert.deepEqual(Buffer.from(oam),pending.subarray(2),'OAM frame '+f);
+        if(lastPage!==pending[0])switches.push([f,pending[0]]);
+        lastPage=pending[0];
+      }
+      if(pc===0x344b){
+        input=r.slice();
+        model=input.slice();
+        drawNpcSprites(model,bank);
+      }
+      if(pc===0x35dc){
+        args=Uint8Array.of(1,...scroll,0,0);
+        scrollNpcSprites(model,...scroll);
+      }
+      if(pc===0x6b0){
+        if(!seed)seed=memory.slice();
+        args??=new Uint8Array(5);
+        args[3]=r[0x7de];args[4]=memory[gb.display_mode()];
+        frames.push(args,input??r.slice());
+        model??=r.slice();
+        model[0x7de]=args[3];
+        prepareSpritePage(model,args[4]);
+        pending=packet(model);
+        expected.push(pending);
+        input=model=args=undefined;
+      }
+      if(pc===0x6f0)assert.deepEqual(packet(r),pending,'prepared frame '+f);
+    }
+    if(f>12863&&!transfers)skips.push(f);
+    else if(f>12863)assert.equal(transfers,1);
+  }
+  assert.deepEqual(switches,[[12864,192],[12869,193],[12885,192],[12901,193],[12911,204]]);
+  assert.deepEqual(skips,[12912,12913]);
+  assert.equal(expected.length,98);
+  // Re-enter the same page preparation with controlled shadow buffers.
+  for(const counter of [15,31,255])for(const mode of [0,1]){
+    memory.set(seed);
+    memory[gb.display_mode()]=mode;
+    r[0x4ff]=counter;r[0x7de]=1;
+    r.fill(11,0xc00,0xca0);
+    for(const i of [0,256]){
+      for(let j=0;j<160;j++)r[i+j]=(j*17+i/256)&255;
+      r[i]=89;r[i+4]=90;
+    }
+    frames.push(Uint8Array.of(0,0,0,1,mode),r.slice());
+    const copy=r.slice();
+    prepareSpritePage(copy,mode);
+    let pc;
+    do{
+      pc=gb.step();
+      assert.ok(pc>=0);
+    }while(pc!==0x6f0);
+    assert.deepEqual(packet(copy),packet(r));
+    expected.push(packet(r));
+  }
+  assert.deepEqual(nativePages(t,bank,frames),Buffer.concat(expected));
+});

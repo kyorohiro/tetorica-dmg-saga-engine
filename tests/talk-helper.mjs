@@ -63,3 +63,7 @@ export function nativeScroll(t,frames){
 export function nativeRender(t,bank,frames){
   return execFileSync(build(t),['render'],{input:Buffer.concat([bank.subarray(0,1024),...frames])});
 }
+
+export function nativePages(t,bank,frames){
+  return execFileSync(build(t),['buffers'],{input:Buffer.concat([bank.subarray(0,1024),...frames])});
+}

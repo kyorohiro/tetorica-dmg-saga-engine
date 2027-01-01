@@ -19,3 +19,6 @@ EMSCRIPTEN_KEEPALIVE unsigned input_action(void) { return gb.hram_io[0x8a]; }
 EMSCRIPTEN_KEEPALIVE const uint8_t *video_ram(void) { return gb.vram; }
 EMSCRIPTEN_KEEPALIVE unsigned source_address(void) { return gb.cpu_reg.hl.reg; }
 EMSCRIPTEN_KEEPALIVE uint8_t *scroll_shadow(void) { return &gb.hram_io[0xc1]; }
+EMSCRIPTEN_KEEPALIVE const uint8_t *sprite_ram(void) { return gb.oam; }
+EMSCRIPTEN_KEEPALIVE unsigned dma_page(void) { return gb.hram_io[0x46]; }
+EMSCRIPTEN_KEEPALIVE uint8_t *display_mode(void) { return &gb.hram_io[0x96]; }

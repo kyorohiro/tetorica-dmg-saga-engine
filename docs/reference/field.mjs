@@ -216,3 +216,16 @@ export function drawNpcSprites(ram,bank){
   }
   for(let i=ram[0x47f];i<160;i+=4)ram[i]=ram[i+256]=0;
 }
+
+// 00:06B0 prepares a page. RST 10 can run without a subsequent DMA.
+export function prepareSpritePage(ram,mode){
+  ram[0x4ff]++;
+  const page=0xc0+((ram[0x4ff]>>4)&1);
+  if(!ram[0x7de])return ram[0x7df]=page;
+  const base=(page-0xc0)*256;
+  for(let i=0;i<(mode?144:160);i+=4){
+    ram[0xc00+i]=ram[base+i]<90?ram[base+i]:0;
+    for(let j=1;j<4;j++)ram[0xc00+i+j]=ram[base+i+j];
+  }
+  return ram[0x7df]=0xcc;
+}

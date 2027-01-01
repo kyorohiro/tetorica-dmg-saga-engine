@@ -279,3 +279,16 @@ void npc_render(uint8_t ram[8192], const uint8_t bank[1024]){
     }
     for(unsigned i=ram[0x47f];i<160;i+=4)ram[i]=ram[i+256]=0;
 }
+
+uint8_t prepare_sprite_page(uint8_t ram[8192], uint8_t mode){
+    uint8_t page=0xc0+((++ram[0x4ff]>>4)&1);
+    if(ram[0x7de]){
+        unsigned size=mode?144:160;
+        memcpy(ram+0xc00,ram+(page-0xc0)*256,size);
+        for(unsigned i=0;i<size;i+=4)
+            if(ram[0xc00+i]>=90)ram[0xc00+i]=0;
+        page=0xcc;
+    }
+    ram[0x7df]=page;
+    return page;
+}

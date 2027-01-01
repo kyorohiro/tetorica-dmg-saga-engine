@@ -184,6 +184,18 @@ try {
   await agility.fill('227');
   await armor.fill('115');
   assert.match(await outcome.textContent(),/命中（35 ≤ 97） · 被害 0 · ダメージ乱数1回/);
+  const ko=resource.getByText('戦闘不能のタイミングと攻撃対象');
+  await ko.click();
+  const preview=ko.locator('..');
+  const fifth=preview.getByLabel('5人目');
+  const finalRow=preview.locator('tbody tr').last().locator('td');
+  assert.equal(await preview.getByText('対象不在で中止').count(),3);
+  await fifth.selectOption({label:'予約前に倒れる'});
+  assert.match(await preview.textContent(),/予約対象は1人目/);
+  assert.deepEqual(await finalRow.allTextContents(),['段階2','実行','549 / 639 / 315 / 135 / —','4回','0回']);
+  await fifth.selectOption({label:'生存'});
+  await preview.getByLabel('2人目').selectOption({label:'予約後に倒れる'});
+  assert.deepEqual(await finalRow.allTextContents(),['段階2','実行','549 / — / 639 / 315 / 135','4回','0回']);
   const damage=resource.getByRole('button',{name:'ダメージを適用'});
   for(let i=0;i<4;i++)await damage.click();
   assert.match(await resource.textContent(),/段階 1 · HP 10000 · 最初の演出 \$00/);

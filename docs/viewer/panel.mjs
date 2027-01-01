@@ -419,7 +419,53 @@ export function projectPanel({selectMap,current,previewScript}) {
     }
     stats.append(outcome);
     renderStats();
-    out.append(examples,stats);
+    out.append(examples,stats,defensePartyPreview(enemy));
+  }
+  function defensePartyPreview(enemy){
+    const panel=element('details','');
+    panel.append(element('summary','戦闘不能のタイミングと攻撃対象'),
+      element('p','能力値99、乱数位置0から開始。5人目が倒れる時点を予約前と予約後で切り替えると、全体攻撃への影響も比較できます。'));
+    const slots=Array.from({length:5},(_,i)=>{
+      const label=element('label',(i+1)+'人目 ');
+      const select=element('select','');
+      for(const text of ['生存','予約前に倒れる','予約後に倒れる'])select.append(element('option',text));
+      if(i===4)select.selectedIndex=2;
+      select.onchange=render;
+      label.append(select);
+      panel.append(label,' ');
+      return select;
+    });
+    const status=element('p','');
+    const table=element('table','');
+    const header=table.createTHead().insertRow();
+    for(const text of ['段階','結果','被害（1〜5人目）','ダメージ乱数','命中乱数'])header.append(element('th',text));
+    const body=table.createTBody();
+    function render(){
+      body.replaceChildren();
+      let before=0,party=0;
+      slots.forEach((slot,i)=>{
+        if(slot.selectedIndex!==1)before|=1<<i;
+        if(slot.selectedIndex===0)party|=1<<i;
+      });
+      table.hidden=!party;
+      if(!party){
+        status.textContent='全滅は検証対象外です。1人以上を生存にしてください。';
+        return;
+      }
+      const action=enemyAction(project.rom,enemy,0,{party:before});
+      status.textContent='予約対象は'+(action.target+1)+'人目。乱数回数は予約後のみ。— は戦闘不能。';
+      for(const phase of [0,1,2]){
+        const state={phase,totals:Array(4).fill(phase?1001:0)};
+        const result=defenseLoss(project.rom,state,action.target,0,action.seed,{party});
+        const losses=result.loss.map((n,i)=>party&(1<<i)?n:'—');
+        const line=body.insertRow();
+        for(const value of [phase?'段階'+phase:'段階0（0枠完了）',result.cancelled?'対象不在で中止':'実行',
+          losses.join(' / '),result.damageSeed+'回',(result.hitSeed-action.seed)+'回'])line.insertCell().textContent=value;
+      }
+    }
+    panel.append(status,table);
+    render();
+    return panel;
   }
   function enemyView(data) {
     out.append(element('h2','敵 '+hex(data.id)+' · '+data.name),

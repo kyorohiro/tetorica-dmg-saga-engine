@@ -4813,3 +4813,48 @@ test('Local SM83: Defense System FD isolates speed, magic and defense',local,asy
     for(const speed of [99,130,148,227])check(1,value,speed,99,50);
   }
 });
+
+test('Local SM83: Defense System FD checks the reserved target before group damage',local,async()=>{
+  const {enemyAction,defenseLoss}=await import('../docs/viewer/enemies.mjs');
+  const {ram,rom,call,done,blank,select}=await defenseTrial();
+  const enemy=enemyRecord(rom,255);
+  function knockOut(mask){
+    for(let i=0;i<5;i++)if(!(mask&(1<<i))){
+      ram[0xd001+i*256]=0;
+      ram.set([128,0,0],0xd040+i*256);
+    }
+  }
+  for(const phase of [0,1,2]){
+    const state={phase,totals:Array(4).fill(phase?1001:0)};
+    for(const seed of [0,1,2,6,15,255]){
+      for(let before=1;before<=31;before++){
+        ram.set(blank);
+        call.restore(select);
+        ram[0xcfc0]=phase;
+        if(phase){
+          ram[0xcfcf]=4;
+          ram.fill(1,0xcfcb,0xcfcf);
+          for(let i=0;i<4;i++)ram.set([233,3],0xcfc3+i*2);
+        }
+        if(phase===2)ram.set([136,19],0xd541);
+        ram[0xc0a5]=ram[0xc0a6]=seed;
+        knockOut(before);
+        call(0x4361);
+        const action=enemyAction(rom,enemy,seed,{party:before});
+        assert.deepEqual([ram[0xd543],ram[0xd545],ram[0xc0a6]],[0xfd,action.target,action.seed]);
+        const reserved=ram.slice(),registers=call.save();
+        for(let party=before;party;party=(party-1)&before){
+          ram.set(reserved);
+          call.restore(registers);
+          knockOut(party);
+          const result=defenseLoss(rom,state,action.target,seed,action.seed,{party});
+          assert.throws(()=>call(0x417b),e=>e===done);
+          const hp=Array.from({length:5},(_,i)=>ram[0xd041+i*256]+256*ram[0xd042+i*256]);
+          assert.deepEqual([hp,ram[0xc0a5],ram[0xc0a6],ram[0xd545]],
+            [result.loss.map((n,i)=>party&(1<<i)?999-n:0),result.damageSeed,result.hitSeed,action.target],
+            JSON.stringify({phase,seed,before,party}));
+        }
+      }
+    }
+  }
+});

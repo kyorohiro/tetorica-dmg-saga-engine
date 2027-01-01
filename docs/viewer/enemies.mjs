@@ -133,16 +133,18 @@ export const defenseExamples=[
   {id:0x6d,hits:[377,351,333,330,321]}
 ];
 
-// FD only for prepareDefenseParty's five living members with enemy stats 99.
+// FD only for prepareDefenseParty's five slots with enemy stats 99.
 // damageSeed and hitSeed are C0A5/C0A6 immediately before the enemy acts.
-export function defenseLoss(rom,state,target,damageSeed,hitSeed,{speed=99,defense=99}={}) {
+export function defenseLoss(rom,state,target,damageSeed,hitSeed,{speed=99,defense=99,party=31}={}) {
   const draw=()=>rom[0x3c000+(damageSeed=(damageSeed+1)&255)];
   const loss=Array(5).fill(0);
   let missed=false,threshold=null,roll=null;
+  // The reserved target gates even the two party-wide attacks.
+  if(!(party&(1<<target)))return {loss,missed,damageSeed,hitSeed,threshold,roll,cancelled:true};
   if(state.phase===0){
     let total=0;
     for(const n of state.totals)if(n<=1000)total+=30+draw()%31;
-    loss.fill(total);
+    for(let i=0;i<5;i++)if(party&(1<<i))loss[i]=total;
   }else if(state.phase===1){
     hitSeed=(hitSeed+1)&255;
     threshold=Math.max(0,97-((2*Math.max(0,speed-99))&255));
@@ -150,9 +152,9 @@ export function defenseLoss(rom,state,target,damageSeed,hitSeed,{speed=99,defens
     missed=roll>threshold;
     if(!missed)loss[target]=Math.max(0,495+draw()%100-5*defense);
   }else{
-    for(let i=0;i<5;i++)loss[i]=9*(11+2*(draw()%31));
+    for(let i=0;i<5;i++)if(party&(1<<i))loss[i]=9*(11+2*(draw()%31));
   }
-  return {loss,missed,damageSeed,hitSeed,threshold,roll};
+  return {loss,missed,damageSeed,hitSeed,threshold,roll,cancelled:false};
 }
 
 // Each preceding attack in the seed-0 examples consumes one damage draw.

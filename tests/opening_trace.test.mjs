@@ -729,3 +729,49 @@ test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks'
     assert.deepEqual(trace(0,0,speed).summary,[12884+15*delay,delay?15:0,0,15*delay]);
   }
 });
+
+test('Rev 0 dialogue 01:E8: event 4A fixes text waits until startup clears RAM',localTrace,async()=>{
+  const {gb,memory}=await fixedSpeaker();
+  const ram=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const settings=()=>[ram[0x765],ram[0x31b]];
+  const changes=[];
+  let previous=settings(),entries=0,waits=0,maskWrites=0;
+  assert.deepEqual(previous,[0,6]);
+  for(let f=12857;f<=26400;f++){
+    const a=Number(f>=12862&&(f-12862)%12<6);
+    gb.begin_frame(f>=13000&&f<14000?a|2:a);
+    for(let i=0;;i++){
+      const pc=gb.step();
+      if(pc<0)break;
+      assert.ok(i<100000);
+      // Substitute only the dialogue ID at the initial speaker's event dispatch.
+      if(f===12864&&pc===0x30d2){
+        assert.equal(ram[0x442],8);
+        ram[0x442]=0xe8;
+      }
+      if(pc===0x1487)maskWrites++;
+      if(pc===0x8ef){
+        assert.deepEqual(settings(),[3,6]);
+        assert.equal(waits,12*entries);
+        entries++;
+      }
+      if(pc===0x912)assert.fail('B extended a masked wait');
+      if(pc===0x916)waits++;
+      if(previous[0]!==ram[0x765]||previous[1]!==ram[0x31b]){
+        previous=settings();
+        changes.push([f,pc,...previous]);
+      }
+      if([0xc28,0xcc2,0x200,0x23b].includes(pc))changes.push([f,pc,...settings()]);
+      if(pc===0x679b&&gb.rom_bank()===1){
+        assert.deepEqual([maskWrites,entries,waits],[1,643,7716]);
+        assert.deepEqual(changes,[
+          [12867,0x1487,3,6],[25438,0xc28,3,6],[25732,0xcc2,3,6],
+          [25745,0x200,3,6],[25745,0x76,3,0],[25746,0x76,0,0],
+          [25747,0x23b,0,0],[26317,0x679b,0,6]
+        ]);
+        return;
+      }
+    }
+  }
+  assert.fail('Ending did not return to startup defaults');
+});

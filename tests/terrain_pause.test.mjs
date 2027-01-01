@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -155,6 +155,31 @@ test('Companion state selects an extra panel and only replaces its own eight til
   assert.deepEqual(v,new Uint8Array(8192).fill(123,512,640));
   images[0x2b77]=64;
   assert.throws(()=>loadPartyPortraits(files,v,panel),/image index/);
+});
+
+test('Menu portrait phase follows the menu clock and respects stationary poses',()=>{
+  const table=new Uint8Array(16384),poses=table.slice(),images=table.slice();
+  const files=new Map([['banks/0F.bin',table],['banks/01.bin',poses],['banks/0D.bin',images]]);
+  table.set([3,2,1,0,4,5,6,7],0x238);
+  table[0x240]=0xc0;
+  table[0x244]=0x88;
+  images[0x2b77]=3;
+  poses[0x303]=1;
+  const records=menuActors(files,{portraits:[0,7],statuses:[0,12],
+    positions:[3,6,5,6],portraitOffset:0});
+  assert.deepEqual([...records],[0xc0,0,16,64,0x89,5,32,64]);
+  table.set([11,9],0x230);
+  table[0x200]=3;
+  table[0x218]=0x22;
+  table[0x204]=1;
+  const clock={count:0,phase:0};
+  for(let i=1;i<=32;i++){
+    const phase=advanceMenuPose(clock);
+    assert.equal(phase,(i>>4)&1);
+    const oam=menuPortraitOam(files,records,phase);
+    assert.deepEqual([...oam.slice(0,4)],phase?[27,74,2,32]:[27,73,3,0]);
+    assert.deepEqual([...oam.slice(16,20)],[43,73,9,16]);
+  }
 });
 
 // Only count Window cells on screen. Other cells contain tile backup data.
@@ -323,6 +348,47 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       const at=0x1c07+32*row;
       assert.deepEqual(video.slice(at,at+13),predicted.slice(at,at+13),'party row '+row);
     }
+  }
+  const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
+  for(const [state,flags] of [[0,0],[0xa0,0],[0xa0,1],[0,2],[0xa0,4],[0,8],
+    [0xa0,16],[0,32],[0xa0,64],[0,128],[0xa0,255],[0,0x13]]){
+    memory.set(seed);
+    for(let f=12857;f<12908;f++)assert.ok(gb.frame(openingButtons(f)));
+    ram.copyWithin(0x280,0x200,0x220);
+    ram[0x2f6]=state;
+    for(const [i,id] of [0xf0,0xf4,0xf5,0xe1,0xea].entries())ram[0x204+i*32]=id;
+    ram[0x206]=flags;
+    const records=new Uint8Array(state?20:16);
+    for(const panel of openingMenuPanels(files,8,ram)){
+      const party=openingPartyPanel(files,ram,panel);
+      if(party)records.set(menuActors(files,party),party.portraitOffset/32);
+    }
+    let clock,checks=0,first,back;
+    const phases=new Set();
+    for(let age=0;age<=150;age++){
+      gb.begin_frame(age<6?8:age>=140&&age<145?2:0);
+      let pc;
+      while((pc=gb.step())>=0){
+        if(pc===0x1785){
+          clock??={count:ram[0x7c6],phase:ram[0x7c7]};
+          advanceMenuPose(clock);
+        }
+        if(pc!==0xff80||age<11)continue;
+        if(gb.dma_page()!==0xcc){back??=age;continue;}
+        if(age<32){assert.equal(oam[0],0);continue;}
+        first??=age;
+        const size=state&&age<37?16:records.length;
+        assert.deepEqual(ram.slice(0x7a6,0x7a6+size),records.slice(0,size));
+        assert.deepEqual([ram[0x7c6],ram[0x7c7]],[clock.count,clock.phase]);
+        const expected=menuPortraitOam(files,records.subarray(0,size),clock.phase);
+        assert.deepEqual(oam.slice(0,expected.length),expected,'age '+age+' flags '+flags);
+        if(size===16)assert.equal(oam[64],0);
+        phases.add(clock.phase);
+        checks++;
+      }
+    }
+    assert.deepEqual([first,back,phases.size],[32,147,2]);
+    assert.ok(checks>90);
   }
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});

@@ -357,7 +357,7 @@ export function openingPartyPanel(files,ram,{address,width,height,x,y}){
   if(width!==13||height!==2*count+2||bank?.length!==16384||table?.length!==16384||ram.length<=0x2a0)
     throw RangeError('unsupported party layout');
   const tiles=menuFrame(width,height),positions=[];
-  const portraits=[];
+  const portraits=[],statuses=[];
   let pc=address-0x4000+4;
   function expect(cmd){
     if(bank[pc++]!==cmd)throw RangeError('unsupported party command');
@@ -381,7 +381,9 @@ export function openingPartyPanel(files,ram,{address,width,height,x,y}){
     positions.push(y+row,x-1);
     expect(1);
     expect(8);
-    portraits.push(ram[member()+4]);
+    const actor=member();
+    portraits.push(ram[actor+4]);
+    statuses.push(ram[actor+6]);
     expect(3);
     for(let col=3;col<=6;col++)menuGlyph(tiles,table,width,top+col,bank[pc++]);
     expect(0x24);
@@ -398,7 +400,7 @@ export function openingPartyPanel(files,ram,{address,width,height,x,y}){
     hp(bottom+9,9);
     expect(i===count-1?0:6);
   }
-  return {tiles,positions,portraits,portraitOffset:companion?0x200:0};
+  return {tiles,positions,portraits,statuses,portraitOffset:companion?0x200:0};
 }
 
 // 08 copies only the first eight tiles of the field image per display row.
@@ -412,6 +414,51 @@ export function loadPartyPortraits(files,vram,panel){
     if(!(image<64))throw RangeError('party image index');
     vram.set(tiles.subarray(image*256,image*256+128),start+128*i);
   });
+}
+
+// 00:0D3E and 00:1661. Each 08 adds a four-byte record at C7A6.
+// The first matching status bit in the priority table controls the pose.
+export function menuActors(files,panel){
+  const table=files.get('banks/0F.bin'),poses=files.get('banks/01.bin');
+  const images=files.get('banks/0D.bin');
+  const records=new Uint8Array(panel.portraits.length*4);
+  panel.portraits.forEach((id,i)=>{
+    let kind=0;
+    for(let j=0;j<8;j++){
+      const bit=table[0x238+j];
+      if(panel.statuses[i]&(1<<bit)){kind=bit+1;break;}
+    }
+    const slot=panel.portraitOffset/128+i;
+    const pose=poses[0x300+images[0x2b70+id]];
+    records.set([table[0x240+kind]|slot,pose===1?5:pose,
+      (panel.positions[i*2]-1)*8,(panel.positions[i*2+1]+2)*8],i*4);
+  });
+  return records;
+}
+
+// Advance once per 00:1785, including calls between screen refreshes.
+export function advanceMenuPose(clock){
+  clock.count=(clock.count+1)&15;
+  if(!clock.count)clock.phase^=1;
+  return clock.phase;
+}
+
+// 00:17AB. Produce only the portrait portion of CC00, excluding cursors.
+export function menuPortraitOam(files,records,phase){
+  const table=files.get('banks/0F.bin'),out=new Uint8Array(records.length*4);
+  for(let i=0;i<records.length;i+=4){
+    const flags=records[i],pose=records[i+1];
+    const moving=Boolean(phase&&(flags&64));
+    const layout=0x200+(moving?24:0)+(flags&16?12:0)+(pose&3)*4;
+    for(let q=0;q<4;q++){
+      const tile=table[layout+q],at=i*4+q*4;
+      out[at]=records[i+2]+table[0x230+q*2];
+      out[at+1]=records[i+3]+table[0x231+q*2]+(moving&&!(pose&4)?1:0);
+      out[at+2]=(flags&7)*8+(tile&15);
+      out[at+3]=(flags&8)*2|(tile&0xf0);
+    }
+  }
+  return out;
 }
 
 // 0B:72AB only. The marker records a row/column pair without printing.

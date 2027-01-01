@@ -86,8 +86,8 @@ function selectMap(m) {
   $('#map').textContent = '07:'+hex(m.address);
   $('#refs').textContent = '移動先　'+m.refs.join('　');
   $('#mapImages summary').textContent=m.enabled
-    ? 'NPC 画像 · '+m.images.length+' 枚 · '+m.images.length*256+' バイト'
-    : 'NPC 画像 · 番号列なし';
+    ? 'NPC 画像 · マップ専用 '+m.images.length+' 枚 · '+m.images.length*256+' バイト'
+    : 'NPC 画像 · 初期配置なし';
   $('#mapImages div').replaceChildren();
   if(m.enabled){
     $('#mapImages div').append('画像番号列 07:'+hex(m.imageAddress));
@@ -96,7 +96,13 @@ function selectMap(m) {
       line.textContent='画像枠 '+(i+1)+' · $'+hex(image)+' → VRAM $'+hex(0x8100+i*256);
       $('#mapImages div').append(line);
     });
-  }else $('#mapImages div').textContent='このマップでは NPC 配置が無効です。';
+    const shared=m.rows.filter(r=>r.imageSlot===7).length;
+    if(shared){
+      const line=document.createElement('div');
+      line.textContent='共通枠 7 · $3F → VRAM $8700（配置候補 '+shared+' 件）';
+      $('#mapImages div').append(line);
+    }
+  }else $('#mapImages div').textContent='初期配置フラグが OFF のため、画像番号列と配置候補を読み取りません。';
   $('#controls').replaceChildren();
   const seen = new Set();
   const checks = [];

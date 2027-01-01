@@ -326,3 +326,67 @@ test('Rev 0 opening: each map image adds two frames to menu return',localTrace,a
     }
   }
 });
+
+test('Rev 0 opening: placement flag gates graphics reload but not the later placement scan',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const image=project.assemble();
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const cart=new Uint8Array(gb.memory.buffer,gb.image(),image.length);
+  const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  const {address,imageAddress}=project.files.get('maps/4833.json');
+  const header=6*0x4000+address, list=6*0x4000+imageAddress;
+  const points=new Set([0x338a,0x363f,0x3652,0x366f,0x3397,0x343d,0xcd3,0x1909,0x333c,0x3368,
+    0x31d9,0x31dd,0x31df,0x31f2,0x31f6,0x31f9,0x31fc,0x1f23,0x31ff,0x3249,0x344b]);
+  function trace(input){
+    gb.begin_frame(input);
+    const pcs=[];
+    for(let i=0;;i++){
+      const pc=gb.step();
+      if(pc<0)return pcs;
+      assert.ok(i<100000);
+      if(points.has(pc))pcs.push(pc);
+    }
+  }
+  const refresh=[0xcd3,0x1909,0x333c];
+  // Unmodified map loads five graphics before the same event command.
+  cart.set(image);
+  assert.ok(gb.boot());
+  for(let f=1;f<=12860;f++){
+    const input=openingButtons(f);
+    if(f===12857)assert.deepEqual(trace(input).slice(0,3),refresh);
+    else if(f===12859)assert.deepEqual(trace(input).slice(0,2),[0x3368,0x3397]);
+    else assert.ok(gb.frame(input));
+  }
+  assert.equal(fieldSnapshot(gb).slots.length,4);
+  for(const button of [8,4]){
+    for(const [enabled,empty] of [[true,true],[false,true],[false,false]]){
+      cart.set(image);
+      assert.ok(gb.boot());
+      for(let f=1;f<13200;f++){
+        // After boot, before the map header is read. No change to Files or WRAM.
+        if(f===12775){
+          if(!enabled)cart[header+3]&=0x7f;
+          if(empty)cart.fill(255,list,list+2); // terminate both lists
+        }
+        const input=openingButtons(f,12908,button);
+        if(f===12816){
+          assert.deepEqual(trace(input),enabled?[0x338a,0x363f,0x3652,0x3397,0x343d]:[0x338a,0x343d]);
+          assert.equal(fieldSnapshot(gb).slots.length,0);
+        }else if(f===12847){
+          assert.deepEqual(trace(input).slice(0,3),refresh);
+        }else if(f===12849){
+          assert.deepEqual(trace(input).slice(0,2),[0x3368,0x3397]);
+        }else assert.ok(gb.frame(input));
+      }
+      assert.equal(ram[0x452],enabled?128:0);
+      assert.equal(fieldSnapshot(gb).slots.length,empty?0:4);
+      const branch=button===8?[0x31f2,0x31f6]:[0x31d9,0x31dd,...(enabled?[0x31df]:[])];
+      for(let f=0;f<=15;f++){
+        const path=trace(f<5?2:0);
+        if(f===13)assert.deepEqual(path,[...branch,...(enabled?[0x31f9,0x363f,0x3652]:[]),0x31fc,0x1f23]);
+        else assert.deepEqual(path,f===15?[0x31ff,0x3249,0x344b]:[]);
+      }
+    }
+  }
+});

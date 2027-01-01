@@ -55,3 +55,7 @@ export function nativeOpening(t,{cells,terrain,attributes,actors},div){
 export function nativeSprites(t,frames){
   return execFileSync(build(t),['oam'],{input:Buffer.concat(frames)});
 }
+
+export function nativeScroll(t,frames){
+  return execFileSync(build(t),['pixels'],{input:Buffer.concat(frames)});
+}

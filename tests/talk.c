@@ -2,6 +2,15 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='p'){
+        uint8_t ram[8192],scroll[2];
+        while(fread(scroll,1,2,stdin)==2){
+            if(fread(ram,1,sizeof ram,stdin)!=sizeof ram)return 1;
+            npc_scroll(ram,scroll[0],scroll[1]);
+            if(fwrite(ram,1,512,stdout)!=512)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='o'){
         uint8_t ram[8192];
         NpcSprite rows[16];

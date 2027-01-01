@@ -182,3 +182,16 @@ export function assignNpcSprites(ram){
   ram[0x47f]=offset;
   return rows;
 }
+
+// 00:35DC. Apply after building both sprite buffers, before their transfer.
+export function scrollNpcSprites(ram,scrollY,scrollX){
+  const direction=ram[0x43d];
+  if(!direction)return;
+  const horizontal=direction>=3;
+  const phase=(horizontal?scrollX+8:scrollY)&15;
+  const delta=((16-phase)&15)-(direction===2||direction===3?16:0);
+  for(let i=16+Number(horizontal);i<ram[0x47f];i+=4){
+    ram[i]+=delta;
+    ram[256+i]+=delta;
+  }
+}

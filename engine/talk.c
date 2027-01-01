@@ -244,3 +244,16 @@ unsigned npc_sprites(uint8_t ram[8192], NpcSprite rows[16]){
     ram[0x47f]=offset;
     return count;
 }
+
+void npc_scroll(uint8_t ram[8192], uint8_t scroll_y, uint8_t scroll_x){
+    unsigned direction=ram[0x43d];
+    if(!direction)return;
+    unsigned horizontal=direction>=3;
+    unsigned phase=(horizontal ? scroll_x+8u : scroll_y)&15;
+    int delta=(16-phase)&15;
+    if(direction==2 || direction==3)delta-=16;
+    for(unsigned i=16+horizontal;i<ram[0x47f];i+=4){
+        ram[i]+=delta;
+        ram[256+i]+=delta;
+    }
+}

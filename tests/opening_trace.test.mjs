@@ -474,3 +474,64 @@ test('Rev 0 event 10: bit 7 is cleared in address order even outside NPC rows',l
   assert.equal(cleared,4096);
   assert.deepEqual(map,terrain);
 });
+
+test('Rev 0 event 10: held direction resumes but talking needs a fresh A press',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  // Inclusive input intervals. Expected first free step and first 01:08 reservation.
+  const trials=[
+    [[],0,0],
+    [[[12857,12859]],0,0],
+    [[[12857,12861]],0,0],
+    [[[12857,12862]],12863,0],
+    [[[12857,12867]],12863,0],
+    [[[12861,12862]],12863,0],
+    [[[12862,12863]],12864,12864],
+    [[[12863,12867]],12865,12865],
+    [[[12857,12859],[12861,12867]],12863,0],
+    [[[12857,12859],[12862,12867]],12864,12864]
+  ];
+  for(const front of [false,true]){
+    if(front)Object.assign(project.files.get('npc/4833.json')[0],{x:31,y:20});
+    const image=project.assemble();
+    new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+    assert.ok(gb.boot());
+    // Suppress the usual scripted Down so that only the test inputs reach the field.
+    for(let f=1;f<12857;f++)assert.ok(gb.frame(f<=12840?openingButtons(f):0));
+    const memory=new Uint8Array(gb.memory.buffer),snapshot=memory.slice();
+    const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    for(const button of front?[128,1]:[128]){
+      for(const [intervals,step,talk] of trials){
+        memory.set(snapshot);
+        const label=JSON.stringify({front,button,intervals});
+        const changes=[],searches=[];
+        let firstCheck=0,firstStep=0,reserved=0,flags=gb.input_flags();
+        assert.equal(flags,0);
+        for(let f=12857;f<=12870;f++){
+          gb.begin_frame(intervals.some(([a,b])=>a<=f&&f<=b)?button:0);
+          for(let i=0;;i++){
+            const pc=gb.step();
+            if(pc<0)break;
+            assert.ok(i<100000);
+            if(flags!==gb.input_flags()){
+              flags=gb.input_flags();
+              changes.push([f,pc,flags]);
+            }
+            if(pc===0x3039)firstCheck||=f;
+            if(pc===0x3071)searches.push(f);
+            if(pc===0x3183)assert.equal(ram[0x151f]>>7,Number(front),label);
+          }
+          const state=fieldSnapshot(gb);
+          if(state.y===20)firstStep||=f;
+          if(state.type===1&&state.event===8)reserved||=f;
+        }
+        assert.deepEqual(changes,intervals.flatMap(([a,b])=>[[a+1,0x1761,button],[b+1,0x1761,0]]),label);
+        assert.equal(firstCheck,12863,label);
+        assert.equal(firstStep,front?0:step,label);
+        assert.equal(reserved,button===1?talk:0,label);
+        assert.deepEqual(searches,button===1&&talk?[talk]:[],label);
+      }
+    }
+  }
+});

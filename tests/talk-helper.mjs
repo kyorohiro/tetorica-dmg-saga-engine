@@ -82,3 +82,10 @@ export function nativeTerrainTiles(t,files,requests){
   const input=Buffer.concat([files.get('banks/07.bin').subarray(0x3800),files.get('banks/02.bin'),...requests]);
   return execFileSync(build(t),['G'],{input});
 }
+
+export function nativeBackground(t,terrain,requests){
+  const input=[terrain];
+  for(const {x,y,offset=0,layer=0,strip='view',before} of requests)
+    input.push(Buffer.of(x,y,offset&255,offset>>8,layer,['view','row','column'].indexOf(strip)),before);
+  return execFileSync(build(t),['B'],{input:Buffer.concat(input)});
+}

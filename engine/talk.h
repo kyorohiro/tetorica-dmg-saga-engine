@@ -55,4 +55,7 @@ typedef struct {
 int npc_opening(uint8_t ram[8192], uint8_t div, const uint8_t cells[4096],
                 const uint8_t terrain[4096], const uint8_t attr[32],
                 const NpcPlacement *actors, unsigned count);
+/* offset relative to 9800, strip 0 = view, 1 = row, 2 = column. */
+int place_background(uint8_t bg[1024],const uint8_t terrain[4096],uint8_t x,uint8_t y,
+                     unsigned offset,unsigned layer,unsigned strip);
 #endif

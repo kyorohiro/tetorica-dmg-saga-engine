@@ -316,3 +316,23 @@ export function scrollTerrainRow(vram,cursor,speed){
   }
   return cursor===14?32:cursor===46?0:cursor+2;
 }
+
+// 20DB, 2104/212C and 2155/2178. Use terrain before exits and actors
+// replace cell values. x/y are byte coordinates, offset is relative to 9800.
+export function placeBackground(bg,terrain,{x,y,offset=0,layer=0,strip='view'}){
+  if(bg.length!==1024||terrain.length!==4096||![0,32].includes(layer)||
+     !['view','row','column'].includes(strip)||!Number.isInteger(offset)||
+     offset<0||offset>=1024||(offset&33))throw RangeError('background');
+  for(let j=0;j<(strip==='row'?1:9);j++){
+    for(let i=0;i<(strip==='column'?1:11);i++){
+      const sx=(x+i)&255,sy=(y+j)&255;
+      const cell=sx<64&&sy<64?terrain[sy*64+sx]:0;
+      const tile=((cell&32)===layer?cell&31:layer?1:2)*4;
+      const p=((offset+j*64)&992)|((offset+i*2)&31);
+      bg[p]=tile;
+      bg[p+1]=tile+1;
+      bg[p+32]=tile+2;
+      bg[p+33]=tile+3;
+    }
+  }
+}

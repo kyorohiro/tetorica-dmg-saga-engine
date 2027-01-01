@@ -359,3 +359,17 @@ unsigned scroll_terrain_row(uint8_t block[64],unsigned cursor,unsigned speed){
     }
     return cursor==14?32:cursor==46?0:cursor+2;
 }
+
+int place_background(uint8_t bg[1024],const uint8_t terrain[4096],uint8_t x,uint8_t y,
+                     unsigned offset,unsigned layer,unsigned strip){
+    if(offset>=1024 || (offset&33) || (layer!=0 && layer!=32) || strip>2)return 0;
+    unsigned width=strip==2?1:11,height=strip==1?1:9;
+    for(unsigned j=0;j<height;j++)for(unsigned i=0;i<width;i++){
+        uint8_t sx=x+i,sy=y+j;
+        unsigned cell=sx<64 && sy<64?terrain[sy*64+sx]:0;
+        unsigned tile=((cell&32)==layer?cell&31:layer?1:2)*4;
+        unsigned p=((offset/32+2*j)%32)*32+(offset+2*i)%32;
+        for(unsigned k=0;k<4;k++)bg[p+32*(k/2)+k%2]=tile+k;
+    }
+    return 1;
+}

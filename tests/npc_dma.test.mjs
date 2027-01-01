@@ -2,10 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
-import {loadTerrainTiles,scrollTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {openingField,placeBackground,loadTerrainTiles,scrollTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
-import {nativePages,nativeTerrainTiles} from './talk-helper.mjs';
+import {nativeBackground,nativePages,nativeTerrainTiles} from './talk-helper.mjs';
 
 function packet(r){
   const page=r[0x7df],start=(page-0xc0)*256;
@@ -56,6 +56,14 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   const terrain=new Uint8Array(8192);
   assert.ok(loadTerrainTiles(project.files,'4833',terrain));
   const set=project.files.get('maps/4833.json').terrain.set;
+  const field=openingField(project.files);
+  const bg=new Uint8Array(1024).fill(255),requests=[];
+  function place(args){
+    requests.push({...args,before:bg.slice()});
+    placeBackground(bg,field.terrain,args);
+  }
+  const x=field.player.x-5,y=field.player.y-4;
+  place({x,y});
   let cursor=0;
   function renderLeader(){
     input=r.slice();
@@ -79,7 +87,9 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       if(pc===0x221c){
         assert.deepEqual(terrain.subarray(0x17c0,0x1800),video.subarray(0x17c0,0x1800),'rotation frame '+f);
       }
+      if(pc===0x2103)assert.deepEqual(bg,video.slice(0x1800,0x1c00),'initial view');
       if(f<12863)continue;
+      if(pc===0x2033)place({x,y:y+9,offset:9*64,strip:'row'});
       if(pc===0xff80&&f>12863){
         transfers++;
         displayed=pending.subarray(2);
@@ -114,6 +124,8 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       assert.ok([0xc3,0xe3].includes(regs[0]));
       assert.equal(regs[11],7);
       const vram=video.slice();
+      assert.deepEqual(bg,video.slice(0x1800,0x1c00),'BG frame '+f);
+      vram.set(bg,0x1800);
       vram.set(terrain.subarray(0x1000,0x1800),0x1000);
       assert.deepEqual(vram.subarray(0x1000,0x1800),video.subarray(0x1000,0x1800),'terrain frame '+f);
       terrainRequests.push(Buffer.of(set,speeds.length,...speeds));
@@ -133,6 +145,8 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
     else if(f>12863)assert.equal(transfers,1);
   }
   lcd.finish(97);
+  assert.equal(requests.length,2);
+  assert.deepEqual(nativeBackground(t,field.terrain,requests),Buffer.concat([requests[1].before,bg]));
   assert.ok(speeds.length>0&&speeds.length<256);
   assert.deepEqual(nativeTerrainTiles(t,project.files,terrainRequests),Buffer.concat(terrainExpected));
   assert.deepEqual(updates,[12863,...Array.from({length:32},(_,i)=>12879+i)]);

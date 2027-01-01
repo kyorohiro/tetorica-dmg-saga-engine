@@ -2,6 +2,16 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='B'){
+        uint8_t terrain[4096],bg[1024],args[6];
+        if(fread(terrain,1,sizeof terrain,stdin)!=sizeof terrain)return 1;
+        while(fread(args,1,sizeof args,stdin)==sizeof args){
+            if(fread(bg,1,sizeof bg,stdin)!=sizeof bg)return 1;
+            if(!place_background(bg,terrain,args[0],args[1],args[2]+256*args[3],args[4],args[5]))return 1;
+            if(fwrite(bg,1,sizeof bg,stdout)!=sizeof bg)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='G'){
         uint8_t lists[2048],bank[16384],tiles[2048],args[2];
         if(fread(lists,1,sizeof lists,stdin)!=sizeof lists ||

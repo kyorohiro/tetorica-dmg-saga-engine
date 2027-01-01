@@ -449,3 +449,34 @@ export function northExitFrame(frame,initialCounter,route='out'){
   return {palette:fieldPalette(limit),page:0xc0+((counter>>4)&1),dma,
     destination:frame>=resume,npcs:frame>=resume+30};
 }
+
+// Rev 0 opening, starting with the first field pass. The terrain update
+// precedes input. Dialogue returns at the start of a pass, menus mid-pass.
+export function openingTerrainClock(){
+  return {phase:'field',opening:true,remaining:0};
+}
+
+// Actions are accepted field requests, not raw button masks. Menu return
+// covers cancelling the initial Start/Select page with B, without a selection.
+export function terrainFrame(clock,{talk=false,returned=false,menu=false,cancel=false,images=0}={}){
+  const update=clock.phase==='field';
+  if(clock.opening){
+    clock.opening=false;
+    clock.phase='delay';
+    clock.remaining=5;
+  }else if(clock.phase==='delay'){
+    if(--clock.remaining===0)clock.phase='field';
+  }else if(clock.phase==='talk'){
+    if(returned)clock.phase='field';
+    return returned;
+  }else if(clock.phase==='menu'){
+    if(cancel){
+      if(!Number.isInteger(images)||images<0||images>6)throw RangeError('NPC image count');
+      // From first filtered B until 31FF, including the leader reload.
+      clock.remaining=13+2*images;
+      clock.phase='delay';
+    }
+  }else if(menu)clock.phase='menu';
+  else if(talk)clock.phase='talk';
+  return update;
+}

@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {lcdComparison} from './lcd-helper.mjs';
-import {fieldCamera,advanceCamera,openingField,placeBackground,loadTerrainTiles,animateTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {openingTerrainClock,terrainFrame,fieldCamera,advanceCamera,openingField,placeBackground,loadTerrainTiles,animateTerrainRow,loadNpcTiles,loadSharedTiles,loadLeaderTiles,drawLeaderSprites,drawNpcSprites,scrollNpcSprites,prepareSpritePage} from '../docs/reference/field.mjs';
+import {openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeBackground,nativePages,nativeTerrainTiles} from './talk-helper.mjs';
@@ -64,6 +65,7 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
   }
   const camera=fieldCamera(field.player),{x,y}=camera;
   place({x,y});
+  const clock=openingTerrainClock(),inputState=openingInput();
   let cursor=0;
   function renderLeader(){
     input=r.slice();
@@ -81,7 +83,7 @@ test('Rev 0: compare prepared pages with DMA through walking, wrap and dialogue'
       if(edge)place(edge);
     }
     gb.begin_frame(buttons);
-    const animate=f===12857||(f>=12863&&f<12911);
+    const animate=f>=12857&&terrainFrame(clock,{talk:requestTalk(inputState,sampleInput(inputState,buttons))});
     const mode=project.files.get('maps/4833.json').terrainAnimation;
     if(animate){
       speeds.push(mode);

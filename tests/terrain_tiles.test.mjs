@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {terrainFrame,openingTerrainClock,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeTerrainTiles} from './talk-helper.mjs';
@@ -96,12 +96,13 @@ test('Rev 0: header bits select row exchange or rotation for two full passes',
     const v=new Uint8Array(8192);
     assert.ok(loadTerrainTiles(files,'4833',v));
     let cursor=0,count=0;
+    const clock=openingTerrainClock();
     for(let f=12802;f<=12893;f++){
       gb.begin_frame(openingButtons(f,12908));
       let pc,calls=0;
       while((pc=gb.step())>=0)if(pc===0x21ea)calls++;
       assert.equal(ram[0x456],mode);
-      const update=f===12857||f>=12863;
+      const update=f>=12857&&terrainFrame(clock);
       assert.equal(calls,+update);
       if(!update)continue;
       cursor=animateTerrainRow(v,cursor,mode);

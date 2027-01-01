@@ -113,15 +113,19 @@ for(const [i,name] of ['A','B','Select','Start','→','←','↑','↓'].entries
 }
 
 $('#opening').onclick=async()=>{
-  const aStart=Number($('#openingTalk').value);
+  const choice=$('#openingTalk').value;
+  const menu=choice==='Start'||choice==='Select';
+  const button=menu?(choice==='Start'?8:4):1;
+  const action=menu?choice:'A';
+  const aStart=menu?12908:Number(choice);
   const finish=aStart?talkFrame:endFrame;
-  if(!confirm('セーブを消去して Files から再起動し、冒頭を早送りしますか？ 最後の入力は'+(aStart?'下 → A（'+aStart+'）':'下')+'です。'))return;
+  if(!confirm('セーブを消去して Files から再起動し、冒頭を早送りしますか？ 最後の入力は'+(aStart?'下 → '+action+'（'+aStart+'）':'下')+'です。'))return;
   const token=++generation;
   setBusy(true);
   try {
     boot();
     for(let frame=1;frame<=finish;frame++){
-      const ptr=gb.frame(openingButtons(frame,aStart));
+      const ptr=gb.frame(openingButtons(frame,aStart,button));
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
       if(frame%360===0||frame===finish){
         draw(ptr);
@@ -141,7 +145,9 @@ $('#opening').onclick=async()=>{
     $('#gameStatus').textContent+=y===19?' · 移動なし':' · 下に1歩';
     const link=$('#openingEvent');
     link.hidden=true;
-    if(aStart){
+    if(menu){
+      $('#gameStatus').textContent+=' · '+action+' 開始 '+aStart;
+    }else if(aStart){
       const events=project.files.get('events/'+map+'.json');
       const matches=events.filter(e=>e.source==='NPC'&&e.type===type&&e.number===event);
       const hex=n=>n.toString(16).padStart(2,'0').toUpperCase();
@@ -155,7 +161,10 @@ $('#opening').onclick=async()=>{
       }
     }
     $('#walkLog').hidden=true;
-    $('#finishTalk').hidden=!(aStart&&type===1&&event===8&&slots.some(s=>s.slot===0&&s.type===type&&s.event===event));
+    const compare=$('#finishTalk');
+    compare.dataset.mode=menu?'menu':'talk';
+    compare.textContent=(menu?'B で戻って':'会話を閉じて')+'4人の歩行を比較';
+    compare.hidden=!menu&&!(aStart&&type===1&&event===8&&slots.some(s=>s.slot===0&&s.type===type&&s.event===event));
     showSlots(slots,offsets);
     $('#openingResult').hidden=false;
   } catch(error) {
@@ -177,6 +186,7 @@ function showSlots(slots,offsets){
 }
 
 $('#finishTalk').onclick=()=>{
+  const menu=$('#finishTalk').dataset.mode==='menu';
   const log=$('#walkLog');
   const rows=log.querySelector('tbody');
   rows.replaceChildren();
@@ -194,27 +204,35 @@ $('#finishTalk').onclick=()=>{
       cell.textContent='('+slot.x+', '+slot.y+') ['+dx+', '+dy+']';
     }
   };
-  record(talkFrame,'会話中',fieldSnapshot(gb));
+  const before=fieldSnapshot(gb);
+  record(talkFrame,menu?'メニュー中':'会話中',before);
   let releasedAt,arrived=false;
-  for(let f=talkFrame+1;f<=13240;f++){
-    const ptr=gb.frame(f>=13200&&f<13204?1:0);
+  const limit=menu?13260:13240;
+  for(let f=talkFrame+1;f<=limit;f++){
+    const ptr=gb.frame(f>=13200&&f<(menu?13205:13204)?(menu?2:1):0);
     if(!ptr){
       $('#gameStatus').textContent='フレーム待ちが上限を超えました。';
       return;
     }
     if(f<13199)continue;
     const state=fieldSnapshot(gb);
-    if(f===13199)record(f,'A 入力直前',state);
-    if(!releasedAt&&state.type===255&&state.event===255){
+    if(f===13199)record(f,menu?'B 入力直前':'A 入力直前',state);
+    const changed=menu&&state.slots.some(s=>{
+      if(s.slot>=4)return false;
+      const old=before.slots.find(v=>v.slot===s.slot);
+      const {dx,dy}=state.offsets[s.slot];
+      return old&&(old.x!==s.x||old.y!==s.y||before.offsets[s.slot].dx!==dx||before.offsets[s.slot].dy!==dy);
+    });
+    if(!releasedAt&&(menu?changed:state.type===255&&state.event===255)){
       releasedAt=f;
-      record(f,'予約解除',state);
+      record(f,menu?'位置変化':'予約解除',state);
     }
     const offset=state.offsets[0];
     if(releasedAt&&!arrived&&offset&&offset.dx===0&&offset.dy===0){
       arrived=true;
       if(f!==releasedAt)record(f,'枠0 補正なし',state);
     }
-    if((releasedAt&&f===releasedAt+24)||f===13240){
+    if((releasedAt&&f===releasedAt+(menu?25:24))||f===limit){
       record(f,'観測終了',state);
       draw(ptr);
       showSlots(state.slots,state.offsets);

@@ -30,14 +30,16 @@
 <div id="screen" hidden>
 <p>原作コードをエミュレーターで実行します。無音・セーブ保持なし。解析タブを開くと一時停止します。</p><button id="pause">一時停止</button> <button id="reboot">Files から再起動</button>
 <button id="opening" disabled>起動から最初の移動入力まで早送り</button>
-<label>下入力後の会話 <select id="openingTalk" disabled>
-<option value="0">A なし</option>
+<label>下入力後の操作 <select id="openingTalk" disabled>
+<option value="0">追加操作なし</option>
 <option value="12869">直後に A（12869）</option>
 <option value="12879">10 フレーム待って A（12879）</option>
 <option value="12880">11 フレーム待って A（12880）</option>
 <option value="12907">38 フレーム待って A（12907）</option>
 <option value="12908">39 フレーム待って A（12908）</option>
 <option value="12915">46 フレーム待って A（12915）</option>
+<option value="Start">39 フレーム待って Start（12908）</option>
+<option value="Select">39 フレーム待って Select（12908）</option>
 </select></label>
 <p id="gameStatus" role="status"></p><canvas id="lcd" width="160" height="144" tabindex="0" aria-label="原作画面"></canvas>
 <div id="pad"></div>
@@ -45,7 +47,7 @@
 <button id="finishTalk" hidden>会話を閉じて4人の歩行を比較</button>
 <div class="scroll" id="walkLog" hidden>
 <table><caption>マス座標 (X, Y) と移動補正 [横, 縦] px</caption>
-<thead><tr><th>フレーム</th><th>状態</th><th>枠0 · 会話相手</th><th>枠1</th><th>枠2</th><th>枠3</th></tr></thead>
+<thead><tr><th>フレーム</th><th>状態</th><th>枠0</th><th>枠1</th><th>枠2</th><th>枠3</th></tr></thead>
 <tbody></tbody></table></div></div>
 <p>方向キーで移動、Z で A、X で B、Enter で Start、Shift で Select。最初は A で決定します。</p><a href="../reference/LICENSE.txt">Peanut-GB · MIT</a>
 </div>

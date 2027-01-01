@@ -186,3 +186,54 @@ test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTra
   assert.deepEqual(replay(true,0),[]);
   for(const close of [13140,13200])assert.deepEqual(replay(true,close),baseline);
 });
+
+test('Rev 0 opening: Start and Select suspend all four slots until B returns to the field',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const image=project.assemble();
+  function replay(button,close){
+    new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+    assert.ok(gb.boot());
+    const r=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    const resume=button?(close?close+25:Infinity):12910;
+    const log=[];
+    let frozen;
+    for(let f=1;f<=Math.min(resume+95,13320);f++){
+      const input=close&&f>=close&&f<close+5?2:openingButtons(f,12908,button);
+      if(f<=12909){
+        assert.ok(gb.frame(input));
+        if(f===12909){
+          frozen=r.slice(0x600,0x640);
+          assert.deepEqual([1,17,33,49].map(i=>frozen[i]),[255,0,3,249]);
+        }
+        continue;
+      }
+      gb.begin_frame(input);
+      const calls=[];
+      for(let i=0;;i++){
+        const pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        if([0x3249,0x16b,0x344b].includes(pc))calls.push(pc);
+      }
+      const slots=r.slice(0x600,0x640);
+      if(f<resume){
+        assert.deepEqual(calls,[],String(f));
+        assert.deepEqual(slots,frozen,String(f));
+      }else{
+        assert.equal(calls[0],0x3249);
+        assert.equal(calls.at(-1),0x344b);
+        log.push({calls,slots});
+      }
+    }
+    return log;
+  }
+  const baseline=replay(0,0);
+  assert.equal(baseline.findIndex(row=>row.slots[17]!==0),25);
+  assert.deepEqual(replay(8,0),[]);
+  for(const [button,close] of [[8,13141],[4,13140],[8,13200],[4,13200]]){
+    assert.deepEqual(replay(button,close),baseline);
+  }
+});

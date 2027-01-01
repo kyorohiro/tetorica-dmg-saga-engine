@@ -404,6 +404,18 @@ try {
   assert.equal(rows[3][2],'(31, 21) [0, 0]');
   assert.equal(rows[4][3],'(28, 32) [1, 0]');
   assert.equal(await page.isVisible('#finishTalk'),false);
+  for(const key of ['Start','Select']){
+    await page.selectOption('#openingTalk',key);
+    await page.click('#opening');
+    await page.waitForSelector('#finishTalk',{timeout:15000});
+    assert.equal(await page.isVisible('#openingEvent'),false);
+    await page.click('#finishTalk');
+    const log=await page.locator('#walkLog tbody tr').evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,c=>c.textContent)));
+    assert.deepEqual(log.map(row=>row[0]),['12960','13199','13225','13240','13250']);
+    assert.deepEqual(log[0].slice(2),log[1].slice(2));
+    assert.deepEqual(log[2].slice(2),rows[0].slice(2));
+    assert.equal(log[4][3],'(28, 32) [1, 0]');
+  }
   assert.deepEqual(errors,[]);
   console.log('Rev 0 · round trip, NPC edit, browser launch, A input and restart OK');
 } finally {await browser.close();}

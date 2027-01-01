@@ -295,6 +295,22 @@ export function prepareSpritePage(ram,mode){
   return ram[0x7df]=0xcc;
 }
 
+// Initial Start/Select page. Frame offsets are relative to the raw button.
+// The menu contents are drawn separately after the window is enabled.
+export function openingMenuWindow(vram,lcd,openAge,closeAge=-1){
+  if(openAge===12){
+    for(let y=0;y<18;y++){
+      const row=0x1c00+y*32;
+      vram.fill(0x75,row,row+20);
+    }
+  }
+  if(openAge===14){
+    lcd[10]=0;
+    lcd[0]|=0x20;
+  }
+  if(closeAge===13)lcd[0]&=~0x20;
+}
+
 // 01:5E7D / 5EDC. Only the first 448 bytes are contiguous in the spare map.
 // count allows inspection when the transfer spans frame boundaries.
 export function transferMenuTerrain(vram,restore=false,count=512){

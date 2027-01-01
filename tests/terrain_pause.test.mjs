@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -39,6 +39,33 @@ test('Menu terrain uses only the spare map strips and round trips in JS and C',t
   assert.deepEqual(nativeMenuTerrain(t,[Buffer.of(0),initial,Buffer.of(1),overwritten]),Buffer.concat([saved,v]));
 });
 
+test('The menu clears only visible Window cells and hides without erasing either map',()=>{
+  const v=new Uint8Array(8192).fill(42),lcd=new Uint8Array(12);
+  lcd[0]=0xc3;
+  lcd[10]=145;
+  lcd[11]=7;
+  openingMenuWindow(v,lcd,12);
+  for(let i=0;i<v.length;i++)
+    assert.equal(v[i],i>=0x1c00&&i<0x1e40&&i%32<20?0x75:42);
+  assert.equal(lcd[0],0xc3);
+  openingMenuWindow(v,lcd,14);
+  assert.deepEqual([lcd[0],lcd[10],lcd[11]],[0xe3,0,7]);
+  const before=v.slice();
+  openingMenuWindow(v,lcd,200,13);
+  assert.deepEqual([lcd[0],lcd[10],lcd[11]],[0xc3,0,7]);
+  assert.deepEqual(v,before);
+});
+
+// Only count Window cells on screen. Other cells contain tile backup data.
+function menuCells(v){
+  const cells=[];
+  for(let y=0;y<18;y++)for(let x=0;x<20;x++){
+    const id=v[0x1c00+32*y+x];
+    if(id>=0x70&&id<=0x7f)cells.push([x,y,id]);
+  }
+  return cells;
+}
+
 const rom='w/roms/SaGa2.gb',wasm='w/build/opening_trace.wasm';
 test('Rev 0: predict terrain freeze and restart across dialogue, Start and Select',
   {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
@@ -52,6 +79,7 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
   memory.set(project.assemble(),gb.image());
   assert.ok(gb.boot());
   const ram=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const lcd=memory.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
   const video=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
   for(let f=1;f<=12856;f++)assert.ok(gb.frame(openingButtons(f)));
   const seed=memory.slice(),requests=[],expected=[];
@@ -64,7 +92,8 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     assert.ok(loadTerrainTiles(files,'4833',v));
     const speeds=[],changes=[],npcChanges=[],overlays=[];
     const open=key===1?12908:12908+images;
-    let menu;
+    let menu,fieldBg,display,closedMap;
+    const switches=[];
     let cursor=0,talk,previous=false,npcActive=false,overlay=false;
     for(let f=12857;f<=close+31;f++){
       if(f===close&&key!==1){
@@ -75,8 +104,15 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
             video[src]^=255;
             patched[dst]^=255;
           }
-          for(let i=0;i<=11;i++)assert.ok(gb.frame(i<hold?2:0));
-          assert.deepEqual(video.slice(0x1600,0x1800),patched);
+          // Alter a visible field cell underneath the Window. A redraw from
+          // the terrain data on cancel would undo this marker.
+          const cell=0x1800+32*(lcd[2]>>3)+(lcd[3]>>3);
+          video[cell]^=255;
+          for(let i=0;i<=16+2*images;i++){
+            assert.ok(gb.frame(i<hold?2:0));
+            if(i===11)assert.deepEqual(video.slice(0x1600,0x1800),patched);
+          }
+          assert.equal(video[cell],fieldBg[cell-0x1800]^255);
           memory.set(snapshot);
         }
         // Change only the reload list after the map has been parsed.
@@ -96,9 +132,14 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
         cursor=animateTerrainRow(v,cursor,map.terrainAnimation);
         speeds.push(map.terrainAnimation);
       }
+      if(key!==1&&f===open){
+        fieldBg=video.slice(0x1800,0x1c00);
+        display=lcd.slice();
+      }
       gb.begin_frame(raw);
       let pc,calls=0,npc=false;
       while((pc=gb.step())>=0){
+        if((pc===0x5f46||pc===0x5f4e||pc===0x5ecd)&&gb.rom_bank()===1)switches.push([pc,f]);
         if(pc===0x21ea)calls++;
         if(pc===0x3249)npc=true;
       }
@@ -138,6 +179,25 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
         if(f===close+11)transferMenuTerrain(menu,true);
         assert.ok(Buffer.from(video.subarray(0x1000,0x1800)).equals(menu.subarray(0x1000,0x1800)),'menu frame '+f);
       }
+      if(key!==1&&f>=open){
+        openingMenuWindow(v,display,f-open,f-close);
+        assert.ok(Buffer.from(video.subarray(0x1800,0x1c00)).equals(fieldBg),'field BG '+f);
+        for(const reg of [0,2,3,10,11])assert.equal(lcd[reg],display[reg],'LCD '+reg+' frame '+f);
+        if(f===open+12||f===open+14)assert.deepEqual(menuCells(video),menuCells(v));
+        if(f===close-1){
+          const expectedCells=[];
+          for(let y=0;y<18;y++)for(let x=0;x<20;x++){
+            const fill=key===8
+              ? ((y===0||(y>=11&&y<=14))&&x>=8)||(y>=15&&(x===10||x===11))
+              : y>=15;
+            const mark=x===14&&(key===8?[3,5,7,9]:[4,7,10,13]).includes(y);
+            if(fill||mark)expectedCells.push([x,y,fill?0x75:0x74]);
+          }
+          assert.deepEqual(menuCells(video),expectedCells);
+          closedMap=video.slice(0x1c00);
+        }
+        if(f>=close)assert.ok(Buffer.from(video.subarray(0x1c00)).equals(closedMap),'window map '+f);
+      }
       // Menu graphics temporarily occupy field VRAM. Check the precise
       // overwrite interval and full restoration before animation restarts.
       const differs=!Buffer.from(video.subarray(0x1000,0x1800)).equals(v.subarray(0x1000,0x1800));
@@ -145,6 +205,7 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       overlay=differs;
     }
     const restart=close+(key===1?hold+4:16+images*2);
+    assert.deepEqual(switches,key===1?[]:[[0x5f46,open+14],[0x5f4e,open+14],[0x5ecd,close+13]]);
     assert.deepEqual(changes,[12857,12858,12863,open+3,restart]);
     assert.deepEqual(overlays,key===1?[]:[open+9,close+11]);
     assert.deepEqual(npcChanges.slice(-2),key===1?[open+3,restart]:[open+2,restart-1]);

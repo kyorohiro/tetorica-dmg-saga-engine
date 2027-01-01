@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {partyDetailRows,menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
-import {equipmentExchange,equipmentDecision,equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
+import {openingEquipmentChange,equipmentExchange,equipmentDecision,equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
@@ -659,6 +659,49 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
         }else{
           assert.equal(ram[0x7ca],17);
           assert.deepEqual([...oam.slice(144,146)],[32,56]);
+          if(slot===1||slot===2){
+            let rejected=0;
+            for(let id=0;id<256;id++){
+              memory.set(start);
+              ram.set([id,id===255?255:42],0x2b9);
+              pulse(1,30);
+              const expected=ram.slice();
+              const change=openingEquipmentChange(files,selection,ram,0x220,0);
+              if(!change.accepted)rejected++;
+              for(const {at,bytes} of change.writes)expected.set(bytes,at);
+              const original=ram.slice(0x227,0x23f);
+              if(slot===1&&id===0x76){
+                const oldDefense=video.slice(0x1d42,0x1d44);
+                for(let f=0;f<45;f++){
+                  assert.ok(gb.frame(f<3?1:0));
+                  assert.equal(ram[0x22e],f<3?3:73);
+                  assert.deepEqual(video.slice(0x1d42,0x1d44),
+                    f<6?oldDefense:Uint8Array.of(0x87,0x83));
+                }
+              }else pulse(1,45);
+              const label='equipment '+slot+' item '+id.toString(16);
+              assert.deepEqual(ram.slice(0x227,0x23f),expected.slice(0x227,0x23f),label);
+              assert.deepEqual(ram.slice(0x2b9,0x2d9),expected.slice(0x2b9,0x2d9),label);
+              assert.equal(ram[0x7ca],8,label);
+              for(const {x,y,tiles} of partyDetailRows(files,expected,0x220,parent)){
+                if(x!==2)continue;
+                const at=0x1c00+32*y+x;
+                assert.deepEqual(video.slice(at,at+2),tiles,label);
+              }
+              if(slot===1&&[0x3d,0x3f,0x40,0x76].includes(id)){
+                pulse(1,30);
+                const undo=openingEquipmentChange(files,selection,ram,0x220,0);
+                assert.ok(undo.accepted);
+                for(const {at,bytes} of undo.writes)expected.set(bytes,at);
+                pulse(1,45);
+                assert.deepEqual(ram.slice(0x227,0x23f),original,label);
+                assert.deepEqual(expected.slice(0x227,0x23f),original,label);
+              }
+            }
+            assert.equal(rejected,slot===1?0:10);
+            memory.set(start);
+            pulse(1,30);
+          }
           if(slot===0||slot===2){
             checkInventory(selection);
             memory.set(start);

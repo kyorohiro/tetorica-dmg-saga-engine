@@ -178,7 +178,7 @@ export function equipmentDecision(s,parent,button){
 }
 
 // Preview only the two-byte records. No changes to the caller's RAM.
-// Inventory tests cover empty slots and item 01 on the opening party.
+// For inventory legality and stat changes use openingEquipmentChange below.
 export function equipmentExchange(s,ram,member,choice){
   const swap=s.mode==='swap';
   const slot=s.sourceSlot;
@@ -200,6 +200,33 @@ export function equipmentExchange(s,ram,member,choice){
   const writes=[{at:from,bytes:to===null?[0xff,0xff]:pair(to)}];
   if(to!==null)writes.push({at:to,bytes:pair(from)});
   return {target:'equipment',writes};
+}
+
+// Rev 0, opening party (member +05 = 00). Preview a confirmed inventory
+// choice, including the four displayed stats. Other species need separate rules.
+export function openingEquipmentChange(files,s,ram,member,choice){
+  const exchange=equipmentExchange(s,ram,member,choice);
+  const bank=files.get('banks/0C.bin');
+  if(s.mode!=='inventory'||ram[member+5]!==0||bank?.length!==0x4000)
+    throw RangeError('unsupported equipment profile');
+  const {at,bytes}=exchange.writes[0];
+  const record=id=>bank.subarray(0x2f80+8*id,0x2f88+8*id);
+  const next=record(bytes[0]);
+  for(let slot=member+15;slot<member+31;slot+=2){
+    if(slot!==at&&(record(ram[slot])[2]&next[2]&15))
+      return {target:'equipment',accepted:false,writes:[]};
+  }
+  const stats=Uint8Array.from(ram.subarray(member+11,member+15));
+  function apply(item,sign){
+    if(item[2]&15)stats[3]+=sign*item[4];
+    if(item[2]&0x40){
+      for(let i=0;i<4;i++)if(item[5]&(0x80>>i))stats[i]+=sign*(item[5]&15);
+    }
+  }
+  apply(record(ram[at]),-1);
+  apply(next,1);
+  exchange.writes.push({at:member+11,bytes:[...stats]});
+  return {...exchange,accepted:true};
 }
 
 // Direction input only. Keep the visible window and sprite on the same frame.

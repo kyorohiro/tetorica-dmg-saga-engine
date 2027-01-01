@@ -5166,3 +5166,86 @@ test('Local SM83: Defense System FD checks the reserved target before group dama
     }
   }
 });
+
+test('Local SM83: 62EA approach and repeated 8E battles',local,async()=>{
+  const skip=new Set([0x1a6f,0x3249,0x212c,0x2178,0x28a1,0x28fd,0x2cbe,
+    0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x1535]);
+  const battles=[];
+  const {ram:r,call,rom}=await routeMachine((pc,r,bank)=>{
+    if(pc===0x3844||pc===0x3887)return 0;
+    if(skip.has(pc))return 0xc9;
+    if(bank===13&&pc===0x4000){
+      battles.push(r[0xc7f3]);
+      r[0xc763]=r[0xff8b]=0;
+      return 0xc9;
+    }
+  },true,true);
+  const base=call.save();
+  const pos=()=>[r[0xc2a5]+256*r[0xc2a6],r[0xc42c]+5,r[0xc42d]+4];
+  function step(key){
+    r[0xff89]=key;
+    call(0x1a43);
+    r[0xff89]=0;
+    for(let i=0;i<16&&r[0xc43d];i++)call(0x1a43);
+    assert.equal(r[0xc43d],0);
+    call(0x1a43);
+  }
+  function enter(ref,progress){
+    r.fill(0);
+    call.restore(base);
+    battles.length=0;
+    r[0xff88]=r[0x2100]=7;
+    r[0xff44]=0x90;
+    r.set([0xcb,0,0xc9],0xc0e9);
+    seedDialogueStack(r);
+    r.set(rom.subarray(0xe6,0xef),0xc0e0);
+    r[0xc2a0]=0xe4;
+    r[0xc2fc]=progress;
+    r.set(ref,0xc442);
+    call(0x391d);
+    call(0x1a43);
+  }
+  // Keep 3C93: its tail clears the pending conversation at C442/C443.
+  // Suppress random encounters and substitute a normal battle return.
+  for(let progress=0;progress<=5;progress++){
+    enter([0x2c,6],progress);
+    assert.deepEqual(pos(),[0x62ea,40,7]);
+    for(let i=0;i<32;i++)step(128);
+    assert.deepEqual(pos(),[0x62ea,40,40]);
+    assert.equal(r[0xc43d],1);
+    step(0); // Let the last movement finish before pressing A.
+    for(let i=0;i<=5-progress;i++){
+      step(1);
+      const count=Math.min(i+1,5-progress);
+      assert.deepEqual(battles,Array(count).fill(0x8e));
+      assert.deepEqual([...r.slice(0xc442,0xc444)],[255,255]);
+      assert.equal(r[0xc2fc]&15,progress+count);
+      assert.equal(r[0xd000+41*64+40]>>7,Number(progress+count<5));
+      assert.deepEqual(pos(),[0x62ea,40,40]);
+    }
+    for(let i=0;i<24&&pos()[0]===0x62ea;i++)step(128);
+    assert.deepEqual(pos(),[0x630a,6,7]);
+  }
+
+  // Explore the opposite entrance, stopping at the map boundary.
+  for(const progress of [0,4,5]){
+    enter([0xc9,5],progress);
+    assert.deepEqual(pos(),[0x62ea,40,57]);
+    const seen=new Map();
+    function save(){
+      const [map,x,y]=pos();
+      if(map!==0x62ea)return;
+      const key=x+','+y;
+      if(!seen.has(key))seen.set(key,[r.slice(),call.save()]);
+    }
+    save();
+    for(const [memory,regs] of seen.values())for(const key of [64,128,16,32]){
+      r.set(memory);
+      call.restore(regs);
+      step(key);
+      save();
+    }
+    assert.deepEqual([...seen.keys()].sort(),['39,55','39,56','39,57','40,55','40,56','40,57','40,58','41,55','41,56','41,57']);
+    assert.deepEqual(battles,[]);
+  }
+});

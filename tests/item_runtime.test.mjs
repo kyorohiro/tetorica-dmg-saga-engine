@@ -3519,6 +3519,46 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
         via?[0x61fe,32,34]:[0x5ff9,25,20]);
       assert.deepEqual([r[0xc2f6]>>4,r[0xc2fc],r[0xc293],r[0xc294]],[11,progress+4,0x7c,1]);
     }
+    if(south && initial11){
+      walk('UUU');
+      assert.deepEqual(location(),[0x6233,32,13]);
+      assert.equal(ram[0xc2fc],progress+4);
+      assert.equal(calls.at(-1),0x1e6);
+    }else if(south){
+      // Continue on the field CPU. The menu checks above used a copy of the party.
+      walk('UUU');
+      assert.equal(calls.at(-1),0x64c);
+      for(const [map,x,exit] of [[0x628c,10,0x636],[0x62a5,10,0x633],
+                               [0x62bc,22,0x62f],[0x62d3,31,0x62c]]){
+        assert.deepEqual(location(),[map,x,7]);
+        for(let i=0;i<52;i++){
+          walk('D');
+          assert.equal(ram[0xc2fc],progress+4);
+        }
+        assert.equal(calls.at(-1),exit);
+      }
+      assert.deepEqual(location(),[0x62ea,40,7]);
+      walk('D'.repeat(32));
+      for(let i=0;i<16 && ram[0xc43d];i++)call(0x1a43);
+      call(0x1a43);
+      assert.equal(ram[0xc43d],0);
+      assert.deepEqual(location(),[0x62ea,40,40]);
+      assert.equal(ram[0xc2fc],progress+4);
+      const before=battles.length,events=calls.length;
+      for(let i=0;i<2;i++){
+        ram[0xff89]=1;
+        call(0x1a43);
+        ram[0xff89]=0;
+        call(0x1a43);
+        assert.deepEqual(calls.slice(events),[0x1b8]);
+        assert.deepEqual(battles.slice(before),[0x8e]);
+        assert.equal(ram[0xc2fc],progress+5);
+        assert.equal(ram[0xd000+41*64+40]>>7,0);
+      }
+      for(let i=0;i<24 && location()[0]===0x62ea;i++)walk('D');
+      assert.deepEqual(location(),[0x630a,6,7]);
+      assert.equal(ram[0xc2fc],progress+5);
+    }
     talking=false;
   }
   assert.deepEqual(changes,[
@@ -3532,7 +3572,7 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
     [0x653e,0,1,1],[0x6544,0,2,1],[0x66c7,0,3,1],[0x728d,11,4,1],
     [0x47cf,11,4,1,0xea]
   ]);
-  assert.deepEqual(battles,[128,128,128,128,1,129,128,1,129,128,1,129,1,129,...Array(4).fill([2,1,129,128]).flat(),1,129,128]);
+  assert.deepEqual(battles,[128,128,128,128,1,129,128,142,1,129,128,142,1,129,1,129,...Array(4).fill([2,1,129,128,142]).flat(),1,129,128]);
 });
 
 test('Local SM83: battle 84 and the return to the 67 gate',local,async()=>{

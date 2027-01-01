@@ -132,9 +132,14 @@ export function npcFrame(ram,table){
 // Build movement state only. Inactive slots and old sprite assignments are cleared.
 export function openingNpcState(field,div){
   if(!Number.isInteger(div)||div<0||div>255)throw RangeError('DIV');
-  const r=new Uint8Array(8192);
+  const r=placedNpcState(field);
   for(let i=0;i<64;i++)r[0xa0+i]=div+i;
   r[0xa1]++; // one gate draw before 4833 in the fixed opening
+  return r;
+}
+
+function placedNpcState(field){
+  const r=new Uint8Array(8192);
   r.set(field.cells,4096);
   r.set(field.attributes,0x520);
   for(const {index,x,y} of field.links)r[0x500+index]=field.terrain[y*64+x];
@@ -393,4 +398,14 @@ export function fieldTransfer(files,id,field,player,saved){
   const origin={address:files.get('maps/'+id+'.json').address,x,y,direction};
   return {index,event,id:target,player:next,camera:fieldCamera(next),
     saved:returning?Array.from(saved):savePosition(origin,py),skipTerrainLoad:Boolean(py&64)};
+}
+
+// Standing on foot after a normal transfer. No opening RNG or movement tick.
+export function arrivalSprites(field,bank,{kind,base}){
+  const r=placedNpcState(field),camera=fieldCamera(field.player);
+  r.set([camera.x,camera.y,80,64,0,kind,base&255,base>>8],0x42c);
+  r[0x436]=field.player.direction;
+  if(!drawLeaderSprites(r,bank))throw RangeError('Unknown leader pose');
+  drawNpcSprites(r,bank);
+  return r;
 }

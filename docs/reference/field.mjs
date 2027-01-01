@@ -327,6 +327,48 @@ export function openingMenuPanels(files,key){
   });
 }
 
+function menuFrame(width,height){
+  const tiles=new Uint8Array(width*height);
+  for(let row=0;row<height;row++){
+    const offset=row*width,edge=row===0?0:row===height-1?2:1;
+    tiles[offset]=[0xf7,0xfa,0xfc][edge];
+    tiles.fill([0xf8,0xff,0xfd][edge],offset+1,offset+width-1);
+    tiles[offset+width-1]=[0xf9,0xfb,0xfe][edge];
+  }
+  return tiles;
+}
+
+// 0B:72AB only. The marker records a row/column pair without printing.
+export function openingMenuList(files,{address,width,height}){
+  if(address!==0x72ab)return null;
+  const bank=files.get('banks/0B.bin'),table=files.get('banks/0F.bin');
+  if(width!==8||height!==15||bank?.length!==16384||table?.length!==16384)
+    throw RangeError('unsupported menu list layout');
+  const tiles=menuFrame(width,height),positions=[];
+  let row=2,col=1;
+  for(let pc=address-0x4000+4;pc<0x32d5;pc++){
+    const code=bank[pc];
+    if(code===0)return {tiles,positions};
+    if(code===6){
+      row+=2;
+      col=1;
+      continue;
+    }
+    if(row>=height-1||col>=width-1)throw RangeError('menu list overflow');
+    if(code===0x2e){
+      positions.push(row,col-1);
+      continue;
+    }
+    if(code<0x4e)throw RangeError('unsupported menu list command');
+    const pos=row*width+col++;
+    if(code<0x80){
+      tiles[pos-width]=code<0x76?0xf0:0xf1;
+      tiles[pos]=table[0x3aa0+code-0x4e];
+    }else tiles[pos]=code;
+  }
+  throw RangeError('unterminated menu list');
+}
+
 // Initial Start page only. Read the two short text streams following the
 // layout headers. Build the result separately so C800 cannot supply glyphs.
 export function lowerMenuTiles(files,ram,{address,width,height}){
@@ -335,13 +377,7 @@ export function lowerMenuTiles(files,ram,{address,width,height}){
   const money=address===0x72d5;
   if(height!==3||width!==(money?10:8)||bank?.length!==16384||ram.length<=0x2d9)
     throw RangeError('unsupported lower menu layout');
-  const tiles=new Uint8Array(width*height);
-  for(let row=0;row<3;row++){
-    const offset=row*width;
-    tiles[offset]=[0xf7,0xfa,0xfc][row];
-    tiles.fill([0xf8,0xff,0xfd][row],offset+1,offset+width-1);
-    tiles[offset+width-1]=[0xf9,0xfb,0xfe][row];
-  }
+  const tiles=menuFrame(width,height);
   let pos=width+1;
   function digits(value,n){
     const text=String(value).padStart(n);

@@ -106,7 +106,8 @@
 - [x] [メニューと地形の重ね合わせ](REFERENCE.md#メニューと地形の重ね合わせ)で 9700〜97FF の画像の使用位置と B での復帰を確認
 - [x] [Start・Select の枠と転送順](REFERENCE.md#startselect-の枠と転送順)を Files の配置データと WRAM C800 から照合
 - [x] [Start 下段の所持金と秘宝数](REFERENCE.md#start-下段の所持金と秘宝数)を Files とカウンターから描画し C800 と照合
-- [ ] Start 左上の項目名・改行・空白を Files から組み立て、原本の C800 と照合する
+- [x] [Start 左上の項目と選択位置](REFERENCE.md#start-左上の項目と選択位置)を Files から組み立て、原本の C800・C380・C7CA と照合
+- [ ] Start 右上（0B:72E8）の文字列命令と、パーティーの各枠から読む値を切り分ける
 - [ ] 所持金 FFFFFF の用途と、金額による転送時刻の差を切り分ける
 
 以下の自作デモの拡張は保留。

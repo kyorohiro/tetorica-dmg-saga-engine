@@ -7,6 +7,18 @@ int main(int argc, char **argv){
         while(fread(ram,1,sizeof ram,stdin)==sizeof ram)putchar(front_speaker(ram)+1);
         return 0;
     }
+    if(argc==2 && argv[1][0]=='d'){
+        uint8_t ram[8192],table[256];
+        if(fread(table,1,sizeof table,stdin)!=sizeof table)return 1;
+        while(fread(ram,1,sizeof ram,stdin)==sizeof ram){
+            int dir;
+            putchar(npc_draw(ram,table,&dir)+1);
+            putchar(dir+1);
+            putchar(ram[0xa1]);putchar(ram[0xa0]);
+            fwrite(ram+0xc0,1,16,stdout);
+        }
+        return 0;
+    }
     Talk t;
     if(argc==2 && argv[1][0]=='w'){
         uint8_t seed[5];

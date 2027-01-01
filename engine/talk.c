@@ -106,3 +106,11 @@ void npc_step_frame(NpcStep *s, int paused){
         s->dy+=direction(s->dy);
     }
 }
+
+int npc_draw(uint8_t ram[8192], const uint8_t table[256], int *direction_out){
+    *direction_out=-1;
+    if(table[++ram[0xa1]]&3)return -1;
+    int slot=table[++ram[0xa0]]&15;
+    if(!(ram[0x600+16*slot]&0xc0))*direction_out=table[++ram[0xc0+slot]]&3;
+    return slot;
+}

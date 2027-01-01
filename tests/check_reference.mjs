@@ -416,6 +416,7 @@ try {
   await page.click('#finishTalk');
   assert.match(await page.textContent('#fieldMatch'),/2048 \/ 2048 画素/);
   assert.match(await page.textContent('#fieldMatch'),/再開 13208 → 到着 13222 · 到着まで原本と一致/);
+  assert.match(await page.textContent('#fieldMatch'),/移動候補.*[+]0 枠9（空き）.*[+]24 枠1（右）/);
   const rows=await page.locator('#walkLog tbody tr').evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,c=>c.textContent)));
   assert.deepEqual(rows.map(row=>row[0]),['12960','13199','13208','13222','13232']);
   assert.deepEqual(rows[0].slice(2),rows[1].slice(2));

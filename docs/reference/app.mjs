@@ -1,5 +1,5 @@
 import {interruptedWalk,advanceConversationStep,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
-import {openingField,stepDown,openingSample} from './field.mjs';
+import {drawNpcMove,openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
@@ -267,9 +267,12 @@ $('#finishTalk').onclick=()=>{
   const before=fieldSnapshot(gb);
   record(talkFrame,menu?'メニュー中':'会話中',before);
   let releasedAt,arrived=false;
+  const draws=[];
+  const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
   const limit=menu?13260:13240;
   for(let f=talkFrame+1;f<=limit;f++){
     const raw=f>=13200&&f<(menu?13205:13204)?(menu?2:1):0;
+    const prior=!menu&&f>=13199?ram.slice():null;
     const ptr=gb.frame(raw);
     compareStep(prediction,f,raw);
     if(!ptr){
@@ -299,6 +302,15 @@ $('#finishTalk').onclick=()=>{
       releasedAt=f;
       record(f,menu?'位置変化':'予約解除',state);
     }
+    if(prior&&releasedAt&&ram[0xa1]===((prior[0xa1]+1)&255)){
+      const draw=drawNpcMove(prior,project.files.get('banks/0F.bin'));
+      if(draw){
+        const {slot,direction}=draw;
+        const result=direction===undefined?(prior[0x600+16*slot]&128?'空き':'対象外'):
+          ['下','上','左','右'][direction];
+        draws.push('+'+(f-releasedAt)+' 枠'+slot+'（'+result+'）');
+      }
+    }
     const offset=state.offsets[0];
     if(releasedAt&&!arrived&&offset&&offset.dx===0&&offset.dy===0){
       arrived=true;
@@ -311,6 +323,7 @@ $('#finishTalk').onclick=()=>{
         $('#fieldMatch').textContent+=' · 枠0（JS）再開 '+(resume??'未確認')+' → 到着 '+(arrival??'未確認')
           +(mismatch?' · 最初の差 '+mismatch:arrival?' · 到着まで原本と一致':'');
       }
+      if(draws.length)$('#fieldMatch').textContent+=' · 解除からの移動候補（JS）'+draws.join(' → ');
       draw(ptr);
       showSlots(state.slots,state.offsets);
       $('#gameStatus').textContent='一時停止 · '+f+' · 観測終了';

@@ -24,3 +24,8 @@ export function nativeWalk(t){
   const exe=build(t);
   return ({x,y,dx,dy},n,keys)=>execFileSync(exe,['walk'],{input:Buffer.from([x,y,dx,dy,n,...keys])});
 }
+
+export function nativeDraws(t,table,frames){
+  const input=Buffer.concat([table.subarray(0,256),...frames]);
+  return execFileSync(build(t),['draw'],{input});
+}

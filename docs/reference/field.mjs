@@ -51,3 +51,13 @@ export function openingSample(field){
   const {x,y,remaining,mask}=field.player;
   return [x,y,Number(remaining>0),mask,field.cells[19*64+31],field.cells[20*64+31]];
 }
+
+// 3249 through 3274. Selection only, before movement and terrain checks.
+// The three random streams advance independently, including empty slot draws.
+export function drawNpcMove(ram,table){
+  const draw=(address,mask)=>table[++ram[address]&255]&mask;
+  if(draw(0xa1,3))return;
+  const slot=draw(0xa0,15);
+  if(ram[0x600+16*slot]&0xc0)return {slot};
+  return {slot,direction:draw(0xc0+slot,3)};
+}

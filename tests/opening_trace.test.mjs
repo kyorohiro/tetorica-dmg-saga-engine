@@ -1,6 +1,6 @@
 import {interruptedWalk,advanceConversationStep,frontSpeaker,reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
-import {openingField} from '../docs/reference/field.mjs';
-import {nativeWalk,nativeSpeakers,nativeTalk} from './talk-helper.mjs';
+import {drawNpcMove,openingField} from '../docs/reference/field.mjs';
+import {nativeDraws,nativeWalk,nativeSpeakers,nativeTalk} from './talk-helper.mjs';
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -193,12 +193,40 @@ test('Rev 0 opening: releasing event 01:08 continues the interrupted NPC step',l
   }
 });
 
-test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTrace,async()=>{
+test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTrace,async t=>{
+  const frames=[],expected=[];
   const project=await importProject(new Blob([readFileSync(rom)]));
   Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
   const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
   gb._initialize();
   const image=project.assemble();
+  function varySlotCursor(r){
+    // Restore the same frame boundary for each independent trial.
+    const memory=new Uint8Array(gb.memory.buffer),saved=memory.slice();
+    const table=project.files.get('banks/0F.bin');
+    let selected=0;
+    for(let cursor=0;cursor<=256;cursor++){
+      memory.set(saved);
+      r[0xa0]=cursor&255;
+      if(cursor===256){r[0xa0]=3;r[0x181d]|=128;}
+      const model=r.slice();
+      frames.push(model.slice());
+      const draw=drawNpcMove(model,table);
+      assert.ok(gb.frame(0));
+      const cursors=m=>[m[0xa1],m[0xa0],...m.slice(0xc0,0xd0)];
+      assert.deepEqual(cursors(model),cursors(r));
+      expected.push(draw.slot+1,(draw.direction??-1)+1,...cursors(r));
+      if(draw.slot===1){
+        assert.equal(draw.direction,3);
+        if(cursor<256)selected++;
+      }
+      const move=draw.slot===1&&cursor<256;
+      assert.deepEqual([r[0x611],r[0x181c]>>7,r[0x181d]>>7],
+        [Number(move),Number(!move),Number(move||cursor===256)]);
+    }
+    assert.equal(selected,16);
+    memory.set(saved);
+  }
   function replay(talk,close){
     new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
     assert.ok(gb.boot());
@@ -206,15 +234,36 @@ test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTra
     const resume=talk?(close?close+8:Infinity):12911;
     const log=[];
     let frozen,counter;
+    const draws=[],changes=[];
+    const occupancy=()=>[r[0x614],r[0x611],r[0x181c],r[0x181d]];
     for(let f=1;f<=Math.min(resume+24,13232);f++){
       const input=close&&f>=close&&f<close+4?1:openingButtons(f,talk?12908:0);
       if(f<12910){assert.ok(gb.frame(input));continue;}
+      if(!talk&&f===12911)varySlotCursor(r);
       gb.begin_frame(input);
       const calls=[];
+      let draw,model,prev=occupancy();
       for(let i=0;;i++){
         const pc=gb.step();
         if(pc<0)break;
         assert.ok(i<100000);
+        if(pc===0x3249){
+          frames.push(r.slice());
+          model=r.slice();
+          draw=drawNpcMove(model,project.files.get('banks/0F.bin'));
+          if(draw)draws.push([f-resume,draw.slot,draw.direction]);
+        }
+        if(pc===0x344b){
+          const cursors=m=>[m[0xa1],m[0xa0],...m.slice(0xc0,0xd0)];
+          assert.deepEqual(cursors(model),cursors(r));
+          if(draw?.direction!==undefined)assert.equal(r[0x47e],draw.direction);
+          expected.push((draw?.slot??-1)+1,(draw?.direction??-1)+1,...cursors(r));
+        }
+        if(f===resume+24){
+          const next=occupancy();
+          if(next.some((v,i)=>v!==prev[i]))changes.push([pc,...next]);
+          prev=next;
+        }
         if([0x3249,0x16b,0x344b].includes(pc))calls.push(pc);
       }
       const slots=r.slice(0x600,0x640);
@@ -235,6 +284,13 @@ test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTra
       // Slot 0 turns toward the player during dialogue. Compare the three bystanders.
       log.push({calls,bystanders:slots.slice(16)});
     }
+    if(Number.isFinite(resume)){
+      assert.deepEqual(draws,[[0,9,undefined],[2,4,undefined],[18,10,undefined],[20,8,undefined],[24,1,3]]);
+      assert.deepEqual(changes,[
+        [0x32c5,1,0,148,18],[0x34f5,1,1,148,18],[0x353a,0,1,148,18],
+        [0x354b,0,1,20,18],[0x355d,0,1,20,146]
+      ]);
+    }
     return log;
   }
   const baseline=replay(false,0);
@@ -243,6 +299,7 @@ test('Rev 0 opening: dialogue suspends field updates for all four NPCs',localTra
   assert.equal(baseline[24].bystanders[1],1);
   assert.deepEqual(replay(true,0),[]);
   for(const close of [13140,13200])assert.deepEqual(replay(true,close),baseline);
+  assert.deepEqual(nativeDraws(t,project.files.get('banks/0F.bin'),frames),Buffer.from(expected));
 });
 
 test('Rev 0 opening: Start and Select suspend all four slots until B returns to the field',localTrace,async()=>{

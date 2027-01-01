@@ -25,4 +25,6 @@ typedef struct {
 } NpcStep;
 int npc_step_init(NpcStep *s, unsigned x, unsigned y, int dx, int dy);
 void npc_step_frame(NpcStep *s, int paused);
+/* Returns -1 for no slot or no direction. Updates only random cursors. */
+int npc_draw(uint8_t ram[8192], const uint8_t table[256], int *direction_out);
 #endif

@@ -47,8 +47,22 @@ int main(int argc, char **argv){
         uint8_t ram[8192],table[256];
         int lo=getchar(),hi=getchar();
         if(hi<0 || fread(table,1,256,stdin)!=256 || fread(ram,1,sizeof ram,stdin)!=sizeof ram)return 1;
+        Talk talk;
+        OpeningInput input={.previous=1,.filtered=1};
+        int dialog=argv[1][1]=='t';
+        if(dialog){
+            int slot=getchar(),length=getchar();
+            if(slot<0 || slot>=16 || length<=0 || !talk_start(&talk,length))return 1;
+            npc_face_speaker(ram,slot);
+        }
         for(int i=0;i<lo+256*hi;i++){
-            npc_frame(ram,table);
+            if(dialog){
+                int raw=getchar();
+                if(raw<0)return 1;
+                uint8_t keys=opening_input_sample(&input,raw);
+                if(i)talk_frame(&talk,keys,6,0);
+            }
+            if(!dialog || !i || talk.phase==FIELD)npc_frame(ram,table);
             fwrite(ram+0xa0,1,2,stdout);
             fwrite(ram+0xc0,1,16,stdout);
             fwrite(ram+0x600,1,256,stdout);

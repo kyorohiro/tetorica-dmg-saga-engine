@@ -213,3 +213,9 @@ int npc_opening(uint8_t ram[8192], uint8_t div, const uint8_t cells[4096],
     }
     return 1;
 }
+
+void npc_face_speaker(uint8_t ram[8192], unsigned slot){
+    if(slot>=16 || ram[0x436]>3)return;
+    uint8_t *pose=ram+0x605+16*slot;
+    if((*pose&15)!=3)*pose=(ram[0x436]^1)*0x50+(*pose&15);
+}

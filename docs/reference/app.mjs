@@ -1,4 +1,4 @@
-import {interruptedWalk,advanceConversationStep,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
+import {advanceNpcTalk,compareNpcTalk,reserveTalk,frontSpeaker,leaderName,openingLine} from './talk.mjs';
 import {npcFrame,openingNpcState,npcMovementDifference,openingField,stepDown,openingSample} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
@@ -115,20 +115,6 @@ for(const [i,name] of ['A','B','Select','Start','→','←','↑','↓'].entries
 }
 
 let prediction;
-function compareStep(p,frame,raw){
-  if(!p||p.arrival)return;
-  advanceConversationStep(p,raw);
-  const {walk:w,talk}=p;
-  const r=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
-  const paused=talk.phase!=='field';
-  if(!paused&&!p.resume)p.resume=frame;
-  if(!w.dx&&!w.dy)p.arrival=frame;
-  const target=0x1000+w.targetY*64+w.targetX;
-  if(r[0x600]!==w.x||r[0x602]!==w.y||r[0x601]!== (w.dx&255)||r[0x603]!== (w.dy&255)
-    ||r[0x443]!== (paused?1:255)||r[0x442]!== (paused?8:255)
-    ||(r[p.source]&128)||!(r[target]&128))p.mismatch??=frame;
-}
-
 $('#opening').onclick=async()=>{
   const choice=$('#openingTalk').value;
   const menu=choice==='Start'||choice==='Select';
@@ -150,16 +136,18 @@ $('#opening').onclick=async()=>{
     for(let frame=1;frame<=finish;frame++){
       if(!menu&&aStart&&frame===aStart+2){
         const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
-        speaker=frontSpeaker(ram);
+        npc[0x42c]=field.player.x;
+        npc[0x42d]=field.player.y;
+        npc[0x434]=field.player.mask;
+        npc[0x43d]=Number(field.player.remaining>0);
+        speaker=frontSpeaker(npc);
         if(speaker.slot===0&&speaker.type===1&&speaker.event===8){
           const talk=reserveTalk(field,project.files.get('events/4833.json'),[leaderName(ram)],speaker);
-          const walk=interruptedWalk({x:ram[0x600],y:ram[0x602]},{dx:speaker.ox,dy:speaker.oy});
-          if(talk&&walk)prediction={talk,walk,source:0x1000+walk.y*64+walk.x};
+          if(talk)prediction={talk,model:npc,slot:speaker.slot,table:project.files.get('banks/0F.bin'),mismatch:firstDifference};
         }
       }
       const raw=openingButtons(frame,aStart,button);
       const ptr=gb.frame(raw);
-      compareStep(prediction,frame,raw);
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
       if(frame===12840){
         const original=new Uint8Array(gb.memory.buffer,gb.work_ram()+4096,4096);
@@ -167,16 +155,18 @@ $('#opening').onclick=async()=>{
         $('#fieldMatch').textContent='初期配置 · Files と原本の一致 '+matches+' / 4096 マス（フレーム 12840）'
           +' · 地形イベント '+field.links.length+' · NPC '+field.actors.length;
       }
-      if(frame>=12863&&frame<=endFrame){
+      if(frame>=12863&&(!menu||frame<=endFrame)){
         const status=stepDown(field,frame===12863);
         stepResult??=status;
         const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
-        npcFrame(npc,project.files.get('banks/0F.bin'));
-        const diff=npcMovementDifference(npc,ram);
+        if(prediction)advanceNpcTalk(prediction,frame,raw);
+        else npcFrame(npc,project.files.get('banks/0F.bin'));
+        if(prediction)compareNpcTalk(prediction,frame,ram);
+        const diff=prediction?undefined:npcMovementDifference(npc,ram);
         if(diff!==undefined)firstDifference??=frame+' / '+(0xc000+diff).toString(16).toUpperCase();
         const {x,y,moving}=fieldSnapshot(gb);
         const actual=[x,y,moving,ram[0x434],ram[0x14df],ram[0x151f]];
-        if(openingSample(field).every((v,i)=>v===actual[i]))stepMatches++;
+        if(frame<=endFrame&&openingSample(field).every((v,i)=>v===actual[i]))stepMatches++;
         if(frame===endFrame){
           const label={started:'下に1歩',occupied:'NPC が正面を占有',blocked:'地形で停止'};
           $('#fieldMatch').textContent+=' · 下入力（JS）'+(label[stepResult]??'判定対象外')
@@ -277,14 +267,12 @@ $('#finishTalk').onclick=()=>{
   const draws=[];
   const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
   const limit=menu?13260:13256;
-  // The closing dialogue freezes the field. Seed once before the close input.
-  let model,firstDiff;
-  const ranges=[[0xa0,0xa2],[0xc0,0xd0],[0x600,0x700],[0x1000,0x2000]];
+  const model=prediction?.model;
   for(let f=talkFrame+1;f<=limit;f++){
     const raw=f>=13200&&f<(menu?13205:13204)?(menu?2:1):0;
-    if(!menu&&f===13200)model=ram.slice();
+    const candidate=prediction&&advanceNpcTalk(prediction,f,raw);
     const ptr=gb.frame(raw);
-    compareStep(prediction,f,raw);
+    if(prediction)compareNpcTalk(prediction,f,ram);
     if(!ptr){
       $('#gameStatus').textContent='フレーム待ちが上限を超えました。';
       return;
@@ -313,14 +301,7 @@ $('#finishTalk').onclick=()=>{
       record(f,menu?'位置変化':'予約解除',state);
     }
     if(model&&releasedAt){
-      const draw=npcFrame(model,project.files.get('banks/0F.bin'));
-      if(!firstDiff){
-        compare: for(const [start,end] of ranges)for(let i=start;i<end;i++){
-          if(model[i]===ram[i])continue;
-          firstDiff=f+' · '+(0xc000+i).toString(16).toUpperCase();
-          break compare;
-        }
-      }
+      const draw=candidate,firstDiff=prediction.mismatch;
       if(draw){
         const {slot,direction,decision}=draw;
         const result=direction===undefined?(model[0x600+16*slot]&128?'空き':'対象外'):
@@ -341,13 +322,13 @@ $('#finishTalk').onclick=()=>{
     if(model&&releasedAt&&f===releasedAt+24)record(f,'解除から24フレーム',state);
     if((releasedAt&&f===releasedAt+(menu?25:40))||f===limit){
       record(f,'観測終了',state);
-      if(prediction){
+      if(prediction?.walking){
         const {resume,arrival,mismatch}=prediction;
         $('#fieldMatch').textContent+=' · 枠0（JS）再開 '+(resume??'未確認')+' → 到着 '+(arrival??'未確認')
           +(mismatch?' · 最初の差 '+mismatch:arrival?' · 到着まで原本と一致':'');
       }
-      if(model&&releasedAt)$('#fieldMatch').textContent+=' · NPC 全16枠・占有・乱数（JS）'
-        +(firstDiff?'最初の差 '+firstDiff:(f-releasedAt+1)+' フレーム連続一致');
+      if(model&&releasedAt)$('#fieldMatch').textContent+=' · NPC 移動（Files）予約 '+prediction.reserved+' → '+['下','上','左','右'][prediction.facing]+'向き · 解除後 '
+        +(prediction.mismatch?'最初の差 '+prediction.mismatch:(f-releasedAt+1)+' フレーム連続一致');
       if(draws.length)$('#fieldMatch').textContent+=' · 解除からの移動候補（JS）'+draws.join(' → ');
       draw(ptr);
       showSlots(state.slots,state.offsets);

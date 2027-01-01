@@ -36,10 +36,11 @@ export function nativeMoves(t,frames){
 
 export function nativeFrames(t){
   const exe=build(t);
-  return (seed,table,count)=>{
+  return (seed,table,count,dialog)=>{
     const size=2+16+256+4096;
-    const input=Buffer.concat([Buffer.from([count,count>>8]),table.subarray(0,256),seed]);
-    const output=execFileSync(exe,['frames'],{input,maxBuffer:size*count+1024});
+    const input=Buffer.concat([Buffer.from([count,count>>8]),table.subarray(0,256),seed,
+      dialog?Buffer.from([dialog.slot,dialog.length,...dialog.keys]):Buffer.alloc(0)]);
+    const output=execFileSync(exe,[dialog?'ft':'frames'],{input,maxBuffer:size*count+1024});
     if(output.length!==size*count)throw Error('Incomplete NPC trace');
     return i=>output.subarray(i*size,(i+1)*size);
   };

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {npcFrame,openingNpcState,openingField,npcMovementDifference} from '../docs/reference/field.mjs';
+import {stepDown,npcFrame,openingNpcState,openingField,npcMovementDifference} from '../docs/reference/field.mjs';
+import {advanceNpcTalk,compareNpcTalk,faceSpeaker,frontSpeaker,reserveTalk} from '../docs/reference/talk.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {nativeFrames,nativeOpening} from './talk-helper.mjs';
@@ -98,5 +99,66 @@ test('Rev 0: initialize NPCs from Files and boot DIV without copying WRAM',
       assert.equal(npcMovementDifference(model,ram),undefined,'WRAM offset at frame '+(12863+i));
       assert.deepEqual(trace(i),snapshot(model),'C frame '+(12863+i));
     }
+  }
+});
+
+test('Facing preserves pose, except pose 3 which keeps its original direction',t=>{
+  const native=nativeFrames(t),table=new Uint8Array(256).fill(1);
+  for(let dir=0;dir<4;dir++)for(const pose of [2,3]){
+    const ram=new Uint8Array(8192);
+    ram[0x436]=dir;
+    ram[0x605]=0xa0+pose;
+    const trace=native(ram,table,1,{slot:0,length:1,keys:[1]});
+    faceSpeaker(ram,0);
+    assert.equal(ram[0x605],pose===3?0xa3:[0x52,2,0xf2,0xa2][dir]);
+    assert.equal(trace(0)[18+5],ram[0x605]);
+  }
+});
+
+test('Rev 0: carry Files movement through reservation, dialogue and return with two closing times',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const native=nativeFrames(t),table=project.files.get('banks/0F.bin');
+  const gb=(await WebAssembly.instantiate(readFileSync(wasm))).instance.exports;
+  gb._initialize();
+  for(const close of [13140,13200]){
+    const field=openingField(project.files),model=openingNpcState(field,240);
+    field.cells=model.subarray(4096);
+    new Uint8Array(gb.memory.buffer,gb.image(),project.rom.length).set(project.assemble());
+    assert.ok(gb.boot());
+    const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+    for(let f=1;f<12910;f++){
+      assert.ok(gb.frame(openingButtons(f,12908)));
+      if(f<12863)continue;
+      stepDown(field,f===12863);
+      npcFrame(model,table);
+      assert.equal(npcMovementDifference(model,ram),undefined);
+    }
+    model[0x42c]=field.player.x;
+    model[0x42d]=field.player.y;
+    model[0x434]=field.player.mask;
+    const speaker=frontSpeaker(model);
+    assert.equal(speaker.slot,0);
+    const talk=reserveTalk(field,project.files.get('events/4833.json'),[[0,0,0,0]],speaker);
+    const p={model,table,talk,slot:speaker.slot};
+    const keys=Array.from({length:close+49-12910},(_,i)=>{
+      const f=i+12910;
+      return f>=close&&f<close+4?1:openingButtons(f,12908);
+    });
+    const trace=native(model,table,keys.length,{keys,slot:0,length:talk.glyphs.length});
+    assert.equal(model[0x605],0xa2);
+    for(const [i,key] of keys.entries()){
+      const f=12910+i;
+      advanceNpcTalk(p,f,key);
+      assert.ok(gb.frame(key));
+      compareNpcTalk(p,f,ram);
+      assert.equal(p.mismatch,undefined);
+      assert.deepEqual(trace(i),snapshot(model),'C frame '+f);
+      if(f<close+8)assert.deepEqual([model[0x605],model[0x601]],[0x52,254]);
+      if(i===1)assert.equal(npcMovementDifference(model,ram),4096);
+    }
+    assert.equal(p.resume,close+8);
+    assert.equal(p.arrival,close+22);
   }
 });

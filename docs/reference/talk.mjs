@@ -1,3 +1,5 @@
+import {npcFrame,npcMovementDifference} from './field.mjs';
+
 // Static south-facing placement or a pre-poll snapshot from frontSpeaker.
 export function reserveTalk(field,events,names,speaker){
   const {player,actors}=field;
@@ -157,4 +159,33 @@ export function advanceConversationStep(model,raw){
   if(model.reserved)advanceTalk(model.talk,keys);
   advanceWalk(model.walk,model.reserved&&model.talk.phase!=='field');
   model.reserved=true;
+}
+
+// 30D9–30F9. Turn toward the player without changing an in-flight pixel delta.
+export function faceSpeaker(ram,slot){
+  if(!Number.isInteger(slot)||slot<0||slot>=16||ram[0x436]>3)return;
+  const p=0x605+16*slot,pose=ram[p]&15;
+  if(pose!==3)ram[p]=(ram[0x436]^1)*0x50+pose;
+}
+
+// Fixed opening path only. The reservation frame still has a field update.
+export function advanceNpcTalk(p,frame,raw){
+  const keys=sampleInput(p.input??={previous:1,filtered:1},raw);
+  if(!p.reserved){
+    faceSpeaker(p.model,p.slot);
+    p.facing=p.model[0x605+16*p.slot]>>6;
+    p.reserved=frame;
+  }else if(advanceTalk(p.talk,keys)&RETURN)p.resume=frame;
+  if(frame!==p.reserved&&!p.resume)return;
+  const draw=npcFrame(p.model,p.table);
+  const at=0x600+16*p.slot;
+  if(frame===p.reserved)p.walking=Boolean(p.model[at+1]||p.model[at+3]);
+  if(p.walking&&p.resume&&!p.model[at+1]&&!p.model[at+3])p.arrival??=frame;
+  return draw;
+}
+
+export function compareNpcTalk(p,frame,ram){
+  const diff=npcMovementDifference(p.model,ram,frame>p.reserved);
+  if(diff!==undefined)p.mismatch??=frame+' / '+(0xc000+diff).toString(16).toUpperCase();
+  if(ram[0x443]!== (p.resume?255:1)||ram[0x442]!== (p.resume?255:8))p.mismatch??=frame+' / 予約';
 }

@@ -177,6 +177,9 @@ $('#opening').onclick=async()=>{
       $('#gameStatus').textContent+=type===255&&event===255?' · A 後の予約なし':' · A 後の予約 '+key;
       $('#gameStatus').textContent+='（A 開始 '+aStart+'）';
       if(matches.length===1){
+        const page=matches[0].page;
+        if(page)$('#fieldMatch').textContent+=' · 会話 '+key+'（Files）名前枠 '+(page.partyIndex+1)
+          +' ＋ 本文 '+Array.from(page.text).length+' 文字 → 入力待ち';
         link.dataset.index=events.indexOf(matches[0]);
         link.textContent='Event '+key+' を開く';
         link.hidden=false;

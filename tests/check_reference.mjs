@@ -394,7 +394,7 @@ try {
   await page.click('#opening');
   await page.waitForSelector('#openingEvent',{timeout:15000});
   assert.match(await page.textContent('#gameStatus'),/移動なし · A 後の予約 01:08/);
-  assert.match(await page.textContent('#fieldMatch'),/NPC が正面を占有.*17 \/ 17/);
+  assert.match(await page.textContent('#fieldMatch'),/NPC が正面を占有.*17 \/ 17.*会話 01:08.*名前枠 1.*本文 12 文字/);
   await page.click('#openingEvent');
   assert.equal(await page.textContent('#path'),'events/4833.json');
   assert.match(await resource.locator('.eventRows .active').textContent(),/01:08/);

@@ -1,3 +1,7 @@
+import {reserveTalk,advanceTalk} from '../docs/reference/talk.mjs';
+import {openingField} from '../docs/reference/field.mjs';
+import {nativeTalk} from './talk-helper.mjs';
+
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -621,29 +625,51 @@ async function fixedSpeaker(){
   const ptr=gb.frame(0);
   const lcd=memory.subarray(ptr,ptr+160*144);
   const snapshot=memory.slice();
-  return {gb,memory,lcd,snapshot};
+  return {gb,memory,lcd,snapshot,files:project.files};
 }
 
-test('Rev 0 dialogue 01:08: text speed, release barriers and field return',localTrace,async()=>{
-  const {gb,memory,lcd,snapshot}=await fixedSpeaker();
+test('Rev 0 dialogue 01:08: text speed, release barriers and field return',localTrace,async t=>{
+  const {gb,memory,lcd,snapshot,files}=await fixedSpeaker();
+  const native=nativeTalk(t),field=openingField(files);
   function run(input,end){
     memory.set(snapshot);
+    const keys=[],observed=[],predicted=[];
+    let talk;
     const waits=[],accepted=[],polls=[],returns=[],checks=[],screens=[];
     for(let f=12857;f<=end;f++){
+      let flags=0;
+      if(talk){
+        keys.push(gb.input_flags());
+        predicted.push(advanceTalk(talk,keys.at(-1)));
+      }
       gb.begin_frame(input(f));
       for(let i=0;;i++){
         const pc=gb.step();
         if(pc<0)break;
         assert.ok(i<100000);
+        if(pc===0x30d6){
+          assert.equal(f,12864);
+          talk=reserveTalk(field,files.get('events/4833.json'),['????']);
+          assert.equal(talk.event.number,8);
+          assert.equal(talk.glyphs.length,16);
+        }
+        if(pc===0x8ef)flags|=1;
+        if(pc===0xcc2)flags|=2;
+        if(pc===0xccb)flags|=4;
+        if(pc===0xcd0)flags|=8;
+        if(pc===0x3039)flags|=16;
         if(pc===0xcc2)waits.push(f);
         if(pc===0xccb)polls.push(f);
         if(pc===0xcd0)accepted.push([f,gb.input_action()]);
         if(f>12864&&pc===0x3cb0)returns.push(f);
         if(f>12864&&pc===0x3039)checks.push(f);
       }
+      if(f>12864)observed.push(flags);
       if(f===12864)assert.equal(fieldSnapshot(gb).event,8);
       if(f===12905||f===13180)screens.push(lcd.slice());
     }
+    for(const [i,v] of predicted.entries())assert.equal(v,observed[i],'JS frame '+(12865+i)+' end '+end);
+    assert.deepEqual(native(talk.glyphs.length,keys),observed);
     return {waits,accepted,polls,returns,checks,screens};
   }
   const held=run(f=>Number(f>=12862),13180);
@@ -671,11 +697,14 @@ test('Rev 0 dialogue 01:08: text speed, release barriers and field return',local
   }
 });
 
-test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks',localTrace,async()=>{
-  const {gb,memory,lcd,snapshot}=await fixedSpeaker();
+test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks',localTrace,async t=>{
+  const {gb,memory,lcd,snapshot,files}=await fixedSpeaker();
+  const native=nativeTalk(t),field=openingField(files);
   const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
   function trace(button,mask=0,speed=6){
     memory.set(snapshot);
+    const talk=reserveTalk(field,files.get('events/4833.json'),['????']);
+    const keys=[],expected=[],actual=[];
     let entries=0,loads=0,holds=0,waits=0,counter=0;
     const screens=[];
     for(let f=12857;f<=13200;f++){
@@ -685,12 +714,17 @@ test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks'
         if(mask)ram[0x765]=mask;
         if(speed!==6)ram[0x31b]=speed;
       }
+      if(f>12864){
+        keys.push(gb.input_flags());
+        expected.push(0);
+        actual.push(advanceTalk(talk,keys.at(-1),speed,mask));
+      }
       gb.begin_frame(f>=12872&&f<12972?button:Number(f>=12862&&f<=12868));
       for(let i=0;;i++){
         const pc=gb.step();
         if(pc<0)break;
         assert.ok(i<100000);
-        if(pc===0x8ef)entries++;
+        if(pc===0x8ef){entries++;expected[expected.length-1]|=1;}
         if(pc===0x901){
           loads++;
           counter=(speed*2)&255;
@@ -706,6 +740,9 @@ test('Rev 0 dialogue 01:08: per-character counter, A/B priority and input masks'
           assert.equal(gb.byte_count()>>8,--counter);
         }
         if(pc===0xcc2){
+          expected[expected.length-1]|=2;
+          assert.deepEqual(actual,expected);
+          assert.deepEqual(native(talk.glyphs.length,keys,speed,mask),expected);
           assert.equal(entries,16);
           return {summary:[f,loads,holds,waits],screens};
         }

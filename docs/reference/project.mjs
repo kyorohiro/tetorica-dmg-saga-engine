@@ -3,6 +3,7 @@ import {addBattles} from '../viewer/battles.mjs';
 import {hex, openRom} from '../viewer/maps.mjs';
 import {arcPoints,commands} from '../viewer/terrain.mjs';
 
+import {dialogue} from '../viewer/dialogue.mjs';
 import {scriptEntry} from '../viewer/movement.mjs';
 import {indexSound} from '../viewer/sound.mjs';
 
@@ -39,6 +40,15 @@ export async function importProject(file) {
       ...entries.map(r=>({source:'地形',index:r.index,...link(rom,r.type,r.arg),
         target:r.target,saved:r.saved}))
     ];
+    if(address===0x4833){
+      for(const event of events){
+        if(event.source!=='NPC'||event.type!==1||event.number!==8)continue;
+        const steps=dialogue(rom,event.entry,[]).steps;
+        const [name,text,end]=steps;
+        if(steps.length===3&&name.op===0x1f&&text.run&&end.op===0)
+          event.page={partyIndex:name.arg,text:text.run.text};
+      }
+    }
     if (events.length) files.set('events/'+hex(address)+'.json',events);
   }
   addBattles(files,rom,maps);

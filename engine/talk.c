@@ -273,6 +273,20 @@ static void draw_actor(uint8_t *ram, const uint8_t *layout, NpcSprite s,
     }
 }
 
+int leader_tiles(const uint8_t party[161], const uint8_t images[256],
+                 const uint8_t tiles[16384], uint8_t vram[256]){
+    for(unsigned i=0;i<5;i++){
+        unsigned slot=i==4?4:(party[160]>>(2*i))&3;
+        const uint8_t *member=party+32*slot;
+        if(member[6]&16)continue;
+        unsigned image=images[member[4]];
+        if(image>=64)return -1;
+        memcpy(vram,tiles+256*image,256);
+        return (int)slot;
+    }
+    return -1;
+}
+
 int leader_render(uint8_t ram[8192], const uint8_t bank[1024]){
     if(ram[0x45b]){
         memset(ram,0,16);

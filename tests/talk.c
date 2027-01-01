@@ -2,6 +2,17 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='L'){
+        uint8_t party[161],images[256],tiles[16384],vram[256];
+        if(fread(images,1,sizeof images,stdin)!=sizeof images ||
+           fread(tiles,1,sizeof tiles,stdin)!=sizeof tiles)return 1;
+        while(fread(party,1,sizeof party,stdin)==sizeof party){
+            int slot=leader_tiles(party,images,tiles,vram);
+            putchar(slot+1);
+            if(slot>=0 && fwrite(vram,1,256,stdout)!=256)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='b'){
         uint8_t ram[8192],bank[1024],args[5];
         if(fread(bank,1,sizeof bank,stdin)!=sizeof bank)return 1;

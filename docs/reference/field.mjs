@@ -212,6 +212,21 @@ function drawActor(ram,bank,base,offset,x,y,tile,layer){
   }
 }
 
+// 00:1F23, 1B99. Model the completed transfer, not the LCD wait.
+export function loadLeaderTiles(ram,files,vram){
+  const images=files.get('banks/0D.bin'),tiles=files.get('banks/03.bin');
+  for(let i=0;i<5;i++){
+    const slot=i===4?4:(ram[0x2a0]>>(2*i))&3;
+    const p=0x204+32*slot;
+    if(ram[p+2]&16)continue;
+    const id=ram[p],image=images?.[0x2b70+id],start=image*256;
+    if(!(image<64)||!tiles||start+256>tiles.length||vram.length<256)return null;
+    vram.set(tiles.subarray(start,start+256));
+    return {slot,id,image};
+  }
+  return null;
+}
+
 // 00:29E2. Reject unobserved table ranges rather than guessing a pose.
 export function drawLeaderSprites(ram,bank){
   if(ram[0x45b]){

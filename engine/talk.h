@@ -34,6 +34,9 @@ void opening_window(uint8_t ram[8192]);
 void npc_face_speaker(uint8_t ram[8192], unsigned slot);
 typedef struct { uint8_t slot,offset,x,y; } NpcSprite;
 uint8_t prepare_sprite_page(uint8_t ram[8192], uint8_t mode);
+/* Returns party slot or -1 without writing. Image table starts at 0D:6B70. */
+int leader_tiles(const uint8_t party[161], const uint8_t images[256],
+                 const uint8_t tiles[16384], uint8_t vram[256]);
 int leader_render(uint8_t ram[8192], const uint8_t bank[1024]);
 void npc_render(uint8_t ram[8192], const uint8_t bank[1024]);
 void npc_scroll(uint8_t ram[8192], uint8_t scroll_y, uint8_t scroll_x);

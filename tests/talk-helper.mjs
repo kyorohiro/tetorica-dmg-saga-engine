@@ -67,3 +67,8 @@ export function nativeRender(t,bank,frames){
 export function nativePages(t,bank,frames){
   return execFileSync(build(t),['buffers'],{input:Buffer.concat([bank.subarray(0,1024),...frames])});
 }
+
+export function nativeLeaderTiles(t,files,parties){
+  const images=files.get('banks/0D.bin').subarray(0x2b70,0x2c70);
+  return execFileSync(build(t),['L'],{input:Buffer.concat([images,files.get('banks/03.bin'),...parties])});
+}

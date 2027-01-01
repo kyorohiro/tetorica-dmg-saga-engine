@@ -35,11 +35,17 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
   const battles=[];
   let terrain,fieldKeys;
   const calls=[],partyChanges=[];
+  const state11=[];
   const gates=[], gateCells=[[57,37],[44,6],[6,20],[24,20]];
   const actors=[[58,35],[45,5],[5,21],[25,20]];
   let pendingStage;
   const progressAt=stage=>(ram[0xc300+(stage>>1)]>>(stage%2?0:4))&15;
   const call=createCpu(a=>{
+    if(ram[0xc2fe]&15){
+      if(a===0x1a43 || a===0x3039 || a===0x31e1 ||
+         (ram[0x2100]===1 && (a===0x5471 || a===0x6686 || a===0x67b6)))
+        assert.fail('state 11 reached field/menu at '+a.toString(16));
+    }
     if(pendingStage!==undefined && (a===0x3039 || a===0x1a43)){
       assert.equal(progressAt(pendingStage),2,'first field poll after race battle '+pendingStage);
       pendingStage=undefined;
@@ -96,6 +102,8 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
   },(a,v)=>{
     assert.ok(a>=0xc000 || a===0x2100);
     if((a===0xc284 || a===0xc2f6) && v!==ram[a]) partyChanges.push([calls.at(-1),a,v]);
+    // State 10 shares this byte. Only record changes in the low nibble.
+    if(a===0xc2fe && ((ram[a]^v)&15))state11.push([calls.at(-1),v&15]);
     ram[a]=v;
   },bootSP,0,0);
   // 00:0201 sets SP. Starting at FFFE lets nested calls overwrite scroll state FFC2.
@@ -133,7 +141,7 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
     control.skipDialogue=true;
-    calls.length=partyChanges.length=0;
+    calls.length=partyChanges.length=state11.length=0;
     dialogue.add(0x2d00);
     route40({ram,call,events,inventory});
     assert.deepEqual(battles,[9,0x89,10,0x8a]);
@@ -154,6 +162,12 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     checkInventory([7,7,6],7);
     battles.length=events.length=transfers.length=0;
     walk('U');
+    const temporary=id=>[[id,1],[id,0]];
+    assert.deepEqual(state11,[
+      ...temporary(0x1b6),...Array(6).fill(temporary(0x30)).flat(),...temporary(0x36)
+    ]);
+    assert.equal(ram[0xc2fe]&15,0);
+    state11.length=0;
     if(i===null){
       at(0x559f,40,2);
       assert.deepEqual(events,[0x4a]);
@@ -164,6 +178,11 @@ test('SM83 で秘宝36個からレース4枠を経て67個の門までの連続�
     gates.length=0;
     raceTo67({ram,call,walk,at,events,transfers,calls,battles,control,i,initialMoney:1000,checkInventory});
     assert.equal(pendingStage,undefined);
+    walk('RDRDDRDRRRR');
+    at(0x5f09,32,2);
+    assert.equal(transfers.at(-1),0x685);
+    assert.deepEqual(state11,[...temporary(0x1c2+i),[0x77,1],[0x77,2],[0x77,0]]);
+    assert.equal(ram[0xc2fe]&15,0);
     // Enter on terrain, then the actor appears before opcode 09 only on combat routes.
     assert.deepEqual(gates,raceMaps.flatMap((_,stage)=>stage<i
       ? [[stage,0,0]] : [[stage,0,0],[stage,1,1]]));

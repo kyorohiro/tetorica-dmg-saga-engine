@@ -424,7 +424,7 @@ try {
   assert.equal(rows[3][2],'(31, 21) [0, 0]');
   assert.equal(rows[4][3],'(28, 32) [1, 0]');
   assert.equal(rows[5][3],'(29, 32) [0, 0]');
-  assert.match(await page.textContent('#fieldMatch'),/予約 12910 → 上向き · 解除後 41 フレーム連続一致/);
+  assert.match(await page.textContent('#fieldMatch'),/予約 12910 → 上向き · 解除後 41 フレーム連続一致.*会話枠 20×8.*全4,096バイト一致/);
   assert.equal(await page.isVisible('#finishTalk'),false);
   for(const key of ['Start','Select']){
     await page.selectOption('#openingTalk',key);

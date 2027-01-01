@@ -329,6 +329,7 @@ $('#finishTalk').onclick=()=>{
       }
       if(model&&releasedAt)$('#fieldMatch').textContent+=' · NPC 移動（Files）予約 '+prediction.reserved+' → '+['下','上','左','右'][prediction.facing]+'向き · 解除後 '
         +(prediction.mismatch?'最初の差 '+prediction.mismatch:(f-releasedAt+1)+' フレーム連続一致');
+      if(model&&!prediction.mismatch)$('#fieldMatch').textContent+=' · 会話枠 20×8 を含む D000〜DFFF 全4,096バイト一致';
       if(draws.length)$('#fieldMatch').textContent+=' · 解除からの移動候補（JS）'+draws.join(' → ');
       draw(ptr);
       showSlots(state.slots,state.offsets);

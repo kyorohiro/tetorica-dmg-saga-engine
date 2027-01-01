@@ -168,6 +168,18 @@ export function faceSpeaker(ram,slot){
   if(pose!==3)ram[p]=(ram[0x436]^1)*0x50+pose;
 }
 
+// 0A44: the dialogue border occupies the start of the field buffer.
+// Text is rendered separately. Closing the window leaves these tiles in WRAM.
+export function openingWindow(ram){
+  for(let row=0;row<8;row++){
+    const at=0x1000+20*row;
+    const edge=row===0?0xf7:row===7?0xfc:0xfa;
+    ram[at]=edge;
+    ram.fill(edge===0xfa?0xff:edge+1,at+1,at+19);
+    ram[at+19]=edge+(edge===0xfa?1:2);
+  }
+}
+
 // Fixed opening path only. The reservation frame still has a field update.
 export function advanceNpcTalk(p,frame,raw){
   const keys=sampleInput(p.input??={previous:1,filtered:1},raw);
@@ -175,7 +187,10 @@ export function advanceNpcTalk(p,frame,raw){
     faceSpeaker(p.model,p.slot);
     p.facing=p.model[0x605+16*p.slot]>>6;
     p.reserved=frame;
-  }else if(advanceTalk(p.talk,keys)&RETURN)p.resume=frame;
+  }else{
+    if(frame===p.reserved+1)openingWindow(p.model);
+    if(advanceTalk(p.talk,keys)&RETURN)p.resume=frame;
+  }
   if(frame!==p.reserved&&!p.resume)return;
   const draw=npcFrame(p.model,p.table);
   const at=0x600+16*p.slot;
@@ -185,7 +200,7 @@ export function advanceNpcTalk(p,frame,raw){
 }
 
 export function compareNpcTalk(p,frame,ram){
-  const diff=npcMovementDifference(p.model,ram,frame>p.reserved);
+  const diff=npcMovementDifference(p.model,ram);
   if(diff!==undefined)p.mismatch??=frame+' / '+(0xc000+diff).toString(16).toUpperCase();
   if(ram[0x443]!== (p.resume?255:1)||ram[0x442]!== (p.resume?255:8))p.mismatch??=frame+' / 予約';
 }

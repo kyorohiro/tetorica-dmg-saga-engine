@@ -219,3 +219,13 @@ void npc_face_speaker(uint8_t ram[8192], unsigned slot){
     uint8_t *pose=ram+0x605+16*slot;
     if((*pose&15)!=3)*pose=(ram[0x436]^1)*0x50+(*pose&15);
 }
+
+/* Opening dialogue only. The next field rebuild replaces this scratch area. */
+void opening_window(uint8_t ram[8192]){
+    for(unsigned y=0;y<8;y++){
+        uint8_t *row=ram+0x1000+20*y;
+        row[0]=y==0?0xf7:y==7?0xfc:0xfa;
+        memset(row+1,y==0?0xf8:y==7?0xfd:0xff,18);
+        row[19]=y==0?0xf9:y==7?0xfe:0xfb;
+    }
+}

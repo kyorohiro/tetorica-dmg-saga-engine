@@ -156,7 +156,13 @@ test('Rev 0: carry Files movement through reservation, dialogue and return with 
       assert.equal(p.mismatch,undefined);
       assert.deepEqual(trace(i),snapshot(model),'C frame '+f);
       if(f<close+8)assert.deepEqual([model[0x605],model[0x601]],[0x52,254]);
-      if(i===1)assert.equal(npcMovementDifference(model,ram),4096);
+      if(i===1){
+        assert.equal(model[0x1000],0xf7);
+        assert.equal(model[0x109f],0xfe);
+        const changed=ram.slice();
+        changed[0x109f]^=1;
+        assert.equal(npcMovementDifference(model,changed),0x109f);
+      }
     }
     assert.equal(p.resume,close+8);
     assert.equal(p.arrival,close+22);

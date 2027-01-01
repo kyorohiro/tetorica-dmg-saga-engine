@@ -92,3 +92,16 @@ test('Rev 0: JS and C reconstruct placement and the first step from two JSON fil
     assert.equal(offset,nativeBytes.length);
   }
 });
+
+test('Rev 0: impassable rows separate the opening actors from the dialogue buffer',
+  {skip:!existsSync(path)},async()=>{
+  const {files}=await importProject(new Blob([readFileSync(path)]));
+  const field=openingField(files);
+  for(const actor of [field.player,...field.actors])assert.ok(actor.y>3&&actor.y<63);
+  // The window ends at (31,2). Include the other edge even for wrapping movement.
+  for(const y of [3,63])for(let x=0;x<64;x++){
+    assert.equal(field.cells[64*y+x],0x16);
+    assert.equal(field.attributes[0x16],3);
+    assert.equal(stepDown({...field,player:{x,y:y-1,mask:0,remaining:0}},true),'blocked');
+  }
+});

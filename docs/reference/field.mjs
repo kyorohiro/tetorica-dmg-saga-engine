@@ -156,8 +156,8 @@ export function openingNpcState(field,div){
 
 // Compare movement data only. An empty slot has no defined payload.
 // +7 is assigned by the sprite pass and can change with screen position.
-export function npcMovementDifference(model,actual,dialogueBuffer=false){
-  for(const [start,end] of [[0xa0,0xa2],[0xc0,0xd0],[0x520,0x540],[dialogueBuffer?0x10a0:4096,8192]]){
+export function npcMovementDifference(model,actual){
+  for(const [start,end] of [[0xa0,0xa2],[0xc0,0xd0],[0x520,0x540],[4096,8192]]){
     for(let i=start;i<end;i++)if(model[i]!==actual[i])return i;
   }
   for(let p=0x600;p<0x700;p+=16){

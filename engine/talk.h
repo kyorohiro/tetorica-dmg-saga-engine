@@ -30,6 +30,7 @@ int npc_draw(uint8_t ram[8192], const uint8_t table[256], int *direction_out);
 enum NpcDecision { NPC_EXCLUDED, NPC_BUSY, NPC_OUTSIDE, NPC_OCCUPIED, NPC_BLOCKED, NPC_LAYER, NPC_ACCEPTED };
 enum NpcDecision npc_request(uint8_t ram[8192], unsigned slot, unsigned dir);
 int npc_begin(uint8_t ram[8192], unsigned slot);
+void opening_window(uint8_t ram[8192]);
 void npc_face_speaker(uint8_t ram[8192], unsigned slot);
 void npc_frame(uint8_t ram[8192], const uint8_t table[256]);
 typedef struct {

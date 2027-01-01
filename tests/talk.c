@@ -60,6 +60,7 @@ int main(int argc, char **argv){
                 int raw=getchar();
                 if(raw<0)return 1;
                 uint8_t keys=opening_input_sample(&input,raw);
+                if(i==1)opening_window(ram);
                 if(i)talk_frame(&talk,keys,6,0);
             }
             if(!dialog || !i || talk.phase==FIELD)npc_frame(ram,table);

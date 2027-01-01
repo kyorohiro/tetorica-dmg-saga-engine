@@ -1022,3 +1022,53 @@ test('Rev 0 front speaker: isolate occupancy, offset sign, slot order and layers
   assert.ok(expected.includes(0)&&expected.includes(1)&&expected.includes(-1));
   assert.deepEqual(nativeSpeakers(t,frames),expected);
 });
+
+test('Rev 0: dialogue shares the field buffer and copies 20 tiles per VRAM row',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  Object.assign(project.files.get('npc/4833.json')[0],{x:32,y:20});
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  new Uint8Array(gb.memory.buffer,gb.image(),project.rom.length).set(project.assemble());
+  assert.ok(gb.boot());
+  const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  const video=new Uint8Array(gb.memory.buffer,gb.video_ram(),8192);
+  const buffer=ram.subarray(4096,4256);
+  const terrain=openingField(project.files).cells.slice(0,160);
+  let border;
+  const changes=[],copies=new Set();
+  for(let f=1;f<=13495;f++){
+    const key=f>=13200&&f<13204?1:f>=13255&&f<13261?8:f>=13470&&f<13475?2:openingButtons(f,12908);
+    if([12804,12911,12912,13495].includes(f)){
+      gb.begin_frame(key);
+      let resumed=false;
+      for(let i=0;;i++){
+        const before=buffer[0],pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        if(buffer[0]!==before)changes.push([f,pc]);
+        if(pc===0x3249)resumed=true;
+        if(pc!==0x82)continue;
+        const index=gb.source_address()-1-0xd000;
+        if(index<0||index>=160)continue;
+        const addr=0x9c00+32*Math.floor(index/20)+index%20;
+        assert.equal(f,12912);
+        assert.equal(gb.destination(),addr);
+        // Some stores are retried. Require every destination and the completed rows.
+        if(video[addr-0x8000]!==buffer[index])continue;
+        copies.add(index);
+      }
+      if(f===13495)assert.ok(resumed);
+    }else assert.ok(gb.frame(key));
+    if(f===12370)border=buffer.slice();
+    if(f===12803||f>=12911)assert.deepEqual(buffer,border,'window '+f);
+    if(f===12804||f===12910)assert.deepEqual(buffer,terrain,'terrain '+f);
+    if(f===12912){
+      for(let y=0;y<8;y++){
+        const at=0x1c00+32*y;
+        assert.deepEqual(video.slice(at,at+20),border.slice(y*20,y*20+20));
+      }
+    }
+  }
+  assert.equal(copies.size,160);
+  assert.deepEqual(changes,[[12804,0x230a],[12911,0xa6b]]);
+});

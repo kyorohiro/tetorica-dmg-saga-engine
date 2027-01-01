@@ -3524,6 +3524,51 @@ test('Local SM83: 5FF9 paths to 06:BA and 00:8E with and without 00:55, Apollo F
       assert.deepEqual(location(),[0x6233,32,13]);
       assert.equal(ram[0xc2fc],progress+4);
       assert.equal(calls.at(-1),0x1e6);
+      assert.deepEqual(placements[6].condition,{id:0x11,min:1,max:1});
+      assert.equal(ram[0xd000+12*64+32]>>7,1);
+      // Explore each coordinate once before trying a second conversation.
+      const seen=new Map(), exits=new Set();
+      function remember(){
+        const [map,x,y]=location();
+        if(map!==0x6233){
+          exits.add(calls.at(-1));
+          assert.deepEqual(location(),[0x61fe,32,34]);
+          return;
+        }
+        const key=x+','+y;
+        if(!seen.has(key))seen.set(key,[ram.slice(),call.save()]);
+      }
+      remember();
+      const traceLength=calls.length;
+      for(const [memory,regs] of seen.values())for(const dir of 'UDLR'){
+        ram.set(memory);
+        call.restore(regs);
+        calls.length=traceLength;
+        walk(dir);
+        remember();
+      }
+      assert.equal(seen.size,311);
+      assert.deepEqual([...exits],[0x6c4]);
+      assert.ok(seen.has('30,11') && seen.has('34,11'));
+      for(const key of ['32,12','32,11','32,10','32,42'])assert.ok(!seen.has(key));
+      const [memory,regs]=seen.get('32,13');
+      ram.set(memory);
+      call.restore(regs);
+      calls.length=traceLength;
+      // Counterfactual control: remove only the collision bit, then restore it.
+      ram[0xd000+12*64+32]&=0x7f;
+      walk('UUU');
+      assert.deepEqual(location(),[0x628c,10,7]);
+      assert.equal(calls.at(-1),0x64c);
+      ram.set(memory);
+      call.restore(regs);
+      calls.length=traceLength;
+      ram[0xff89]=1;
+      call(0x1a43);
+      ram[0xff89]=0;
+      assert.deepEqual(speakers.at(-1),[4,1,2,7,0x1e6]);
+      assert.equal(ram[0xc2fc],progress+4);
+      assert.equal(ram[0xc2fe]&15,1);
     }else if(south){
       // Continue on the field CPU. The menu checks above used a copy of the party.
       walk('UUU');

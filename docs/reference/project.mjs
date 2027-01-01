@@ -1,7 +1,7 @@
 import {indexDepartures,indexRecruitments,partyTransitions} from '../viewer/party.mjs';
 import {addBattles} from '../viewer/battles.mjs';
 import {hex, openRom} from '../viewer/maps.mjs';
-import {commands} from '../viewer/terrain.mjs';
+import {arcPoints,commands} from '../viewer/terrain.mjs';
 
 import {scriptEntry} from '../viewer/movement.mjs';
 import {indexSound} from '../viewer/sound.mjs';
@@ -20,7 +20,11 @@ export async function importProject(file) {
   for (const map of maps) {
     const id = hex(map.address);
     const {rows, ...header} = map;
-    files.set('maps/'+id+'.json', {...header, terrain:commands(rom,map.address)});
+    const terrain=commands(rom,map.address);
+    if(terrain.ops.some(o=>o.op===5)){
+      terrain.arcs=Object.fromEntries(Array.from({length:7},(_,i)=>[i+1,arcPoints(rom,i+1)]));
+    }
+    files.set('maps/'+id+'.json', {...header,terrain});
     // Preserve aliases when multiple headers lead to the same physical row.
     files.set('npc/'+id+'.json', rows.map(row => {
       if (!placements.has(row.pc)) placements.set(row.pc,row);

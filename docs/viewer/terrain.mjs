@@ -37,8 +37,17 @@ export function executionLength(terrain, values) {
   return (i < 0 ? terrain.ops.length : i) + 1;
 }
 
-export function drawTiles({ops}, values, rom, limit = ops.length) {
-  const romWord = p => rom[p] | rom[p+1]<<8;
+export function arcPoints(rom,radius) {
+  const pos=0x2670+2*(radius-1), points=[];
+  let p=rom[pos] | rom[pos+1]<<8;
+  while (rom[p]!==255) {
+    if (p+1>=0x4000 || p+1>=rom.length) throw RangeError('Invalid arc');
+    points.push([rom[p++],rom[p++]]);
+  }
+  return points;
+}
+
+export function drawTiles({ops,arcs}, values, rom, limit = ops.length) {
   const cells = new Uint8Array(4096);
   let x0=0, y0=0, lastX=0, lastY=0;
   for (let i=0; i<ops.length && i<limit; i++) {
@@ -87,10 +96,7 @@ export function drawTiles({ops}, values, rom, limit = ops.length) {
       const radius=Math.abs(x-x0)+Math.abs(y-y0);
       if (radius>0 && radius<8) {
         // Short arcs use the local cartridge's point lists (2670).
-        let p=romWord(0x2670+2*(radius-1));
-        while (rom[p]!==255) {
-          if (p>=0x4000) throw RangeError('Invalid arc');
-          const a=rom[p++], b=rom[p++];
+        for (const [a,b] of arcs?.[radius] ?? arcPoints(rom,radius)) {
           plot(x0+a,y0+b); plot(x0+b,y0-a); plot(x0-a,y0-b); plot(x0-b,y0+a);
         }
       } else {

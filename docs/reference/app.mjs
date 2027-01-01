@@ -1,3 +1,4 @@
+import {openingField} from './field.mjs';
 import {openingButtons,endFrame,talkFrame,fieldSnapshot} from './opening.mjs';
 const $ = s=>document.querySelector(s);
 const ctx=$('#lcd').getContext('2d'), image=ctx.createImageData(160,144);
@@ -124,9 +125,16 @@ $('#opening').onclick=async()=>{
   setBusy(true);
   try {
     boot();
+    const field=openingField(project.files);
     for(let frame=1;frame<=finish;frame++){
       const ptr=gb.frame(openingButtons(frame,aStart,button));
       if(!ptr)throw Error('フレーム待ちが上限を超えました。');
+      if(frame===12840){
+        const original=new Uint8Array(gb.memory.buffer,gb.work_ram()+4096,4096);
+        const matches=field.cells.reduce((n,v,i)=>n+(v===original[i]),0);
+        $('#fieldMatch').textContent='初期配置 · Files と原本の一致 '+matches+' / 4096 マス（フレーム 12840）'
+          +' · 地形イベント '+field.links.length+' · NPC '+field.actors.length;
+      }
       if(frame%360===0||frame===finish){
         draw(ptr);
         $('#gameStatus').textContent='早送り · '+frame+' / '+finish;

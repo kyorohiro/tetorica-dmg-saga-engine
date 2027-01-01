@@ -362,6 +362,7 @@ try {
   assert.match(await page.textContent('#gameStatus'),/07:4833 .*31, 20/);
   assert.equal(await page.textContent('#pause'),'再開');
   assert.match(await page.textContent('#openingResult'),/枠0 .33, 27/);
+  assert.match(await page.textContent('#fieldMatch'),/4096 \/ 4096/);
   await page.click('#openingNpc');
   assert.equal(await page.textContent('#path'),'npc/4833.json');
   await page.click('[data-view=maps]');

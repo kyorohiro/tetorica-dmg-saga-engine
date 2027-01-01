@@ -157,22 +157,49 @@ export function equipmentCursor(files){
 }
 
 // Stable selection boundaries, after the input filter and before redraw.
-// The second A (actually changing equipment) is a separate operation.
+// Resolve the second A separately with equipmentExchange.
 export function equipmentDecision(s,parent,button){
   if(![0,2].includes(parent)||!['A','B'].includes(button))
     throw RangeError('unsupported equipment action');
   if(button==='B'){
     if(s.mode){
       delete s.mode;
+      delete s.sourceSlot;
       return {target:'equipment',index:s.index,first:s.first};
     }
     return {target:'party',pc:parent===0?0x556b:0x5646};
   }
-  if(s.mode)throw RangeError('second selection not modeled');
+  if(s.mode)throw RangeError('use equipmentExchange for second selection');
   s.mode=parent===0?'swap':'inventory';
+  s.sourceSlot=s.index;
   const marker=cursorOam(s,2*(s.index-s.first));
   if(parent===0)for(let i=1;i<16;i+=4)marker[i]+=8;
   return {target:s.mode,index:s.index,marker};
+}
+
+// Preview only the two-byte records. No changes to the caller's RAM.
+// Inventory tests cover empty slots and item 01 on the opening party.
+export function equipmentExchange(s,ram,member,choice){
+  const swap=s.mode==='swap';
+  const slot=s.sourceSlot;
+  if(![0x200,0x220,0x240,0x260,0x280].includes(member)||ram.length<0x2d9||
+     !Number.isInteger(slot)||slot<0||slot>=8)
+    throw RangeError('invalid equipment source');
+  const from=member+15+2*slot;
+  let to;
+  if(swap){
+    if(!Number.isInteger(s.index)||s.index<0||s.index>=8)throw RangeError('invalid destination');
+    to=member+15+2*s.index;
+  }else{
+    if(s.mode!=='inventory'||!Number.isInteger(choice)||choice<0||choice>16)
+      throw RangeError('invalid inventory choice');
+    to=choice===16?null:0x2b9+2*choice;
+  }
+  if(to===from)return {target:ram[from]===0xff?'party':'equipment',writes:[]};
+  const pair=at=>[ram[at],ram[at+1]];
+  const writes=[{at:from,bytes:to===null?[0xff,0xff]:pair(to)}];
+  if(to!==null)writes.push({at:to,bytes:pair(from)});
+  return {target:'equipment',writes};
 }
 
 // Direction input only. Keep the visible window and sprite on the same frame.

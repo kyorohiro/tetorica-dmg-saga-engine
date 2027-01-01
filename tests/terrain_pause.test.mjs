@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {partyDetailRows,menuActors,advanceMenuPose,menuPortraitOam,loadPartyPortraits,openingPartyPanel,openingMenuList,lowerMenuTiles,openingMenuPanels,drawMenuPanel,openingMenuWindow,transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
-import {equipmentDecision,equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
+import {equipmentExchange,equipmentDecision,equipmentCursor,advanceEquipmentCursor,partyMenuCursor,startMenuCursor,advanceMenuCursor,advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
 import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
@@ -36,6 +36,15 @@ test('cancel preserves the swap destination or the original equipment slot',()=>
       {target:'equipment',index:parent===0?7:6,first:parent===0?2:1});
     assert.equal(equipmentDecision(s,parent,'B').target,'party');
   }
+});
+
+test('the trash choice cannot address the relic count after inventory',()=>{
+  const ram=new Uint8Array(0x2db);
+  ram.set([1,50],0x20f);
+  const s={mode:'inventory',sourceSlot:0};
+  assert.deepEqual(equipmentExchange(s,ram,0x200,16).writes,[{at:0x20f,bytes:[255,255]}]);
+  assert.throws(()=>equipmentExchange(s,ram,0x200,17),RangeError);
+  assert.deepEqual([...ram.slice(0x20f,0x211)],[1,50]);
 });
 
 test('Start cursor wraps, filters taps and repeats after 30 then every 5 frames',()=>{
@@ -598,6 +607,31 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
         }
         assert.deepEqual(oam.slice(144),view.oam);
       }
+      function checkExchange(s,choice){
+        const pending=memory.slice();
+        const expected=ram.slice(0,0x2db);
+        const {target,writes}=equipmentExchange(s,ram,0x220,choice);
+        for(const {at,bytes} of writes)expected.set(bytes,at);
+        pulse(1,70);
+        const label=[parent,s.sourceSlot,choice??s.index].join('/');
+        assert.deepEqual(ram.slice(0x22f,0x23f),expected.slice(0x22f,0x23f),label);
+        assert.deepEqual(ram.slice(0x2b9,0x2db),expected.slice(0x2b9,0x2db),label);
+        assert.equal(ram[0x7ca],target==='party'?4:8,label);
+        memory.set(pending);
+      }
+      function checkInventory(s){
+        for(let i=0;i<17;i++){
+          assert.equal(ram[0x798],Math.max(0,i-7)*2);
+          if(i===16){
+            for(const [y,tiles] of [[15,[112,113]],[16,[114,115]]]){
+              const at=0x1c00+y*32+12;
+              assert.deepEqual([...video.slice(at,at+2)],tiles);
+            }
+          }
+          checkExchange(s,i);
+          if(i<16)pulse(128,14);
+        }
+      }
       for(let slot=0;slot<8;slot++){
         if(slot)moveSlot(cursor);
         const start=memory.slice();
@@ -610,18 +644,30 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
           assert.equal(ram[0x7ce],1);
           assert.equal(ram[0x7ca],8);
           moveSlot(selection);
-          if(slot===0){
-            const pending=memory.slice();
-            pulse(1,65);
-            const swapped=equipment.slice();
-            swapped.set(equipment.subarray(2,4),0);
-            swapped.set(equipment.subarray(0,2),2);
-            assert.deepEqual(ram.slice(0x22f,0x23f),swapped);
-            memory.set(pending);
+          const moved=memory.slice();
+          const probe={...selection};
+          for(let i=probe.index;i>0;i--){
+            pulse(64,14);
+            for(let f=0;f<14;f++)advanceEquipmentCursor(probe,f<3?64:0);
           }
+          for(let i=0;i<8;i++){
+            assert.equal(probe.index,i);
+            checkExchange(probe);
+            if(i<7)moveSlot(probe);
+          }
+          memory.set(moved);
         }else{
           assert.equal(ram[0x7ca],17);
           assert.deepEqual([...oam.slice(144,146)],[32,56]);
+          if(slot===0||slot===2){
+            checkInventory(selection);
+            memory.set(start);
+            for(let i=0;i<16;i++)ram.set([1,i+1],0x2b9+2*i);
+            pulse(1,30);
+            checkInventory(selection);
+            memory.set(start);
+            pulse(1,30);
+          }
           pulse(128);
         }
         const back=equipmentDecision(selection,parent,'B');

@@ -606,3 +606,62 @@ test('Rev 0 field: filtered joypad, whole-mask changes and delayed repeats',loca
     assert.deepEqual(held.talks,[]);
   }
 });
+
+test('Rev 0 dialogue 01:08: text speed, release barriers and field return',localTrace,async()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const first=project.files.get('npc/4833.json')[0];
+  Object.assign(first,{x:31,y:20});
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(project.assemble(),gb.image());
+  memory[gb.image()+6*0x4000+first.pc+5]|=128; // Keep the speaker in front.
+  assert.ok(gb.boot());
+  for(let f=1;f<12856;f++)assert.ok(gb.frame(f<=12840?openingButtons(f):0));
+  const ptr=gb.frame(0);
+  const lcd=memory.subarray(ptr,ptr+160*144);
+  const snapshot=memory.slice();
+  function run(input,end){
+    memory.set(snapshot);
+    const waits=[],accepted=[],polls=[],returns=[],checks=[],screens=[];
+    for(let f=12857;f<=end;f++){
+      gb.begin_frame(input(f));
+      for(let i=0;;i++){
+        const pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        if(pc===0xcc2)waits.push(f);
+        if(pc===0xccb)polls.push(f);
+        if(pc===0xcd0)accepted.push([f,gb.input_action()]);
+        if(f>12864&&pc===0x3cb0)returns.push(f);
+        if(f>12864&&pc===0x3039)checks.push(f);
+      }
+      if(f===12864)assert.equal(fieldSnapshot(gb).event,8);
+      if(f===12905||f===13180)screens.push(lcd.slice());
+    }
+    return {waits,accepted,polls,returns,checks,screens};
+  }
+  const held=run(f=>Number(f>=12862),13180);
+  assert.deepEqual(held.waits,[12884]);
+  assert.deepEqual(held.polls,[]);
+  assert.deepEqual(held.returns,[]);
+  const open=f=>Number(f>=12862&&f<=12868);
+  for(const [button,length,wait] of [[0,0,13064],[1,100,12888],[2,20,13083],[2,40,13103],
+    [2,80,13143],[2,100,13163],...[4,8,16,32,64,128].map(b=>[b,100,13064])]){
+    const result=run(f=>f>=12872&&f<12872+length?button:open(f),13180);
+    assert.deepEqual(result.waits,[wait]);
+    assert.deepEqual(result.returns,[]);
+    assert.deepEqual(result.screens[1],held.screens[1]);
+    if(!button)assert.notDeepEqual(result.screens[0],held.screens[0]);
+  }
+  for(const [button,length] of [[1,1],[1,2],[1,20],...[1,2,4,8,16,32,64,128].map(b=>[b,4])]){
+    const resume=12924+length;
+    const result=run(f=>f>=12920&&f<12920+length?button:Number(f>=12862&&f<=12900),
+      length===1?12960:resume);
+    assert.deepEqual(result.waits,[12884]);
+    assert.equal(result.polls[0],12903);
+    assert.deepEqual(result.accepted,length===1?[]:[[12922,button]]);
+    assert.deepEqual(result.returns,length===1?[]:[resume]);
+    assert.deepEqual(result.checks,result.returns);
+  }
+});

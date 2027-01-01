@@ -596,6 +596,68 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       pulse(128);
       const partySprite=oam.slice(144);
       const equipment=ram.slice(0x22f,0x23f);
+      if(parent===2){
+        const person=memory.slice();
+        for(const kind of [1,2,3]){
+          memory.set(person);
+          ram[0x225]=kind;
+          pulse(1,80);
+          pulse(128,14);
+          pulse(128,14);
+          const emptySlot=memory.slice();
+          const pick={mode:'inventory',sourceSlot:2};
+          function confirm(label){
+            pulse(1,30);
+            assert.equal(ram[0x7ca],17,label);
+            const expected=ram.slice();
+            const result=openingEquipmentChange(files,pick,ram,0x220,0);
+            for(const {at,bytes} of result.writes)expected.set(bytes,at);
+            pulse(1,40);
+            assert.deepEqual(ram.slice(0x227,0x23f),expected.slice(0x227,0x23f),label);
+            assert.deepEqual(ram.slice(0x2b9,0x2bb),expected.slice(0x2b9,0x2bb),label);
+            assert.equal(ram[0x7ca],8,label);
+            return result.accepted;
+          }
+          const ids=kind===3?Array.from({length:255},(_,i)=>i):[1,0x35,0x37,0x3d,0x40,0x41,0x76,0x80,0xfe];
+          for(const id of ids){
+            memory.set(emptySlot);
+            ram.set([id,43],0x2b9);
+            const label='type '+kind+' item '+id.toString(16);
+            const accepted=confirm(label);
+            if(kind===2)assert.equal(accepted,false,label);
+            if(kind===3){
+              assert.ok(accepted,label);
+              if(id===1)assert.deepEqual([ram[0x227],ram[0x22b],ram[0x234]],[77,10,21]);
+            }
+            if(accepted){
+              confirm('remove '+label);
+              if(kind===3&&id===1)assert.equal(ram[0x2ba],10);
+            }
+          }
+          if(kind===3){
+            for(const hp of [1,58,59,60,77]){
+              memory.set(emptySlot);
+              ram.set([1,1],0x2b9);
+              assert.ok(confirm('one use'));
+              assert.equal(ram[0x234],0);
+              ram[0x227]=hp;
+              assert.ok(confirm('remove at HP '+hp));
+              assert.equal(ram[0x227],Math.min(hp,59));
+              assert.deepEqual([...ram.slice(0x2b9,0x2bb)],[255,255]);
+            }
+          }
+          memory.set(emptySlot);
+          pulse(64,14);
+          pick.sourceSlot=1;
+          ram.set([1,43],0x2b9);
+          const replaced=confirm('replace 35 type '+kind);
+          if(kind===2){
+            assert.equal(replaced,false);
+            assert.deepEqual([ram[0x231],ram[0x2b9],ram[0x22e]],[0x35,1,0]);
+          }
+        }
+        memory.set(person);
+      }
       pulse(1,80);
       const cursor=equipmentCursor(files);
       function moveSlot(s){

@@ -202,19 +202,48 @@ export function equipmentExchange(s,ram,member,choice){
   return {target:'equipment',writes};
 }
 
-// Rev 0, opening party (member +05 = 00). Preview a confirmed inventory
-// choice, including the four displayed stats. Other species need separate rules.
+// Rev 0, first four party members. A rejected change can still affect
+// stats when testing an artificial type 02 member with removable gear.
 export function openingEquipmentChange(files,s,ram,member,choice){
   const exchange=equipmentExchange(s,ram,member,choice);
   const bank=files.get('banks/0C.bin');
-  if(s.mode!=='inventory'||ram[member+5]!==0||bank?.length!==0x4000)
+  const kind=ram[member+5];
+  if(s.mode!=='inventory'||member===0x280||kind>3||bank?.length!==0x4000)
     throw RangeError('unsupported equipment profile');
   const {at,bytes}=exchange.writes[0];
   const record=id=>bank.subarray(0x2f80+8*id,0x2f88+8*id);
-  const next=record(bytes[0]);
+  const old=ram[at],incoming=bytes[0];
+  const reject={target:'equipment',accepted:false,writes:[]};
+  if(old!==255&&(record(old)[0]&4))return reject;
+  if(old===255&&incoming===255)return {...exchange,accepted:true};
+  if(kind===3){
+    const values=Uint8Array.from(ram.subarray(member+7,member+15));
+    const hp=new DataView(values.buffer);
+    function adjust(id,sign){
+      if(id===255)return;
+      const code=bank[0x3b40+id],units=(code&15)+1;
+      const max=(hp.getUint16(2,true)+sign*9*units)&0xffff;
+      hp.setUint16(2,max,true);
+      const current=hp.getUint16(0,true);
+      hp.setUint16(0,sign>0?current+9*units:Math.min(current,max),true);
+      for(const [mask,i] of [[128,4],[64,5],[16,7]])
+        if(code&mask)values[i]+=sign*2*units;
+    }
+    adjust(old,-1);
+    adjust(incoming,1);
+    for(const write of exchange.writes){
+      const pair=write.bytes;
+      if(pair[0]===255)continue;
+      if(!(record(pair[0])[2]&128))pair[1]>>=1;
+      if(write.at!==at&&!pair[1])pair.fill(255);
+    }
+    exchange.writes.push({at:member+7,bytes:[...values]});
+    return {...exchange,accepted:true};
+  }
+  const next=record(incoming);
   for(let slot=member+15;slot<member+31;slot+=2){
     if(slot!==at&&(record(ram[slot])[2]&next[2]&15))
-      return {target:'equipment',accepted:false,writes:[]};
+      return reject;
   }
   const stats=Uint8Array.from(ram.subarray(member+11,member+15));
   function apply(item,sign){
@@ -223,7 +252,9 @@ export function openingEquipmentChange(files,s,ram,member,choice){
       for(let i=0;i<4;i++)if(item[5]&(0x80>>i))stats[i]+=sign*(item[5]&15);
     }
   }
-  apply(record(ram[at]),-1);
+  apply(record(old),-1);
+  if(kind===2&&incoming!==255)
+    return {...reject,writes:[{at:member+11,bytes:[...stats]}]};
   apply(next,1);
   exchange.writes.push({at:member+11,bytes:[...stats]});
   return {...exchange,accepted:true};

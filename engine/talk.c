@@ -411,3 +411,24 @@ int advance_camera(FieldCamera *c,unsigned step,uint8_t bg[1024],const uint8_t t
     }
     return 1;
 }
+
+/* 1BF0. The caller resolves the numbered cell and supplies its event. */
+int field_transfer(FieldPosition *p,unsigned type,unsigned number,const uint8_t destinations[2048]){
+    if((type!=5 && type!=6)||number>255||p->x>=64||p->y>=64||p->direction>3)return 0;
+    int returning=type==6 && number==255;
+    const uint8_t *record=returning?p->saved:destinations+1024*(type-5)+4*number;
+    uint16_t target=record[0]+256*record[1];
+    if(target<0x4000||target>=0x8000)return 0;
+    if(!returning){
+        p->saved[0]=p->address&255;
+        p->saved[1]=p->address>>8;
+        p->saved[2]=p->x|((p->direction^1)<<6);
+        p->saved[3]=(p->y+1)|(record[3]&128);
+    }
+    p->address=target;
+    p->x=record[2]&63;
+    p->y=record[3]&63;
+    p->direction=record[2]>>6;
+    p->skip_terrain_load=(record[3]>>6)&1;
+    return 1;
+}

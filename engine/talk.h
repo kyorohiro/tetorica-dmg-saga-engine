@@ -65,4 +65,10 @@ typedef struct {
 
 FieldCamera field_camera(uint8_t player_x,uint8_t player_y);
 int advance_camera(FieldCamera *c,unsigned step,uint8_t bg[1024],const uint8_t terrain[4096],unsigned layer);
+typedef struct {
+    uint16_t address;
+    uint8_t x,y,direction,saved[4],skip_terrain_load;
+} FieldPosition;
+
+int field_transfer(FieldPosition *p,unsigned type,unsigned number,const uint8_t destinations[2048]);
 #endif

@@ -96,3 +96,8 @@ export function nativeCamera(t){
     input:Buffer.concat([Buffer.of(player.x,player.y),terrain,Buffer.from(steps)])
   });
 }
+
+export function nativeTransfers(t,files,requests){
+  const input=Buffer.concat([files.get('banks/07.bin').subarray(0,2048),...requests]);
+  return execFileSync(build(t),['X'],{input});
+}

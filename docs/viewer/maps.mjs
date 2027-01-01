@@ -83,7 +83,7 @@ export function evaluate(rows, values, bits) {
 }
 
 // 1C2B–1C60, 1C9D. Assume a stationary player and an ordinary transfer.
-function savePosition(player, targetY) {
+export function savePosition(player, targetY) {
   const {address,x,y,direction}=player;
   return [address&255,address>>8,x|((direction^1)<<6),(y+1)|(targetY&128)];
 }

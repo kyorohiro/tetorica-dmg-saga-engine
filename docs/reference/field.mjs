@@ -1,6 +1,6 @@
 import {spriteLayout} from '../viewer/sprites.mjs';
 import {drawTiles} from '../viewer/terrain.mjs';
-import {evaluate,exits} from '../viewer/maps.mjs';
+import {evaluate,exits,hex,savePosition} from '../viewer/maps.mjs';
 
 // Static placement before the first field update. No cartridge or CPU input.
 export function initialField(files,id,player,state,flags){
@@ -371,4 +371,26 @@ export function advanceCamera(c,step=0){
     if(dx+dy<0)c.offset=next;
   }
   return edge;
+}
+
+// 298A → 1BF0. Call on arrival, after movement has been accepted.
+// Only numbered terrain events with a direct or saved destination.
+export function fieldTransfer(files,id,field,player,saved){
+  const {x,y,direction}=player;
+  if(![x,y,direction].every(Number.isInteger)||x<0||x>=64||y<0||y>=64||direction<0||direction>3)return null;
+  const cell=field.cells[y*64+x];
+  if(!(cell&64))return null;
+  const index=cell&31;
+  const event=files.get('events/'+id+'.json')?.find(e=>e.source==='地形'&&e.index===index);
+  if(!event||![5,6].includes(event.type)||!Number.isInteger(event.number)||event.number<0||event.number>255)return null;
+  const returning=event.type===6&&event.number===255;
+  const offset=(event.type-5)*1024+event.number*4;
+  const record=returning?saved:files.get('banks/07.bin')?.subarray(offset,offset+4);
+  if(record?.length!==4)return null;
+  const [lo,hi,px,py]=record,target=hex(lo+256*hi);
+  if(!files.has('maps/'+target+'.json'))return null;
+  const next={x:px&63,y:py&63,direction:px>>6};
+  const origin={address:files.get('maps/'+id+'.json').address,x,y,direction};
+  return {index,event,id:target,player:next,camera:fieldCamera(next),
+    saved:returning?Array.from(saved):savePosition(origin,py),skipTerrainLoad:Boolean(py&64)};
 }

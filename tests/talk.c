@@ -2,6 +2,22 @@
 #include <stdio.h>
 
 int main(int argc, char **argv){
+    if(argc==2 && argv[1][0]=='X'){
+        uint8_t dest[2048],a[11];
+        if(fread(dest,1,sizeof dest,stdin)!=sizeof dest)return 1;
+        while(fread(a,1,sizeof a,stdin)==sizeof a){
+            FieldPosition p={a[0]+256*a[1],a[2],a[3],a[4],{a[5],a[6],a[7],a[8]},0};
+            int ok=field_transfer(&p,a[9],a[10],dest);
+            putchar(ok);
+            if(!ok)continue;
+            FieldCamera c=field_camera(p.x,p.y);
+            putchar(p.address&255);putchar(p.address>>8);
+            putchar(p.x);putchar(p.y);putchar(p.direction);
+            putchar(c.x);putchar(c.y);putchar(p.skip_terrain_load);
+            if(fwrite(p.saved,1,4,stdout)!=4)return 1;
+        }
+        return 0;
+    }
     if(argc==2 && argv[1][0]=='C'){
         uint8_t terrain[4096],bg[1024];
         int x=getchar(),y=getchar(),step;

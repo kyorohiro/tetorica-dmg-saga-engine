@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {assignNpcSprites,scrollNpcSprites} from '../docs/reference/field.mjs';
+import {drawNpcSprites,scrollNpcSprites} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
-import {nativeScroll} from './talk-helper.mjs';
+import {nativeRender,nativeScroll} from './talk-helper.mjs';
 
 test('NPC scroll keeps player, unused entries and tile attributes intact',t=>{
   const r=new Uint8Array(8192);
@@ -17,6 +17,19 @@ test('NPC scroll keeps player, unused entries and tile attributes intact',t=>{
     assert.equal(r[i],j>=16&&j<32&&j%4===1?244:4);
   }
   assert.deepEqual(nativeScroll(t,input),Buffer.from(r.slice(0,512)));
+});
+
+test('Two pages use opposite X and attribute order and independent row priority',t=>{
+  const bank=new Uint8Array(1024),r=new Uint8Array(8192);
+  r.fill(128,0x600,0x700);
+  r.set([0,0,0,0,0,0x51,32,0,16],0x600);
+  bank.set([1,2,3,4,5,6,32,64],160);
+  const input=r.slice();
+  drawNpcSprites(r,bank);
+  assert.deepEqual([...r.slice(16,20)],[17,4,21,192]);
+  assert.deepEqual([...r.slice(272,276)],[18,3,22,160]);
+  assert.equal(r[27],0);
+  assert.deepEqual(nativeRender(t,bank,[input]),Buffer.from(r.slice(0,512)));
 });
 
 const rom='w/roms/SaGa2.gb',wasm='w/build/opening_trace.wasm';
@@ -50,6 +63,15 @@ test('Rev 0: NPC sprite buffers through four walking directions and every scroll
     assert.deepEqual(model.subarray(0,512),r.subarray(0,512));
     expected.push(r.slice(0,512));
   }
+  const bank=project.files.get('banks/01.bin'),frames=[],buffers=[];
+  function render(){
+    frames.push(r.slice());
+    const model=r.slice();
+    drawNpcSprites(model,bank);
+    until(0x35dc);
+    assert.deepEqual(model.subarray(0,512),r.subarray(0,512));
+    buffers.push(r.slice(0,512));
+  }
   const ready=memory.slice();
   let seed;
   // Up has no final field draw in this window.
@@ -60,11 +82,7 @@ test('Rev 0: NPC sprite buffers through four walking directions and every scroll
       gb.begin_frame(i<=5?button:0);
       until(0x344b);
       if(!seed)seed=memory.slice();
-      const rows=assignNpcSprites(r.slice());
-      until(0x35dc);
-      assert.equal(rows.length,1);
-      assert.equal(r[16],rows[0].y);
-      assert.equal(r[17],rows[0].x);
+      render();
       compare();
       assert.equal(r[16],96+dy*i);
       assert.equal(r[17],96+dx*i);
@@ -86,10 +104,18 @@ test('Rev 0: NPC sprite buffers through four walking directions and every scroll
       r.set([i<count?26+i:128,0,16,0,0,0,0],p);
     }
     r[0x43d]=dir;
-    until(0x35dc);
+    render();
     assert.equal(r[0x47f],16*(count+1));
     scroll.set([0x70+phase,0xf0+phase]);
     compare();
   }
+  for(let pose=0;pose<8;pose++)for(let dir=0;dir<4;dir++)for(let layer=0;layer<4;layer++){
+    memory.set(seed);
+    for(let i=0;i<16;i++){
+      r.set([26+i%10,0,16,0,0,pose+dir*16,layer*16,0,(i%8)*16],0x600+i*16);
+    }
+    render();
+  }
+  assert.deepEqual(nativeRender(t,bank,frames),Buffer.concat(buffers));
   assert.deepEqual(nativeScroll(t,inputs),Buffer.concat(expected));
 });

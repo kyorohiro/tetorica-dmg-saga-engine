@@ -1,3 +1,4 @@
+import {spriteLayout} from '../viewer/sprites.mjs';
 import {drawTiles} from '../viewer/terrain.mjs';
 import {evaluate,exits} from '../viewer/maps.mjs';
 
@@ -194,4 +195,24 @@ export function scrollNpcSprites(ram,scrollY,scrollX){
     ram[i]+=delta;
     ram[256+i]+=delta;
   }
+}
+
+// Build both OAM pages before advancing NPC movement. Only unused Y is cleared.
+export function drawNpcSprites(ram,bank){
+  for(const {slot,offset,x,y} of assignNpcSprites(ram)){
+    if(offset===160)break;
+    const p=0x600+slot*16,pose=ram[p+5]&7,direction=(ram[p+5]>>4)&3;
+    for(let q=0;q<4;q++){
+      const priority=ram[p+6]&(q<2?32:16)?128:0;
+      for(let frame=0;frame<2;frame++){
+        const part=spriteLayout(bank,pose,direction,q,frame);
+        const i=frame*256+offset+q*4;
+        ram[i]=y+part.dy;
+        ram[i+1]=x+part.dx;
+        ram[i+2]=ram[p+8]+part.tile;
+        ram[i+3]=part.flags|priority;
+      }
+    }
+  }
+  for(let i=ram[0x47f];i<160;i+=4)ram[i]=ram[i+256]=0;
 }

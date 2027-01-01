@@ -42,6 +42,10 @@ test('Map slot 1 resolves a bank 04 image and flips its nontransparent pixel', (
   assert.equal(parts[0].offset,0x10020);
   const points = [];
   drawSprite({fillRect:(...args)=>points.push(args)},rom,parts,0,0);
+  assert.deepEqual(points,[[0,0,1,1]]);
+  rom[0x10030]=128;
+  points.length=0;
+  drawSprite({fillRect:(...args)=>points.push(args)},rom,spriteParts(rom,row,1),0,0);
   assert.deepEqual(points,[[8,0,1,1]]);
 });
 

@@ -257,3 +257,25 @@ void npc_scroll(uint8_t ram[8192], uint8_t scroll_y, uint8_t scroll_x){
         ram[256+i]+=delta;
     }
 }
+
+void npc_render(uint8_t ram[8192], const uint8_t bank[1024]){
+    NpcSprite rows[16];
+    unsigned count=npc_sprites(ram,rows);
+    for(unsigned n=0;n<count && rows[n].offset<160;n++){
+        NpcSprite s=rows[n];
+        const uint8_t *p=ram+0x600+16*s.slot;
+        unsigned base=(p[5]&7)*128+(p[5]&0x30)*2;
+        for(unsigned q=0;q<4;q++){
+            const uint8_t *part=bank+base+8*q;
+            unsigned priority=(p[6]&(q<2?32:16))?128:0;
+            for(unsigned f=0;f<2;f++){
+                uint8_t *o=ram+256*f+s.offset+4*q;
+                o[0]=s.y+8*(q/2)+part[f];
+                o[1]=s.x+8*(q%2)+part[3-f];
+                o[2]=p[8]+part[4+f];
+                o[3]=priority|part[7-f];
+            }
+        }
+    }
+    for(unsigned i=ram[0x47f];i<160;i+=4)ram[i]=ram[i+256]=0;
+}

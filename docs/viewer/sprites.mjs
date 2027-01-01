@@ -1,12 +1,19 @@
+// Each pair follows the order in which 00:2A5D writes the two OAM pages.
+export function spriteLayout(bank,pose,direction,q,frame){
+  const p=pose*128+direction*32+q*8;
+  return {
+    dx:(q%2)*8+bank[p+3-frame],dy:(q>>1)*8+bank[p+frame],
+    tile:bank[p+4+frame],flags:bank[p+7-frame]
+  };
+}
+
 // Bank 01 stores two interleaved OAM layouts per pose and direction.
 export function spriteParts(rom, row, frame = 0) {
   if (row.image == null) return [];
   const parts = [];
+  const bank=rom.subarray(0x4000,0x4400);
   for (let q = 0; q < 4; q++) {
-    const p = 0x4000 + row.pose*128 + row.direction*32 + q*8 + frame;
-    const dx = (q%2)*8 + rom[p+2];
-    const dy = (q>>1)*8 + rom[p];
-    const tile = rom[p+4], flags = rom[p+6];
+    const {dx,dy,tile,flags}=spriteLayout(bank,row.pose,row.direction,q,frame);
     parts.push({dx, dy, tile, flags, offset:0xc000 + row.image*256 + tile*16});
   }
   return parts;

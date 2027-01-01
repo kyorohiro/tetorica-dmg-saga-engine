@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
+import {transferMenuTerrain,openingTerrainClock,terrainFrame,loadTerrainTiles,animateTerrainRow} from '../docs/reference/field.mjs';
 import {advanceTalk,RETURN,openingInput,sampleInput,requestTalk} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
-import {nativeTerrainTiles} from './talk-helper.mjs';
+import {nativeMenuTerrain,nativeTerrainTiles} from './talk-helper.mjs';
 
 test('Terrain resumes on dialogue return and one pass after menu return',()=>{
   const clock=openingTerrainClock();
@@ -24,6 +24,21 @@ test('Terrain resumes on dialogue return and one pass after menu return',()=>{
   assert.ok(step());
 });
 
+test('Menu terrain uses only the spare map strips and round trips in JS and C',t=>{
+  const initial=Uint8Array.from({length:8192},(_,i)=>(i*47)^(i>>5));
+  const v=initial.slice(),expected=initial.slice();
+  expected.set(initial.subarray(0x1600,0x17c0),0x1e40);
+  for(let i=0;i<64;i++)expected[0x1c14+32*(i>>3)+(i&7)]=initial[0x17c0+i];
+  transferMenuTerrain(v);
+  assert.deepEqual(v,expected);
+  const saved=v.slice();
+  v.fill(0,0x1600,0x1800);
+  const overwritten=v.slice();
+  transferMenuTerrain(v,true);
+  assert.deepEqual(v,expected);
+  assert.deepEqual(nativeMenuTerrain(t,[Buffer.of(0),initial,Buffer.of(1),overwritten]),Buffer.concat([saved,v]));
+});
+
 const rom='w/roms/SaGa2.gb',wasm='w/build/opening_trace.wasm';
 test('Rev 0: predict terrain freeze and restart across dialogue, Start and Select',
   {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
@@ -40,6 +55,7 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
   const video=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
   for(let f=1;f<=12856;f++)assert.ok(gb.frame(openingButtons(f)));
   const seed=memory.slice(),requests=[],expected=[];
+  const transfers=[],results=[];
   const cases=[{key:1,images:5,close:13140,hold:4},{key:1,images:5,close:13200,hold:5}];
   for(const key of [8,4])for(let images=0;images<=6;images++)cases.push({key,images,close:13140+images,hold:5});
   for(const {key,images,close,hold} of cases){
@@ -48,9 +64,21 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     assert.ok(loadTerrainTiles(files,'4833',v));
     const speeds=[],changes=[],npcChanges=[],overlays=[];
     const open=key===1?12908:12908+images;
+    let menu;
     let cursor=0,talk,previous=false,npcActive=false,overlay=false;
     for(let f=12857;f<=close+31;f++){
       if(f===close&&key!==1){
+        if(images===5){
+          // A separate run changes only the backup, then rewinds to the same input.
+          const snapshot=memory.slice(),patched=v.slice(0x1600,0x1800);
+          for(const [src,dst] of [[0x1e40,0],[0x1fff,447],[0x1c14,448],[0x1cfb,511]]){
+            video[src]^=255;
+            patched[dst]^=255;
+          }
+          for(let i=0;i<=11;i++)assert.ok(gb.frame(i<hold?2:0));
+          assert.deepEqual(video.slice(0x1600,0x1800),patched);
+          memory.set(snapshot);
+        }
         // Change only the reload list after the map has been parsed.
         const at=gb.image()+6*0x4000+map.imageAddress;
         if(images<5)memory[at+images]=255;
@@ -78,6 +106,38 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
       npcActive=npc;
       assert.equal(calls,+update,'key '+key+' images '+images+' frame '+f);
       assert.equal(ram[0x439],cursor);
+      if(key!==1&&f>=open+3&&f<=close+11){
+        if(f===open+3){
+          menu=v.slice();
+          transferMenuTerrain(menu);
+        }
+        if(f===open+3||f===close+7){
+          const restore=f===close+7;
+          transfers.push(Buffer.of(+restore),video.slice());
+          const after=video.slice();
+          transferMenuTerrain(after,restore);
+          results.push(after);
+        }
+        if(f===open+4){
+          const n=gb.destination()-0x9e40;
+          assert.ok(n>0&&n<448);
+          assert.ok(Buffer.from(video.subarray(0x1e40,0x1e40+n)).equals(menu.subarray(0x1e40,0x1e40+n)));
+        }
+        if(f>=open+5)assert.ok(Buffer.from(video.subarray(0x1e40)).equals(menu.subarray(0x1e40)));
+        if(f>=open+7)for(let i=0;i<8;i++){
+          const a=0x1c14+32*i;
+          assert.ok(Buffer.from(video.subarray(a,a+8)).equals(menu.subarray(a,a+8)));
+        }
+        if(f===open+9)menu.set(files.get('banks/04.bin').subarray(0x700,0x800),0x1700);
+        if(f===close+8){
+          const n=gb.destination()-0x9600;
+          assert.ok(n>0&&n<448);
+          transferMenuTerrain(menu,true,n);
+        }
+        if(f===close+9)transferMenuTerrain(menu,true,448);
+        if(f===close+11)transferMenuTerrain(menu,true);
+        assert.ok(Buffer.from(video.subarray(0x1000,0x1800)).equals(menu.subarray(0x1000,0x1800)),'menu frame '+f);
+      }
       // Menu graphics temporarily occupy field VRAM. Check the precise
       // overwrite interval and full restoration before animation restarts.
       const differs=!Buffer.from(video.subarray(0x1000,0x1800)).equals(v.subarray(0x1000,0x1800));
@@ -91,5 +151,6 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     requests.push(Buffer.of(map.terrain.set,speeds.length,...speeds));
     expected.push(Buffer.of(cursor),video.slice(0x1000,0x1800));
   }
+  assert.deepEqual(nativeMenuTerrain(t,transfers),Buffer.concat(results));
   assert.deepEqual(nativeTerrainTiles(t,files,requests),Buffer.concat(expected));
 });

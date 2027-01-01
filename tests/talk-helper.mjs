@@ -78,6 +78,10 @@ export function nativeNpcTiles(t,files,frames){
   return execFileSync(build(t),['N'],{input,timeout:15000});
 }
 
+export function nativeMenuTerrain(t,requests){
+  return execFileSync(build(t),['terrain-menu'],{input:Buffer.concat(requests)});
+}
+
 export function nativeTerrainTiles(t,files,requests){
   const input=Buffer.concat([files.get('banks/07.bin').subarray(0x3800),files.get('banks/02.bin'),...requests]);
   return execFileSync(build(t),['G'],{input});

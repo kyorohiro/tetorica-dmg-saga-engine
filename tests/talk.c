@@ -1,4 +1,5 @@
 #include "../engine/talk.h"
+#include <string.h>
 #include <stdio.h>
 
 int main(int argc, char **argv){
@@ -53,6 +54,16 @@ int main(int argc, char **argv){
             if(fread(bg,1,sizeof bg,stdin)!=sizeof bg)return 1;
             if(!place_background(bg,terrain,args[0],args[1],args[2]+256*args[3],args[4],args[5]))return 1;
             if(fwrite(bg,1,sizeof bg,stdout)!=sizeof bg)return 1;
+        }
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"terrain-menu")){
+        uint8_t vram[8192];
+        int restore;
+        while((restore=getchar())!=EOF){
+            if(fread(vram,1,sizeof vram,stdin)!=sizeof vram)return 1;
+            transfer_menu_terrain(vram,restore);
+            if(fwrite(vram,1,sizeof vram,stdout)!=sizeof vram)return 1;
         }
         return 0;
     }

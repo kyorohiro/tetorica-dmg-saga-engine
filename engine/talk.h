@@ -35,6 +35,7 @@ void npc_face_speaker(uint8_t ram[8192], unsigned slot);
 typedef struct { uint8_t slot,offset,x,y; } NpcSprite;
 uint8_t prepare_sprite_page(uint8_t ram[8192], uint8_t mode);
 /* Map slots 1..6 and common slot 7. Banks 03 and 04 are contiguous. */
+void transfer_menu_terrain(uint8_t vram[8192],int restore);
 int terrain_tiles(unsigned set,const uint8_t lists[2048],const uint8_t bank02[16384],uint8_t out[2048]);
 unsigned scroll_terrain_row(uint8_t block[64],unsigned cursor,unsigned speed);
 unsigned animate_terrain_row(uint8_t pair[128],unsigned cursor,unsigned mode);

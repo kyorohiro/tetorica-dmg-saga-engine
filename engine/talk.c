@@ -342,6 +342,17 @@ uint8_t prepare_sprite_page(uint8_t ram[8192], uint8_t mode){
     return page;
 }
 
+void transfer_menu_terrain(uint8_t vram[8192],int restore){
+    uint8_t *tile=vram+0x1600;
+    for(unsigned i=0;i<9;i++){
+        uint8_t *backup=vram+(i?0x1c14+32*(i-1):0x1e40);
+        unsigned size=i?8:448;
+        if(restore)memcpy(tile,backup,size);
+        else memcpy(backup,tile,size);
+        tile+=size;
+    }
+}
+
 int terrain_tiles(unsigned set,const uint8_t lists[2048],const uint8_t bank02[16384],uint8_t out[2048]){
     if(set>=64)return 0;
     for(unsigned i=0;i<32;i++)

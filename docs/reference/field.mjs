@@ -295,6 +295,19 @@ export function prepareSpritePage(ram,mode){
   return ram[0x7df]=0xcc;
 }
 
+// 01:5E7D / 5EDC. Only the first 448 bytes are contiguous in the spare map.
+// count allows inspection when the transfer spans frame boundaries.
+export function transferMenuTerrain(vram,restore=false,count=512){
+  if(vram.length<8192||!Number.isInteger(count)||count<0||count>512)throw new RangeError('menu terrain transfer');
+  function copy(tile,backup,size){
+    const src=restore?backup:tile,dst=restore?tile:backup;
+    vram.copyWithin(dst,src,src+Math.min(count,size));
+    count-=Math.min(count,size);
+  }
+  copy(0x1600,0x1e40,448);
+  for(let i=0;i<8&&count;i++)copy(0x17c0+i*8,0x1c14+i*32,8);
+}
+
 // 00:1F55. Each entry selects four consecutive 2bpp tiles.
 export function loadTerrainTiles(files,id,vram){
   const set=files.get('maps/'+id+'.json')?.terrain?.set;

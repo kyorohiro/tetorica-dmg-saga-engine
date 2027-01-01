@@ -401,10 +401,11 @@ export function fieldTransfer(files,id,field,player,saved){
 }
 
 // Standing on foot after a normal transfer. No opening RNG or movement tick.
-export function arrivalSprites(field,bank,{kind,base}){
+export function arrivalSprites(field,bank,{kind,base,priority=0}){
   const r=placedNpcState(field),camera=fieldCamera(field.player);
   r.set([camera.x,camera.y,80,64,0,kind,base&255,base>>8],0x42c);
   r[0x436]=field.player.direction;
+  r[0x43b]=priority;
   if(!drawLeaderSprites(r,bank))throw RangeError('Unknown leader pose');
   drawNpcSprites(r,bank);
   return r;

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
-import {scrollTerrainRow,initialField,northExitFrame,openingField,fieldTransfer,fieldCamera,advanceCamera,placeBackground,loadTerrainTiles} from '../docs/reference/field.mjs';
+import {lcdComparison} from './lcd-helper.mjs';
+import {arrivalSprites,loadLeaderTiles,loadNpcTiles,loadSharedTiles,
+  scrollTerrainRow,initialField,northExitFrame,openingField,fieldTransfer,fieldCamera,advanceCamera,placeBackground,loadTerrainTiles} from '../docs/reference/field.mjs';
 import {drawTiles} from '../docs/viewer/terrain.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
@@ -112,6 +114,34 @@ test('Rev 0: enter the north exit and reload the background from Files',
   assert.deepEqual(checks,[12903,12925,12934]);
 });
 
+// Peanut-GB d0bcca7 line 1766 compares mapped shades for OBJ priority.
+// The departure has only the four non-overlapping leader sprites. Check each
+// aliased pixel against the raw trace before computing the color-index result.
+function departurePriority(shades,vram,oam,palette){
+  const color=(tile,x,y)=>{
+    const p=tile*16+2*(y&7),shift=7-(x&7);
+    return ((vram[p]>>shift)&1)|(((vram[p+1]>>shift)&1)<<1);
+  };
+  const shade=index=>(palette>>(2*index))&3;
+  let differences=0;
+  for(let i=0;i<16;i+=4){
+    const flags=oam[i+3];
+    assert.ok(flags&128);
+    for(let dy=0;dy<8;dy++)for(let dx=0;dx<8;dx++){
+      const x=oam[i+1]-8+dx,y=oam[i]-16+dy;
+      const id=vram[0x1800+32*((y+32)>>3)+((x+8)>>3)];
+      const bg=color(id<128?id+256:id,x+8,y+32);
+      if(!bg||shade(bg)!==shade(0))continue;
+      const obj=color(oam[i+2],flags&32?7-dx:dx,flags&64?7-dy:dy);
+      if(!obj||shade(obj)===shade(bg))continue;
+      assert.equal(shades[y*160+x],shade(obj));
+      shades[y*160+x]=shade(bg);
+      differences++;
+    }
+  }
+  return differences;
+}
+
 test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
   {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
   const project=await importProject(new Blob([readFileSync(rom)]));
@@ -132,7 +162,19 @@ test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
   assert.deepEqual([...r.slice(0x316,0x31a)],out.saved);
   const entry=files.get('events/489D.json').find(e=>e.source==='地形'&&e.index===0);
   assert.deepEqual([entry.type,entry.number,bank[0x8a2]],[6,207,207]);
-  const originalY=bank[0x73f];
+  const originalY=bank[0x73f],lcd=lcdComparison(t);
+  const old=new Uint8Array(8192);
+  assert.ok(loadTerrainTiles(files,out.id,old));
+  assert.ok(loadLeaderTiles(r,files,old));
+  assert.ok(loadSharedTiles(files,old));
+  assert.ok(loadNpcTiles(files,out.id,old));
+  // Two steps south. The final sprite update uses the preceding floor tile.
+  placeBackground(old.subarray(0x1800,0x1c00),field.terrain,{...fieldCamera(player),offset:128});
+  const layout=files.get('banks/01.bin'),pose={kind:2,base:0x4100};
+  const floor=field.terrain[(player.y-1)*64+player.x];
+  const departure=arrivalSprites({...field,player},layout,{...pose,priority:field.attributes[floor]&48});
+  let oldCursor=0;
+  for(let f=12956;f<=12991;f++)oldCursor=scrollTerrainRow(old,oldCursor,1);
   for(const mode of ['original','saved','reuse']){
     mem.set(seed);
     // Only the two controls change the in-memory image. FF reads C316..C319.
@@ -149,16 +191,27 @@ test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
     assert.deepEqual(result.player,{x:31,y:19,direction:mode==='saved'?2:0});
     assert.equal(result.skipTerrainLoad,mode==='reuse');
     checkNative(t,files,[{id:out.id,player,saved,result}]);
-    for(let f=12957;f<=12991;f++)assert.ok(gb.frame(128));
+    let ptr;
+    for(let f=12957;f<=12991;f++)ptr=gb.frame(128);
+    assert.equal(r[0x439],oldCursor);
+    assert.deepEqual(old.slice(0x1000,0x1800),v.slice(0x1000,0x1800));
     assert.deepEqual([...r.slice(0x442,0x444)],[entry.number,6]);
     assert.deepEqual([...r.slice(0x316,0x31a)],result.saved);
     assert.deepEqual([r[0x2a5]+256*r[0x2a6],r[0x42c],r[0x42d],r[0x436]],
       [0x4833,result.camera.x,result.camera.y,result.player.direction]);
-    const before=v.slice(),counter=r[0x4ff],reuse=result.skipTerrainLoad;
+    const counter=r[0x4ff],reuse=result.skipTerrainLoad;
     const last=reuse?51:75,route=reuse?'reuse':'back';
-    const tiles=new Uint8Array(8192);
-    assert.ok(loadTerrainTiles(files,result.id,tiles));
-    const loads=[],inputs=[];
+    const next=initialField(files,result.id,result.player,new Uint8Array(32),[]);
+    const arrival=arrivalSprites(next,layout,pose);
+    const tiles=old.slice();
+    if(!reuse){
+      assert.ok(loadTerrainTiles(files,result.id,tiles));
+      assert.ok(loadNpcTiles(files,result.id,tiles));
+    }
+    placeBackground(tiles.subarray(0x1800,0x1c00),reuse?field.terrain:next.terrain,result.camera);
+    const loads=[],inputs=[],rotations=[];
+    let cursor=reuse?oldCursor:0;
+    const differences=[];
     for(let i=0;i<=last;i++){
       const expected=northExitFrame(i,counter,route);
       gb.begin_frame(i===0?128:0);
@@ -169,22 +222,39 @@ test('Rev 0: walk back through 06:CF and contrast saved return and tile reuse',
           loads.push(i);
           assert.deepEqual(v.slice(0x1000,0x1800),tiles.slice(0x1000,0x1800));
         }
-        if(pc===0x21ea&&loads.length)scrollTerrainRow(tiles,r[0x439],r[0x456]);
+        if(pc===0x21ea)rotations.push(i);
         if(pc===0x1a43)inputs.push(i);
       }
       assert.equal(dma,+expected.dma);
       assert.equal(gb.dma_page(),expected.page);
       assert.deepEqual([...regs.slice(7,10)],Array(3).fill(expected.palette));
-      assert.equal(regs[2],expected.destination?0:32);
+      const {page,palette,destination,npcs}=expected;
+      const scy=destination?0:32;
+      assert.equal(regs[2],scy);
+      const offset=(page-192)*256;
+      const sprites=(destination?arrival:departure).slice(offset,offset+160);
+      if(!npcs)sprites.fill(0,16);
+      assert.deepEqual(sprites,mem.slice(gb.sprite_ram(),gb.sprite_ram()+160));
+      if(i===last)cursor=scrollTerrainRow(tiles,cursor,1);
+      const shades=mem.slice(ptr,ptr+160*144);
+      if(!destination&&palette)differences.push(departurePriority(shades,old,sprites,palette));
+      lcd.check({vram:destination?tiles:old,oam:sprites,scx:8,scy,wy:144,signedTiles:true,
+        bgp:palette,obp0:palette,obp1:palette},shades,12992+i);
+    }
+    assert.deepEqual(differences,[...Array(7).fill(22),...Array(7).fill(27)]);
+    // Check all 11 x 9 cells, including the clipped edges of the viewport.
+    for(let row=0;row<18;row++){
+      const start=0x1800+row*32;
+      assert.deepEqual(v.slice(start,start+22),tiles.slice(start,start+22));
     }
     assert.deepEqual(loads,reuse?[]:[22]);
     assert.deepEqual(inputs,[last-1,last]);
-    if(reuse){
-      assert.deepEqual(v.slice(0x100,0x700),before.slice(0x100,0x700));
-      assert.deepEqual(v.slice(0x1000,0x1800),before.slice(0x1000,0x1800));
-    }
-    else assert.deepEqual(v.slice(0x1000,0x1800),tiles.slice(0x1000,0x1800));
+    assert.deepEqual(rotations,[last]);
+    assert.equal(r[0x439],cursor);
+    assert.deepEqual(v.slice(0,0x800),tiles.slice(0,0x800));
+    assert.deepEqual(v.slice(0x1000,0x1800),tiles.slice(0x1000,0x1800));
     entry.number=bank[0x8a2]=207;
     bank[0x73f]=originalY;
   }
+  lcd.finish(76+76+52);
 });

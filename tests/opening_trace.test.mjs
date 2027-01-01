@@ -390,3 +390,87 @@ test('Rev 0 opening: placement flag gates graphics reload but not the later plac
     }
   }
 });
+
+test('Rev 0 opening: event 10 clears the whole field occupancy before rebuilding it',localTrace,async()=>{
+  const image=readFileSync(rom);
+  const project=await importProject(new Blob([image]));
+  const rows=project.files.get('npc/4833.json');
+  assert.deepEqual(rows[4].condition,{id:0,min:2,max:2});
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const ram=new Uint8Array(gb.memory.buffer,gb.work_ram(),8192);
+  const map=ram.subarray(4096);
+  const cell=({x,y})=>y*64+x;
+  const player=cell({x:31,y:19});
+  const cells=rows.map(cell);
+  const setState=n=>{ram[0x2f6]=(n<<4)|(ram[0x2f6]&15);};
+  // The last two trials bracket the conditional row read across frames 12860 and 12861.
+  for(const [before,after,change] of [[0,0,0],[2,2,12857],[2,0,12857],[0,2,12857],[0,2,12860],[0,2,12861]]){
+    new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+    assert.ok(gb.boot());
+    for(let f=1;f<12857;f++){
+      if(f===12775&&before)setState(before);
+      assert.ok(gb.frame(openingButtons(f)));
+    }
+    const active=n=>cells.slice(0,n===2?5:4);
+    const old=active(before), next=active(change<=12860?after:before);
+    assert.deepEqual(fieldSnapshot(gb).slots.map(cell),old);
+    const expected=map.slice();
+    const watched=[player,...cells];
+    const writes=[];
+    for(let f=12857;f<=12861;f++){
+      if(f===change)setState(after);
+      gb.begin_frame(openingButtons(f));
+      for(let i=0;;i++){
+        const pc=gb.step();
+        if(pc<0)break;
+        assert.ok(i<100000);
+        for(const pos of watched){
+          if(map[pos]===expected[pos])continue;
+          assert.equal(map[pos]^expected[pos],128);
+          expected[pos]=map[pos];
+          writes.push([f,pc,pos,map[pos]>>7]);
+        }
+      }
+      assert.deepEqual(map,expected);
+    }
+    assert.deepEqual(writes,[
+      [12857,0x3348,player,0],
+      ...old.sort((a,b)=>a-b).map(pos=>[12858,0x3348,pos,0]),
+      ...next.map(pos=>[12860,0x32f7,pos,1]),
+      [12861,0x3384,player,1]
+    ]);
+    assert.deepEqual(fieldSnapshot(gb).slots.map(cell),next);
+  }
+});
+
+test('Rev 0 event 10: bit 7 is cleared in address order even outside NPC rows',localTrace,async()=>{
+  const image=readFileSync(rom);
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  new Uint8Array(gb.memory.buffer,gb.image(),image.length).set(image);
+  assert.ok(gb.boot());
+  for(let f=1;f<12857;f++)assert.ok(gb.frame(openingButtons(f)));
+  const map=new Uint8Array(gb.memory.buffer,gb.work_ram()+4096,4096);
+  let terrain,cleared=0;
+  for(let f=12857;f<=12859;f++){
+    gb.begin_frame(openingButtons(f));
+    for(let i=0;;i++){
+      const pc=gb.step();
+      if(pc<0)break;
+      assert.ok(i<100000);
+      if(pc===0x333c){
+        terrain=map.map(v=>v&127);
+        for(let j=0;j<map.length;j++)map[j]|=128;
+      }
+      if(terrain && cleared<map.length && !(map[cleared]&128)){
+        assert.equal(pc,0x3348);
+        assert.equal(map[cleared],terrain[cleared]);
+        cleared++;
+        if(cleared<map.length)assert.equal(map[cleared],terrain[cleared]|128);
+      }
+    }
+  }
+  assert.equal(cleared,4096);
+  assert.deepEqual(map,terrain);
+});

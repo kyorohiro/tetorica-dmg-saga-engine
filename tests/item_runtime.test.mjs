@@ -549,6 +549,105 @@ function feedMonster({rom,ram,call,reached},before,enemy,seed,slots){
   call(0x4292);
 }
 
+test('Local SM83: initial monster choices reach removable abilities through indexed battles',local,async()=>{
+  const {importProject}=await import('../docs/reference/project.mjs');
+  const select=await machine(1,[0x5df8,8,0x5f0e,0x01b9],false,(pc,r,bank,rom)=>{
+    if(bank===13&&pc>=0x4000&&pc<0x8000)return rom[12*0x4000+pc];
+  });
+  const {files}=await importProject(new Blob([select.rom]));
+  const starters=new Map();
+  for(let i=0;i<8;i++){
+    select.ram[0xff8c]=i;
+    select.call(0x611c);
+    const member=select.ram.slice(0xc200,0xc220);
+    assert.equal(member[4],0xf0+i);
+    if(member[5]===2)starters.set(member[4],member);
+  }
+  assert.deepEqual([...starters.keys()],[0xf5,0xf6,0xf7]);
+  const battle=await machine(13,[0x01dd,0x4349,0x2b82,0x4038],true);
+  const {ram,rom,call,reached}=battle;
+  const targets=[0x1b,0x1c,0x1d,0x9d,0xdf];
+  const indexed=new Set();
+  for(const [path,formation] of files){
+    if(!path.startsWith('formations/')||!formation.maps.length)continue;
+    for(const group of formation.groups)if(group.max)indexed.add(group.enemy);
+  }
+  const direct=new Set(),unlisted=[];
+  for(const member of starters.values())for(let enemy=0;enemy<256;enemy++){
+    feedMonster(battle,member[4],enemy,6,member.slice(15,31));
+    if(!ram[0xd846]||!targets.includes(ram[0xc204]))continue;
+    if(indexed.has(enemy))direct.add(ram[0xc204]);
+    else if(ram[0xc204]===0x1d)unlisted.push([member[4],enemy]);
+  }
+  assert.deepEqual([...direct].sort((a,b)=>a-b),[0x1b,0x1c,0x9d]);
+  assert.deepEqual(unlisted,[[0xf6,0x18],[0xf6,0x1d],[0xf7,0x86]]);
+
+  function win(member,map,formation,meat,after,expectedHits,event=false){
+    const index=files.get('battles/'+map+'.json');
+    ram.fill(0,0xc000,0xe000);
+    ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+    ram[0xc2a0]=0xe4;
+    ram.set(member,0xc200);
+    ram[0xd00a]=member[4];
+    ram[0xd00b]=2;
+    if(event){
+      assert.ok(index.events.some(e=>e.argument===formation&&e.bank===10&&e.pc===0x6329));
+      const state=call.save();
+      state.registers[1]=formation;
+      call.restore(state);
+    }else{
+      assert.ok(index.slots.some(s=>s.formation===formation&&s.weight>0));
+      ram[0xc454]=index.row;
+      for(let seed=0;seed<256;seed++){
+        ram[0xc0aa]=seed;
+        call(0x2ae6);
+        if(call.save().registers[1]===formation)break;
+      }
+      assert.equal(call.save().registers[1],formation);
+    }
+    reached.length=0;
+    call(0x2b14);
+    call(0x4010);
+    assert.deepEqual(reached,[0x2b82,0x4038]);
+    // Skip combat, keeping the original group counts for reward selection.
+    for(let i=0;i<3;i++)ram[0xd501+256*i]=0;
+    ram[0xff8b]=1;
+    ram[0xff8c]=0;
+    const initial=ram.slice();
+    let result,hits=0;
+    for(let seed=0;seed<256;seed++){
+      ram.set(initial);
+      ram[0xc0a6]=seed;
+      reached.length=0;
+      call(0x4292);
+      if(!ram[0xd845]||ram[0xcf10]!==meat)continue;
+      assert.equal(ram[0xd846],1);
+      assert.equal(ram[0xc204],after);
+      result=ram.slice(0xc200,0xc220);
+      hits++;
+    }
+    assert.equal(hits,expectedHits,map);
+    assert.ok(result,map);
+    return result;
+  }
+  const field=await machine();
+  function remove(member,slot,item,uses){
+    const menu=field.ram;
+    menu.set(member,0xc200);
+    menu[0xc2a0]=0xe4;
+    menu[0xc350]=slot;
+    menu.set([255,255],0xc2b9);
+    field.call(0x5685);
+    assert.deepEqual([...menu.slice(0xc2b9,0xc2bb)],[item,uses]);
+    assert.deepEqual([...menu.slice(0xc20f+slot*2,0xc211+slot*2)],[255,255]);
+  }
+  remove(win(starters.get(0xf5),'5FF9',0x6a,0x2a,0x9d,33),3,0,50);
+  remove(win(starters.get(0xf6),'5F24',0x5f,0x1b,0x1b,50),1,0x9e,30);
+  remove(win(starters.get(0xf6),'62D3',0xfc,0x1c,0x1c,50),4,0x9e,30);
+  const flower=win(starters.get(0xf5),'4F06',0x2a,0x46,5,48);
+  remove(win(flower,'62EA',0x8e,0xbd,0x1d,256,true),4,0x9e,30);
+});
+
 test('Local SM83: scan type 02 forms and all enemy IDs for the six removable slots',local,async()=>{
   const battle=await machine(13,[0x01dd,0x4349],true);
   const {rom,ram}=battle;

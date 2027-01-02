@@ -11,12 +11,17 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set TETORICA_SM83 to cpu.js':false};
 
-// Match the local terrain tests: boot clears VRAM and exceeds the GBS budget.
-test('Local SM83: title opening text and sound selector from joypad input',local,async()=>{
+// Allow enough instructions for boot and the full opening scroll.
+async function localCpu(){
   const source=readFileSync(cpu,'utf8');
   const extended=source.replace('budget=100000;', 'budget=600000;');
   assert.notEqual(extended,source);
   const {createCpu}=await import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
+  return createCpu;
+}
+
+test('Local SM83: title opening text and sound selector from joypad input',local,async()=>{
+  const createCpu=await localCpu();
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const A=1,B=2,select=4,start=8,right=16,left=32,up=64,down=128;
@@ -58,6 +63,7 @@ test('Local SM83: title opening text and sound selector from joypad input',local
           opening.push(ram[0xc77e],ram.slice(0xc800,0xcb00).some(v=>v!==255));
         }
         if(ram[0x2100]===1 && a===0x68e6){
+          assert.equal(ram[0xff42],0x99);
           for(let row=0;row<32;row++){
             const src=0xc800+20*row, dst=0x9800+32*row;
             assert.deepEqual(ram.slice(dst,dst+20),ram.slice(src,src+20));
@@ -90,4 +96,81 @@ test('Local SM83: title opening text and sound selector from joypad input',local
     assert.deepEqual(run(saved,chord,[left,down,left,left,A]).requests,[[0xffb2,saved?2:1],[0xffb0,saved?1:2]]);
     assert.deepEqual(run(saved,chord,[right,up,right,A]).requests,[[0xffb2,57],[0xffb0,19]]);
   }
+});
+
+test('Local SM83: opening scroll waits, palette bands and first character selection',local,async()=>{
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const createCpu=await localCpu();
+  const stop=Symbol('character selection');
+  function scroll(keys,scan=false){
+    const ram=new Uint8Array(65536);
+    ram[0x2100]=ram[0xff88]=1;
+    ram[0xff42]=0x99;
+    ram[0xc709]=0xff;
+    let frame=0,line=0,active=false;
+    const steps=[],bands=[],path=[];
+    const lines=[145,36,40,44,100,104,108];
+    const call=createCpu(a=>{
+      if(a===0x10 || a===0x18) return 0xc9;
+      if(a===0x16e){
+        assert.equal(line,0);
+        active=true;
+        frame++;
+        if(scan) return rom[a];
+        ram[0xff89]=keys(frame);
+        return 0xc9;
+      }
+      if(scan && active){
+        if(a===0x4000 && ram[0x2100]===14) return 0xc9; // skip audio
+        if(a===0xff00) return 255^(ram[a]===0x20?keys(frame)>>4:keys(frame)&15);
+      }
+      if(active && a===0xff44){
+        const ly=lines[line];
+        line=(line+1)%lines.length;
+        return ly;
+      }
+      if(ram[0x2100]===1){
+        if(a===0x6958){
+          assert.equal(ram[0xff42],0x74);
+          assert.equal(line,1);
+          active=false;
+        }
+        if([0x6958,0x6787,0x6a41,0x5f0e,0x611c].includes(a)) path.push(a);
+        if(a===0x611c) throw stop;
+      }
+      return a<0x4000?rom[a]:a<0x8000?rom[(ram[0x2100]-1)*0x4000+a]:ram[a];
+    },(a,v)=>{
+      assert.ok(a>=0x8000 || a===0x2100 || a===0);
+      if(active && a===0xff42) steps.push([frame,v]);
+      if(active && a===0xff47) bands.push([frame,lines[(line+6)%7],v]);
+      ram[a]=v;
+    },bootSP,0,0);
+    assert.throws(()=>call(0x68e6),e=>e===stop);
+    assert.deepEqual(path,[0x6958,0x6787,0x6a41,0x5f0e,0x611c]);
+    assert.deepEqual([ram[0xff42],ram[0xc709]],[0,0]);
+    assert.equal(steps.length,219);
+    steps.forEach(([,y],i)=>assert.equal(y,(0x9a+i)&255));
+    assert.equal(bands.length,6*(frame-1));
+    bands.forEach(([f,y,v],i)=>{
+      assert.equal(f,1+Math.floor(i/6));
+      assert.equal(y,lines[1+i%6]);
+      assert.equal(v,[0x40,0x81,0xd2,0x81,0x40,0][i%6]);
+    });
+    return {frame,steps};
+  }
+  assert.equal(scroll(()=>0).frame,2200);
+  assert.equal(scroll(()=>2).frame,2200);
+  assert.equal(scroll(()=>1).frame,220);
+  const tap=scroll(f=>f===4?1:0);
+  assert.deepEqual(tap.steps.slice(0,2),[[4,0x9a],[14,0x9b]]);
+  assert.equal(tap.frame,2194);
+  // With cleared input history, the joypad scan filters a single A sample.
+  const held=scroll(()=>1,true);
+  assert.equal(held.steps[0][0],2);
+  assert.equal(held.frame,221);
+  assert.equal(scroll(f=>f===4?1:0,true).frame,2200);
+  const brief=scroll(f=>f>=4 && f<=6?1:0,true);
+  assert.deepEqual(brief.steps.slice(0,3),[[5,0x9a],[6,0x9b],[16,0x9c]]);
+  assert.equal(brief.frame,2186);
 });

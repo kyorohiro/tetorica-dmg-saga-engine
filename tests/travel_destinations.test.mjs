@@ -155,3 +155,26 @@ test('Local SM83: FF8B redirects dialogue before the special 00:70 initializatio
   for(const type of [0,1,2,3]) for(const selector of [0,2])
     for(const flag of [1,0x80]) check(type,0x70,flag,selector,3,0x2e8a0+2*selector);
 });
+
+test('Local SM83: battle result selects defeat or victory text via D90C',local,async()=>{
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const {createCpu}=await import(cpu);
+  for(const [survivor,id,target] of [[0xd501,0x59,0x6de8],[0xd001,0x5a,0x6df7]]){
+    const stop=Symbol(), trace=[];
+    const {ram,call}=setup(createCpu,rom,7,(a,b)=>{
+      if(a===0x14fc) return 0xc9;
+      // Jump from battle entry to the survivor check, omitting combat.
+      if(b===13 && a>=0x4000 && a<=0x4002) return [0xc3,0x17,0x42][a-0x4000];
+      if(b===13 && a===0x4217) trace.push(ram[0xff8b]);
+      if(a===0x819) trace.push(ram[0xd90c]);
+      if(b===11 && a>=0x68a0 && a<0x6a00) trace.push(a);
+      if(a===0x70c) throw stop;
+    });
+    ram[survivor]=1;
+    assert.throws(()=>call(0xef7),e=>e===stop);
+    assert.deepEqual(trace,[255,id,0x68a0+2*id,0x68a1+2*id]);
+    assert.equal(ram[0xffa0],3);
+    assert.equal(ram[0xffa2]+256*ram[0xffa3],target);
+  }
+});

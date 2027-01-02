@@ -1,10 +1,11 @@
+import {lcdComparison} from './lcd-helper.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {drawLeaderSprites,loadLeaderTiles} from '../docs/reference/field.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {importProject} from '../docs/reference/project.mjs';
-import {nativeLeaderTiles} from './talk-helper.mjs';
+import {nativeLeaderTiles,nativePages} from './talk-helper.mjs';
 
 test('Leader tiles: fifth slot, bounded scan and invalid image',t=>{
   const images=new Uint8Array(16384),tiles=new Uint8Array(16384);
@@ -118,4 +119,62 @@ test('Rev 0: party order and image lookup through 00:1F23 to VRAM',
   assert.equal(parties.length,641);
   assert.equal(seen.size,49);
   assert.deepEqual(nativeLeaderTiles(t,files,parties),Buffer.concat(expected));
+});
+
+test('Rev 0: leader image and two walking poses in four directions, including a blocked turn',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async t=>{
+  const image=readFileSync(rom);
+  const {files}=await importProject(new Blob([image]));
+  const bank=files.get('banks/01.bin');
+  const gb=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm))).exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(image,gb.image());
+  assert.ok(gb.boot());
+  for(let f=1;f<=13057;f++)assert.ok(gb.frame(f>=12906&&f<13025?128:openingButtons(f)));
+  const checkpoint=memory.slice(),lcd=lcdComparison(t);
+  const r=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const regs=memory.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
+  const vram=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
+  const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
+  const tiles=new Uint8Array(256),requests=[],expected=[];
+  assert.deepEqual(loadLeaderTiles(r,files,tiles),{slot:0,id:0xf0,image:0});
+  for(const start of [13058,13066])for(const [direction,key] of [128,64,32,16].entries()){
+    memory.set(checkpoint);
+    const blocked=start===13066&&direction===3;
+    let previousCounter=r[0x4ff];
+    for(let f=13058;f<=13096;f++){
+      const input=r.slice(),counter=input[0x4ff];
+      input[0x4ff]=previousCounter;
+      previousCounter=counter;
+      const ptr=gb.frame(openingButtons(f,start,key));
+      assert.ok(ptr);
+      assert.equal(r[0x436],f<start+2?0:direction);
+      assert.equal(r[0x43d],!blocked&&f>=start+2&&f<start+18?direction+1:0);
+      assert.equal(r[0x4ff],(counter+1)&255);
+      if(blocked&&f===start+2){
+        assert.equal(r[0x1720]&128,128);
+        assert.deepEqual([...r.slice(0x600,0x603)],[33,248,28]);
+      }
+      if(f<start+3)continue;
+      const page=((f-13061)&16)?0:1;
+      assert.equal(page,(counter>>4)&1);
+      assert.equal(gb.dma_page(),0xc0+page);
+      const xy=direction<2?[72+page,64]:[72,65-page];
+      assert.deepEqual([oam[1]-8,oam[0]-16],xy);
+      assert.deepEqual(vram.subarray(0,256),tiles);
+      for(const i of [0,256])input.fill(0xee,i,i+16);
+      const model=input.slice();
+      assert.ok(drawLeaderSprites(model,bank));
+      const offset=page*256;
+      assert.deepEqual(model.subarray(offset,offset+16),oam.subarray(0,16),'frame '+f);
+      // Native buffer preparation increments C4FF. DMA displays the already prepared page.
+      requests.push(Uint8Array.of(2,0,0,0,0),input);
+      expected.push(Buffer.from([0xc0+page,counter,...oam.slice(0,16),...input.slice(offset+16,offset+160)]));
+      lcd.check({vram,oam,scx:regs[3],scy:regs[2],wy:regs[0]&32?regs[10]:144,
+        signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},memory.subarray(ptr,ptr+160*144),[start,key,f]);
+    }
+  }
+  assert.deepEqual(nativePages(t,bank,requests),Buffer.concat(expected));
+  lcd.finish(256);
 });

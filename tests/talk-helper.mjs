@@ -65,7 +65,7 @@ export function nativeRender(t,bank,frames){
 }
 
 export function nativePages(t,bank,frames){
-  return execFileSync(build(t),['buffers'],{input:Buffer.concat([bank.subarray(0,1024),...frames])});
+  return execFileSync(build(t),['buffers'],{input:Buffer.concat([bank.subarray(0,1024),...frames]),timeout:15000});
 }
 
 export function nativeLeaderTiles(t,files,parties){

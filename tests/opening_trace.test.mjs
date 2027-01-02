@@ -1072,3 +1072,21 @@ test('Rev 0: dialogue shares the field buffer and copies 20 tiles per VRAM row',
   assert.equal(copies.size,160);
   assert.deepEqual(changes,[[12804,0x230a],[12911,0xa6b]]);
 });
+
+test('Rev 0 punctuation tiles survive naming and field entry',localTrace,async ()=>{
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const image=readFileSync(rom);
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(image,gb.image());
+  assert.ok(gb.boot());
+  for(let f=1;f<=talkFrame;f++){
+    assert.ok(gb.frame(openingButtons(f)));
+    if(f!==1636&&f!==talkFrame)continue;
+    for(const id of [0xd8,0xe8]){
+      const source=0x10800+(id-0x80)*16;
+      const dest=gb.video_ram()+id*16;
+      assert.ok(image.subarray(source,source+16).equals(memory.subarray(dest,dest+16)));
+    }
+  }
+});

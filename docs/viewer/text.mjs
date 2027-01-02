@@ -2,8 +2,7 @@
 function glyph(id) {
   if (id>=0x80 && id<=0x89) return String(id-0x80);
   if (id>=0x8a && id<=0xbb) return 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんっゃゅょ'[id-0x8a];
-  if (id===0xd8 || id===0xe8) return;
-  if (id>=0xbc && id<=0xef) return 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフ·ホマミムメモヤユヨラリルレロワ|ンァィッャュョ'[id-0xbc];
+  if (id>=0xbc && id<=0xef) return 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフ‥ホマミムメモヤユヨラリルレロワ「ンァィッャュョ'[id-0xbc];
   return ({0xf0:'゛',0xf1:'゜',0xf2:'ー',0xf3:'！',0xf4:'？',0xf5:'ェ',0xf6:'ォ',0xff:'　'})[id];
 }
 

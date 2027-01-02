@@ -1251,3 +1251,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 会話の可変欄
 
 日本版 Rev 0 の 00:004C・05D9・05EF・100B・104B・1551・1562・15B1。[引数別の参照表](PHASE-1.md#1fと21の参照先)と[検査コード](../tests/text_fields.test.mjs)。手元の ROM と既存の SM83 コアで `node --test tests/dialogue.test.mjs tests/text_fields.test.mjs`。コアの場所は TETORICA_SM83 で指定可能。
+
+### 会話の句読記号
+
+日本版 Rev 0 の 00:02AF、04:4D80・4E80。[字形と転送先](PHASE-1.md#d8とe8の字形)。手元の ROM とトレース用 WASM で `node --test --test-name-pattern='punctuation|normal entries|Kana' tests/opening_trace.test.mjs tests/dialogue.test.mjs`。字形データは保存しない。

@@ -35,6 +35,7 @@ test('Stop at repeated calls, unknown instructions and truncated operands',()=>{
 const file='w/roms/SaGa2.gb';
 test('Local normal entries, forced placement and zero progress',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file), values=new Uint8Array(32), counts={};
+  const punctuation=[0,0];
   const checks=new Set(), branches=[{},{}];
   let total=0, with07=0, withUnknown=0, withText=0, withReturn=0, finishedText=0, withBit=0, withPrefix=0;
   for (const {rows} of inventory(rom.subarray(7*16384,8*16384))) {
@@ -62,6 +63,8 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
       if (steps.some(s=>s.op===0x20)) withPrefix++;
       if (steps.some(s=>s.events?.some(e=>e.type===7 && e.writes))) with07++;
       if (steps.some(s=>s.run?.unknown)) withUnknown++;
+      if (steps.some(s=>s.run?.text.includes('‥'))) punctuation[0]++;
+      if (steps.some(s=>s.run?.text.includes('「'))) punctuation[1]++;
       if (steps.some(s=>s.run)) {
         withText++;
         if (end==='finished') finishedText++;
@@ -78,7 +81,8 @@ test('Local normal entries, forced placement and zero progress',{skip:!existsSyn
   assert.deepEqual([withBit,withPrefix],[117,85]);
   assert.deepEqual([total,checks.size],[48,17]);
   assert.deepEqual(counts,{search:5,battle:62,choice:35,counter:24,finished:303,restart:1});
-  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[54,121,303,145,228]);
+  assert.deepEqual([with07,withUnknown,withText,withReturn,finishedText],[54,0,303,145,228]);
+  assert.deepEqual(punctuation,[75,93]);
 });
 
 test('Field event 07 writes its argument by range and resumes after the pair',()=>{
@@ -102,9 +106,9 @@ test('Kana, table-driven marks and unknown glyphs stop before the next opcode',(
   rom[0x3fac7]=0xd9;
   rom[0x3fac8]=0xa3;
   rom[0x3fad1]=0xd9;
-  rom.set([0x8a,0xbc,0x4e,0x75,0x76,0x7f,0xd8,0x4d,0x80],start.pc);
+  rom.set([0x8a,0xbc,0x4e,0x75,0x76,0x7f,0xe8,0xd8,0xd8,0xf7,0x4d,0x80],start.pc);
   const {steps}=dialogue(rom,start,[]);
-  assert.deepEqual(steps[0].run,{text:'あアがボぱポ[$D8]',length:7,unknown:1});
+  assert.deepEqual(steps[0].run,{text:'あアがボぱポ「‥‥[$F7]',length:10,unknown:1});
 });
 
 test('Text cannot cross a bank or exceed 64 bytes',()=>{

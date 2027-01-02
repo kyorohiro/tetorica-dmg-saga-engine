@@ -1243,3 +1243,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 描画を含む二択の照合
 
 日本版 Rev 0 の 00:1570・1490・14A3・071D。[起動入力](reference/opening.mjs)と [Peanut-GB のテスト用インターフェース](../tests/opening_trace.c)を使った[検査条件と結果](PHASE-1.md#フィールドからの二択と描画時の退避領域)。手元の ROM と [指定リビジョン](../tools/build_reference.sh)の Peanut-GB で `sh tools/build_reference.sh --trace` の後に `node --test tests/inn_menu_trace.test.mjs`。
+
+### 命名位置の保持
+
+日本版 Rev 0 の 01:61B0・61E8・6208・621F・6238・6258、00:0082。[入力位置の比較](PHASE-1.md#4人目の命名位置と二択後の読み位置)。再検査は前節と共通。

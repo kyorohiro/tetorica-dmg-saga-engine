@@ -1,3 +1,4 @@
+import {checkFifth,toSouthEntrance,throughTower,toApollo} from './route_goddess.mjs';
 import {route40} from './route_40.mjs';
 import {route42} from './route_42.mjs';
 import {route48} from './route_48.mjs';
@@ -17,7 +18,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 で秘宝36個からレース4枠を経て68個の門と06:A3までの連続移動を確認',local,async()=>{
+test('SM83 で秘宝36個からレース4枠を経て女神加入までの連続移動を確認',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -35,7 +36,7 @@ test('SM83 で秘宝36個からレース4枠を経て68個の門と06:A3まで�
   const battles=[];
   let terrain,fieldKeys;
   const calls=[],partyChanges=[];
-  const state11=[];
+  const state11=[],relicChanges=[];
   const gates=[], gateCells=[[57,37],[44,6],[6,20],[24,20]];
   const actors=[[58,35],[45,5],[5,21],[25,20]];
   let pendingStage;
@@ -63,6 +64,8 @@ test('SM83 で秘宝36個からレース4枠を経て68個の門と06:A3まで�
         gates.push([stage,progress,occupied]);
       }
     }
+    if(a===0x3fbf || a===0x3fcd || a===0x3fd0 || a===0x3ff6)
+      relicChanges.push([calls.at(-1),a,ram[0xc2d9]]);
     const override=control.read(a);
     if(override!==undefined)return override;
     if(a===0x3844 || a===0x3887) return 0;
@@ -264,5 +267,42 @@ test('SM83 で秘宝36個からレース4枠を経て68個の門と06:A3まで�
     assert.deepEqual(battles,[2]);
     assert.deepEqual(state11,temporary(0x5e));
     assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4,ram[0xc2fe],ram[0xc2fb]&15],[76,13,0,1]);
+
+    const location=()=>[map(),...position()];
+    relicChanges.length=partyChanges.length=calls.length=0;
+    toSouthEntrance({location,ram,call,walk});
+    assert.deepEqual([ram[0xc2fc],ram[0xc2fd],ram[0xc2d9]],[0,0xe3,76]);
+    walk('UUUUU');
+    at(0x5ff9,30,12);
+    assert.equal(ram[0xc2d9],0);
+    checkFifth(rom,ram,10);
+    call(0x1a43);
+    throughTower({location,ram,call,walk,calls,battles,skipChest:false});
+    at(0x5ff9,32,27);
+    walk('LL'+'U'.repeat(15)+'R');
+    at(0x6010,23,31);
+    walk('RRRRRRRRRUU');
+    at(0x6010,32,29);
+    walk('A');
+    toApollo({location,ram,call,walk});
+    walk('UA');
+    assert.deepEqual([ram[0xc2fc],ram[0xc2d9]],[0x42,78]);
+    walk('RA');
+    assert.deepEqual([ram[0xc2fc],ram[0xc2d9]],[0x43,0]);
+    walk('UA');
+    at(0x6233,32,13);
+    assert.deepEqual(calls,[0x31,0x31,0x6ba,0x4d,0x6aa,0x32,4,4,0x9e,0x5c,0x8e,0x8f,0x1e6]);
+    assert.deepEqual(battles,[2,1,0x81,0x80]);
+    assert.deepEqual(relicChanges,[
+      [0x85,0x3fbf,76],[0x85,0x3fcd,0],[0x8e,0x3fd0,1],
+      [0x8e,0x3ff6,78],[0x8f,0x3fbf,78],[0x8f,0x3fcd,0]
+    ]);
+    assert.deepEqual(state11,[...temporary(0x5e),...temporary(0x85),...temporary(0x1e6)]);
+    assert.deepEqual(partyChanges,[
+      [0x85,0xc2f6,0xa0],[0x85,0xc284,0xea],[0x8e,0xc2f6,0],
+      [0x1e6,0xc2f6,0xb0],[0x1e6,0xc284,0xeb]
+    ]);
+    assert.deepEqual([ram[0xc2fc],ram[0xc302]>>4,ram[0xc2fe]&15],[0x44,14,0]);
+    checkFifth(rom,ram,11);
   }
 });

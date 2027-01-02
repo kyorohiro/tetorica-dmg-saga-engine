@@ -42,7 +42,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     const choices=[],members=[],departure=[];
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
     let expansion,fieldStart;
-    const walk=[],fieldRoute=[];
+    const walk=[],fieldRoute=[],fieldMenu=[];
     function traceOpening(a){
       const pc=word(0xffa2);
       if(names.length===3){
@@ -51,10 +51,16 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           const t=frames-fieldStart;
           partyPad=fieldKeys[t]??0;
           if(a===0x3249 || a===0x344b)fieldRoute.push([t,a,ram[0xff89]]);
+          if(a===0x31e1 || a===0x31f9 ||
+             (ram[0x2100]===1 && (a===0x5000 || a===0x5003 || (a===0x505c && ram[0xff89]===B)))){
+            fieldMenu.push([t,a,ram[0xff89],ram[0xff8a],word(0xc7d7)]);
+          }
           if(a===0x10){
             walk.push([ram[0xff89],word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4,ram[0xc43d],word(0xc442)]);
             if(t===Math.max(18,fieldKeys.length))throw stop;
           }
+          // 01:505C is shared with party creation. Only the field script supplies keys now.
+          return;
         }
         if(a===0x70c && ram[0x2100]===11){
           if([0x4283,0x4286,0x4289,0x440a,0x4695,0x4696].includes(pc))afterText.push(pc);
@@ -282,7 +288,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -341,12 +347,38 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.deepEqual(walk[18],key===up?[0,0x489d,30,25,0,0x0512]:[0,0x4833,x,y,0,0xffff]);
   }
   // Hold down across the north transfer wait and walk back through 06:CF.
-  const back=field([up,up,...Array(18).fill(0),...Array(95).fill(down)]);
+  const roundTrip=[up,up,...Array(18).fill(0),...Array(95).fill(down)];
+  const back=field(roundTrip);
   assert.deepEqual(back.walk.slice(22,83),Array(61).fill([down,0x489d,30,25,0,0x0512]));
   assert.equal(back.fieldRoute.find(([t])=>t>=18)[0],83);
   assert.deepEqual(back.walk[83],[down,0x489d,30,26,1,0xf000]);
   assert.deepEqual(back.walk[99],[down,0x489d,30,27,1,0xf000]);
   assert.deepEqual(back.walk[115],[down,0x4833,31,19,0,0x06cf]);
+  for(const [button,entryPoint,savedSP] of [[start,0x5000,0xcef7],[select,0x5003,0]]){
+    // A short menu press during the return transfer is visible but not queued.
+    const early=field([...roundTrip,...Array(4).fill(button),...Array(64).fill(0)]);
+    assert.equal(early.walk[117][0],button);
+    assert.deepEqual(early.fieldMenu,[]);
+    assert.deepEqual(early.walk[178],idle);
+    for(const [base,press] of [[0,0],[176,176],[176,115]]){
+      const keys=Array(base+79).fill(0);
+      if(base)keys.splice(0,roundTrip.length,...roundTrip);
+      keys.fill(button,press,base+4);
+      keys.fill(B,base+40,base+44);
+      keys.fill(right,base+51,base+64);
+      const {fieldMenu,walk,fieldRoute}=field(keys);
+      assert.deepEqual(fieldMenu,[
+        ...(button===start?[[base+2,0x31e1,start,start,0]]:[]),
+        [base+2,entryPoint,button,button,0],
+        [base+42,0x505c,B,0,savedSP],
+        [base+51,0x31f9,0,B,savedSP],
+      ]);
+      assert.deepEqual(walk.slice(base+53,base+63),Array(10).fill([right,...idle.slice(1)]));
+      assert.deepEqual(fieldRoute.find(([t])=>t>=base+2),[base+63,0x3249,right]);
+      assert.deepEqual(walk[base+63],[right,0x4833,32,19,4,0xf003]);
+      assert.deepEqual(walk[base+79],[0,0x4833,32,19,0,0xffff]);
+    }
+  }
   for(const waitOverride of [1,2]){
     const result=run(false,A,[],{choice:A,letters:4,waitOverride});
     assert.equal(result.scene[1][1],2*waitOverride);

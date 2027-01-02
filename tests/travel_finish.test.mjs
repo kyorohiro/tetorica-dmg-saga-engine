@@ -1,3 +1,4 @@
+import {buyDoor} from './route_shop.mjs';
 import {visitInns} from './route_inns.mjs';
 import {checkFifth,toSouthEntrance,throughTower,toApollo} from './route_goddess.mjs';
 import {route40} from './route_40.mjs';
@@ -196,7 +197,8 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
   for(const i of [0,1,2,3]){
     cases.push([[],2,i,59],[[4],1,i,59],[[7],1,i,59],[[4,7],0,i,59]);
   }
-  for(const [chests,talks,i,total] of cases){
+  cases.push([[],3,0,59,true]); // same route with the shop detour
+  for(const [chests,talks,i,total,shop=false] of cases){
     ending=false;startup.length=0;
     ram.fill(0);ram[0xff44]=0x90;ram.set(rom.subarray(0xe6,0xef),0xc0e0);
     call.restore(initial);
@@ -209,7 +211,10 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     const inventory=counts=>new Uint8Array([counts.reduce((a,b)=>a+b),...counts.flatMap((n,id)=>[n,n?rom[0x33f80+id]:0])]);
     ram.fill(255,0xc2b9,0xc2d9);
     ram.set(inventory([4,4,5,4,4,4,5,4,0,0,1,0,0,1]),0xc2d9);
-    ram.set([232,3],0xc2a2);
+    if(shop){
+      ram.fill(255,0xc20f,0xc21f);
+      ram.set([0x70,0x17,0],0xc2a2); // 6000 before purchase
+    }else ram.set([232,3],0xc2a2);
     ram[0xc0a9]=38;
     control.skipDialogue=true;
     calls.length=partyChanges.length=state11.length=0;
@@ -247,7 +252,7 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
       continue;
     }
     gates.length=0;
-    raceTo67({ram,call,walk,at,events,transfers,calls,battles,control,i,initialMoney:1000,checkInventory});
+    raceTo67({ram,call,walk,at,events,transfers,calls,battles,control,i,initialMoney:shop?6000:1000,checkInventory});
     assert.equal(pendingStage,undefined);
     walk('RDRDDRDRRRR');
     at(0x5f09,32,2);
@@ -346,15 +351,28 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     call(0x1a43);
     throughTower({location,ram,call,walk,calls,battles,skipChest:false});
     at(0x5ff9,32,27);
-    walk('LL'+'U'.repeat(15)+'R');
+    if(shop){
+      walk('LLLLUUULLLUUUUU');
+      at(0x6174,24,23);
+      assert.equal(ram[0xc302]>>4,14);
+      walk('UUUUUULLLUUUULLLLU');
+      at(0x61a5,26,31);
+      walk('UL');
+      at(0x61a5,25,30);
+      buyDoor(createCpu,rom,ram);
+      walk('RDDDDRRRRDDDDRRDDDDDDD');
+      at(0x5ff9,25,20);
+      walk('RRRRRUUUUUUUUR');
+    }else walk('LL'+'U'.repeat(15)+'R');
     at(0x6010,23,31);
     walk('RRRRRRRRRUU');
     at(0x6010,32,29);
     walk('A');
     toApollo({location,ram,call,walk});
-    // Supply both travel items before the final guest leaves and the Goddess joins.
+    // Check the purchased Door and supply Teleport before the final guest leaves and the Goddess joins.
     if(talks===3){
-      ram.set([0x77,rom[0x33e80+0x77]],0xc20f);
+      if(!shop) ram.set([0x77,rom[0x33e80+0x77]],0xc20f); // control without the town visit
+      assert.deepEqual([...ram.slice(0xc20f,0xc211)],[0x77,3]);
       ram.set([0xf3,rom[0x33e80+0xf3]],0xc22f);
     }
     walk('UA');
@@ -363,7 +381,7 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     assert.deepEqual([ram[0xc2fc],ram[0xc2d9]],[0x43,0]);
     walk('UA');
     at(0x6233,32,13);
-    assert.deepEqual(calls,[0x31,0x31,0x6ba,0x4d,0x6aa,0x32,4,4,0x9e,0x5c,0x8e,0x8f,0x1e6]);
+    assert.deepEqual(calls,[0x31,...(shop?[0x55,0x6c9,0x6ff,0x6c7]:[]),0x31,0x6ba,0x4d,0x6aa,0x32,4,4,0x9e,0x5c,0x8e,0x8f,0x1e6]);
     assert.deepEqual(battles,[2,1,0x81,0x80]);
     assert.deepEqual(relicChanges,[
       [0x85,0x3fbf,76],[0x85,0x3fcd,0],[0x8e,0x3fd0,1],
@@ -374,10 +392,11 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
       [0x85,0xc2f6,0xa0],[0x85,0xc284,0xea],[0x8e,0xc2f6,0],
       [0x1e6,0xc2f6,0xb0],[0x1e6,0xc284,0xeb]
     ]);
-    assert.deepEqual([ram[0xc2fc],ram[0xc302]>>4,ram[0xc2fe]&15],[0x44,14,0]);
+    assert.deepEqual([ram[0xc2fc],ram[0xc302]>>4,ram[0xc2fe]&15],[0x44,shop?15:14,0]);
     checkFifth(rom,ram,11);
     if(talks===3){
       visitInns(createCpu,rom,ram);
+      if(shop) continue;
       const before=ram.slice(),regs=call.save(),offset=calls.length;
       const transferCount=transfers.length;
       walk('D'.repeat(7)+'LLLLLL'+'D'.repeat(17)+'RRR'+'D'.repeat(12)+'RRDDD');

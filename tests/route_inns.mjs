@@ -98,7 +98,7 @@ export function visitInns(createCpu,rom,party){
     checkItems(false);
     seedMenuStack(r,call);
     call(0x5bc6);
-    assert.deepEqual(selected,[15,cursor]);
+    assert.deepEqual(selected,[(party[0xc302]>>4)+1,cursor]);
     assert.equal(keys.length,0);
     checkItems(true);
     r[0xff44]=0x90;

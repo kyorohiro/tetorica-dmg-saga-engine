@@ -1177,3 +1177,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 補足の手元検査では、探索済みの判定に直前の方向入力も含めた（起点は空欄）。会話前1,776状態、会話後1,774状態で、会話前の帰還は見つからなかった。自動テストには座標単位の比較を収録。任意の入力履歴、待ち時間の変更、会話ボタン、メニュー操作は探索していない。戦闘勝利の仮定などは前節と同じ。
 
 再検査は手元の通常版と SM83 で `node --test tests/travel_finish.test.mjs tests/travel_alternate.test.mjs`。
+
+### 女神加入後の宿屋への移動
+
+日本版 Rev 0 の手元ROMで 01:5BC6、00:1A43、01:628A を検査。[行き先表](TRAVEL-DESTINATIONS.md)と[状態08の通路](TRAVEL-48.md)を起点に[4マップへの転送順と試験条件](PHASE-1.md#女神加入中の南口と宿屋4マップ)を記録。再検査は `node --test tests/travel_finish.test.mjs tests/travel_destinations.test.mjs tests/item_runtime.test.mjs`。外部資料の追加なし。

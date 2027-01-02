@@ -1,3 +1,4 @@
+import {visitInns} from './route_inns.mjs';
 import {checkFifth,toSouthEntrance,throughTower,toApollo} from './route_goddess.mjs';
 import {route40} from './route_40.mjs';
 import {route42} from './route_42.mjs';
@@ -370,6 +371,17 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     ]);
     assert.deepEqual([ram[0xc2fc],ram[0xc302]>>4,ram[0xc2fe]&15],[0x44,14,0]);
     checkFifth(rom,ram,11);
+    if(talks===3){
+      visitInns(createCpu,rom,ram);
+      const before=ram.slice(),regs=call.save(),offset=calls.length;
+      const transferCount=transfers.length;
+      walk('D'.repeat(7)+'LLLLLL'+'D'.repeat(17)+'RRR'+'D'.repeat(12)+'RRDDD');
+      assert.deepEqual(calls.slice(offset),[0x6c4]);
+      at(0x61fe,32,34);
+      checkFifth(rom,ram,11);
+      ram.set(before);call.restore(regs);
+      transfers.length=transferCount;
+    }
 
     calls.length=0;
     walk('UUU');

@@ -352,6 +352,11 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     at(0x6010,32,29);
     walk('A');
     toApollo({location,ram,call,walk});
+    // Supply both travel items before the final guest leaves and the Goddess joins.
+    if(talks===3){
+      ram.set([0x77,rom[0x33e80+0x77]],0xc20f);
+      ram.set([0xf3,rom[0x33e80+0xf3]],0xc22f);
+    }
     walk('UA');
     assert.deepEqual([ram[0xc2fc],ram[0xc2d9]],[0x42,78]);
     walk('RA');

@@ -1219,3 +1219,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 宿泊後の再操作とスタック
 
 日本版 Rev 0 の 01:62FB、00:049D、01:5471、00:1330・0FB7、00:0A5F → 006D。[スタックの初期値](SM83-STACK.md)、[検査コード](../tests/inn_field.mjs)、[16条件の結果](PHASE-1.md#宿屋から戻った後のメニュー入力)。再検査は上記と同じ。
+
+### 命名候補と命令32
+
+日本版 Rev 0 の 01:6157、518F、620C〜6227、00:0FB6。[冒頭入力](reference/opening.mjs)と[命名カーソル](../tests/inn_names.mjs)、[比較結果](PHASE-1.md#命名画面の全候補と宿泊後の命令32)。ローカルで `sh tools/build_reference.sh --trace` 後に `node --test --test-name-pattern='inn name command 32' tests/item_runtime.test.mjs`。

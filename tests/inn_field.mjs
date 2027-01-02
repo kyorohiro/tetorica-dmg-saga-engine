@@ -5,12 +5,23 @@ export function checkInnField(createCpu,rom,member,slot,item){
     run(createCpu,rom,member,slot,item,remove,stay);
   }
 }
-function run(createCpu,rom,member,slot,item,remove,stay){
+export function surveyNames(createCpu,rom,member,slot,codes){
+  const totals={};
+  for(const code of codes){
+    const result=run(createCpu,rom,member,slot,0,true,true,code);
+    totals[result]=(totals[result]??0)+1;
+    if(code===0xbc)assert.equal(result,'ret');
+    if(code===0x8a)assert.equal(result,'cursor');
+    if(code===0x78)assert.equal(result,'cursor changed');
+  }
+  assert.deepEqual(totals,{ret:105,'ret changed':33,cursor:22,'cursor changed':1,wait:2,'rst changed':1});
+}
+function run(createCpu,rom,member,slot,item,remove,stay,second){
   const r=new Uint8Array(65536);
   // Cursor actions at 00:01A7, after key filtering. Cancel at the bag for controls.
   const keys=[16,16,1,1,...Array(slot).fill(16),1,remove?1:2,2,2,2,stay?1:2,1,2];
   const field=[8,0,16,0,8]; // Start, release, face the counter
-  const name=[0xab,0xbc,0xcd,0xde];
+  const name=[0xab,second??0xbc,0xcd,0xde];
   const count=rom[0x33e80+item];
   const gear=0xc20f+2*slot;
   function checkTransfer(){
@@ -27,6 +38,7 @@ function run(createCpu,rom,member,slot,item,remove,stay){
   const writes=[],events=[];
   let capture=false;
   const path=[];
+  let waits=0,rsts=0;
   const end=Error('inn');
   const call=createCpu(a=>{
     if(a>=0xe000 && a<0xfe00)a-=0x2000;
@@ -72,6 +84,16 @@ function run(createCpu,rom,member,slot,item,remove,stay){
       capture=true;
     }
     if(capture){
+      // Bound repeated paths under the synthetic clock. Never infer a hardware hang.
+      if(second!==undefined && (a===0x1a7 || a===0x68f || a===0x38) && call.save().pc===a){
+        if(a===0x1a7){
+          assert.equal(word(call.save().sp),0x505f);
+          events.push('cursor');
+          throw end;
+        }
+        if(a===0x68f && ++waits===512){events.push('wait');throw end;}
+        if(a===0x38 && ++rsts===16){events.push('rst');throw end;}
+      }
       if(word(0xffa2)===0xc787 && (a===0x1330 || a===0xfb7)){
         assert.equal(call.save().registers[7],name[1]);
         events.push(a);
@@ -99,6 +121,14 @@ function run(createCpu,rom,member,slot,item,remove,stay){
   },bootSP,0,0);
   assert.throws(()=>call(0x200),e=>e===end);
   assert.ok(capture);
+  if(second!==undefined){
+    const result=events.at(-1);
+    assert.deepEqual(events,result==='ret'?[0xfb7,'overwrite','ret']:[0xfb7,result]);
+    if(result==='ret')assert.equal(call.save().pc,0xffff);
+    assert.deepEqual(keys,[2]);
+    const altered=r[0xc2a2]!==0 || r[0xc207]!==100 || r[0xc220]!==count;
+    return result+(altered?' changed':'');
+  }
   assert.deepEqual(events,broken?[0xfb7,'overwrite','ret']:[...(changed?[0x1330]:[]),'input','field']);
   if(!broken)assert.deepEqual(writes,changed?[255,133,136,131]:name);
   assert.deepEqual(path,[0x5471,...(remove?[0x5685]:[]),0x628a,...(stay?[0x62e6]:[]),0x62fb,0x5471]);

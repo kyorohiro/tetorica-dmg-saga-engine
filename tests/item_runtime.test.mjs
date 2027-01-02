@@ -1,4 +1,4 @@
-import {checkInnField} from "./inn_field.mjs";
+import {surveyNames,checkInnField} from "./inn_field.mjs";
 import {checkInnNameMenus} from './inn_name_menu.mjs';
 import {checkFifth,toSouthEntrance,throughTower,toApollo} from './route_goddess.mjs';
 import {departureEntrance,fifthMember} from '../docs/viewer/party.mjs';
@@ -807,6 +807,24 @@ async function checkInnName(rom,party){
     print();
   }
 }
+
+const nameTrace='w/build/opening_trace.wasm';
+test('Local SM83: inn name command 32 across all selectable second characters',{
+  skip:local.skip || (!existsSync(nameTrace) && 'build opening_trace.wasm with sh tools/build_reference.sh --trace')
+},async()=>{
+  const battle=await machine(13,[0x01dd,0x4349],true);
+  const {rom,ram}=battle;
+  const {nameCodes}=await import('./inn_names.mjs');
+  const codes=await nameCodes(readFileSync(nameTrace),rom);
+  for(const id of [0xab,0xbc,0xcd,0xde])assert.ok(codes.has(id));
+  for(let seed=0;seed<256;seed++){
+    feedMonster(battle,0,0x48,seed,new Uint8Array(16).fill(255));
+    if(ram[0xd845])break;
+  }
+  assert.deepEqual([ram[0xc204],ram[0xc215],ram[0xc216]],[0x9d,0,50]);
+  const {createCpu}=await terrainCpu(1000000);
+  surveyNames(createCpu,rom,ram.slice(0xc200,0xc220),3,codes);
+});
 
 test('Local SM83: removable abilities after eating meat, inn name dispatch and save reload',local,async()=>{
   const battle=await machine(13,[0x01dd,0x4349],true);

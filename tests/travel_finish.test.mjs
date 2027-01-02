@@ -337,26 +337,66 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     walk('L'.repeat(9)+'U'.repeat(6)+'L'.repeat(21)+'U'.repeat(14));
     walk('R'.repeat(8)+'U'.repeat(11)+'L'.repeat(7)+'U'.repeat(10)+'R'.repeat(7)+'UUUUU');
     at(0x634c,32,12);
-    control.entering=true; // 受付と同じ二択入力で「はい」
-    walk('U');
-    control.entering=false;
-    at(0x634c,31,9);
-    assert.deepEqual(battles.slice(4),[0x8e,0x8f,0]);
-    assert.deepEqual([ram[0xc2fc],ram[0xc2f6],ram[0xc354]],[0x49,0,255]);
-    walk('RUUA');
-    assert.equal(ram[0xc2fc],0x4a);
-    walk('D'.repeat(10)+'L'.repeat(7)+'DDDLLLLLU');
-    at(0x634c,20,19);
-    walk('U'.repeat(75));
-    at(0x634c,5,0);
-    walk('U');
-    at(0x6233,32,40);
-    walk('U'.repeat(15));
-    at(0x6233,32,26);
-    assert.deepEqual(calls,[0x42,0x1e7,0x42,4,0x5b2,0x6bf,4]);
-    assert.equal(ram[0xc354],255);
-    assert.throws(()=>walk('A'),e=>e===reset);
-    assert.equal(events.at(-1),0x1e8);
-    assert.deepEqual(startup,[[0x200,255,3],[0x23b,0,0]]);
+    const beforeChoice=ram.slice(),cpuBeforeChoice=call.save();
+    const toPassage='D'.repeat(10)+'L'.repeat(7)+'DDDLLLLLU';
+    const attempt=answer=>{
+      control.entering=true;
+      control.answer=answer;
+      walk('U');
+      control.entering=false;
+      control.answer=0;
+    };
+    // 同じ入口から二択と戦後の会話を独立に比較。分岐内では復元しない。
+    for(const decline of [false,true]) for(const detour of [false,true]){
+      ram.set(beforeChoice);
+      call.restore(cpuBeforeChoice);
+      ending=false;
+      startup.length=calls.length=events.length=0;
+      battles.length=6;
+      if(decline){
+        attempt(1);
+        at(0x634c,32,12);
+        assert.deepEqual(calls,[0x42]);
+        assert.equal(battles.length,6);
+        assert.deepEqual([ram[0xc2fc],ram[0xc2f6],ram[0xc354]],[0x46,0xb0,0]);
+        calls.length=0;
+      }
+      attempt(0);
+      at(0x634c,31,9);
+      assert.deepEqual(battles.slice(4),[0x8e,0x8f,0]);
+      assert.deepEqual([ram[0xc2fc],ram[0xc2f6],ram[0xc354]],[0x49,0,255]);
+      walk('RUU');
+      at(0x634c,32,7);
+      assert.deepEqual(calls,[0x42]);
+      assert.equal(ram[0xd494],0xc3); // (20,18) に配置あり
+      calls.length=0;
+      if(detour){
+        walk(toPassage);
+        at(0x634c,20,19);
+        walk('UA');
+        at(0x634c,20,19);
+        assert.deepEqual(calls,[0x42,0x100,0x100]);
+        assert.deepEqual([ram[0xc2fc],ram[0xd494],ram[0xc354]],[0x49,0xc3,255]);
+        walk('DRRRRRUUU'+'R'.repeat(7)+'U'.repeat(10));
+        at(0x634c,32,7);
+        assert.equal(battles.length,7);
+        calls.length=0;
+      }
+      walk('A');
+      assert.deepEqual([ram[0xc2fc],ram[0xd494]],[0x4a,0x43]);
+      walk(toPassage);
+      at(0x634c,20,19);
+      walk('U'.repeat(75));
+      at(0x634c,5,0);
+      walk('U');
+      at(0x6233,32,40);
+      walk('U'.repeat(15));
+      at(0x6233,32,26);
+      assert.deepEqual(calls,[0x1e7,0x42,4,0x5b2,0x6bf,4]);
+      assert.equal(ram[0xc354],255);
+      assert.throws(()=>walk('A'),e=>e===reset);
+      assert.equal(events.at(-1),0x1e8);
+      assert.deepEqual(startup,[[0x200,255,3],[0x23b,0,0]]);
+    }
   }
 });

@@ -5,14 +5,14 @@ export function raceControl(ram){
   return {
     map:()=>ram[0xc2a5]+256*ram[0xc2a6],
     position:()=>[(ram[0xc42c]+5)&255,(ram[0xc42d]+4)&255],
-    entering:false,skipDialogue:true,starts:[],
+    entering:false,answer:0,skipDialogue:true,starts:[],
     read(a){
-      // 受付の二択で「はい」。出走時の自動移動は実行する。
+      // 二択は既定で「はい」。出走時の自動移動は実行する。
       if(this.entering && a===0x391d && this.map()===0x5a5e && ram[0xc443]===0xf0 && ram[0xc442]===3)
         this.starts.push(this.position());
       if(this.entering && this.skipDialogue && [0x14e3,0x4a6,0x1518,0x2d00].includes(a)) return 0xc9;
       if(this.entering && a===0x1498) return 0;
-      if(this.entering && a>=0x18d5 && a<=0x18d7) return [0x3e,0,0xc9][a-0x18d5];
+      if(this.entering && a>=0x18d5 && a<=0x18d7) return [0x3e,this.answer,0xc9][a-0x18d5];
     }
   };
 }

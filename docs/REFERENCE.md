@@ -1203,3 +1203,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 宿泊時の能力検索
 
 日本版 Rev 0 の 01:636C〜6447 を [SM83試験](../tests/item_runtime.test.mjs)で照合。[条件・結果](PHASE-1.md#テレポート補充と初期能力の検索境界)。再検査は `node --test --test-name-pattern='inn Teleport|removable abilities after|inn payment|full HP recovery|item counters during' tests/item_runtime.test.mjs`。
+
+### 宿泊後の名前とセーブ3枠
+
+[結果と停止位置](PHASE-1.md#宿泊後の名前展開とセーブ)。日本版 Rev 0 の会話命令表 00:13D7 と 01:67B6・6759 を使用。[保存試験](../tests/travel_lock.test.mjs)と[名前展開の検査](../tests/item_runtime.test.mjs)を参照。再検査は `node --test --test-name-pattern='removable abilities after|inn Teleport|inn payment|full HP recovery|travel lock persists|通知の名前' tests/item_runtime.test.mjs tests/travel_lock.test.mjs tests/travel_names.test.mjs`。

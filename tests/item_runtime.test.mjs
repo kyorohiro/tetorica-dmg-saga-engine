@@ -736,7 +736,76 @@ test('Local SM83: scan type 02 forms and all enemy IDs for the six removable slo
   assert.deepEqual([...hits.values()],[179,252,344,145,0]);
 });
 
-test('Local SM83: removable abilities after eating meat and replacing all eight slots',local,async()=>{
+// Save only to a private SRAM array. Stop unexpected dialogue commands
+// immediately after their first operand, before they can open another menu.
+async function checkInnName(rom,party){
+  const {createCpu}=await import(cpu);
+  const ram=new Uint8Array(65536);
+  let enabled=false,printing=false;
+  const stop=Symbol('name dispatch');
+  let dispatch;
+  const call=createCpu(a=>{
+    if(printing && [0x1330,0x0fb7].includes(a)){
+      dispatch=[a,call.save().registers[7],ram[0xffa2]+256*ram[0xffa3]];
+      throw stop;
+    }
+    if(a<0x8000)return rom[a];
+    if(a>=0xa000 && a<0xc000)assert.ok(enabled);
+    return ram[a];
+  },(a,v)=>{
+    if(a===0){enabled=v===10;return;}
+    assert.ok(a>=0xc000 || (enabled && a>=0xa000));
+    ram[a]=v;
+  },bootSP,0,0);
+  const initial=call.save();
+  function run(pc,value=0){
+    const state={...initial,registers:initial.registers.slice()};
+    state.registers[7]=value;
+    call.restore(state);
+    call(pc);
+    assert.ok(!enabled);
+  }
+  const name=party.slice(0xc220,0xc224);
+  assert.equal(rom.readUInt16LE(0x13d7+2*0x1f),0x100b);
+  assert.equal(rom.readUInt16LE(0x13d7+2*0x1e),0x1323);
+  assert.equal(rom.readUInt16LE(0x13d7+2*0x32),0x0fb6);
+  function print(){
+    const before=ram.slice();
+    dispatch=null;
+    printing=true;
+    ram.set([0x1f,6],0xc900);
+    ram.set([0,0xc9],0xffa2);
+    ram.set([0,0xca],0xc781);
+    ram.fill(0,0xc785,0xc78a);
+    ram.fill(0,0xca00,0xca04);
+    if(name[0]===0xab){
+      run(0x070c);
+      assert.deepEqual(ram.slice(0xca00,0xca04),name);
+    }else{
+      assert.throws(()=>run(0x070c),e=>e===stop);
+      assert.deepEqual(dispatch,[name[0]===0x1e?0x1330:0x0fb7,name[1],0xc787]);
+      assert.equal(ram[0xca00],0);
+    }
+    assert.deepEqual(ram.slice(0xc785,0xc789),name);
+    printing=false;
+    ram.set(before);
+  }
+  for(let slot=0;slot<3;slot++){
+    ram.fill(0);
+    ram.set(party.subarray(0xc200,0xc380),0xc200);
+    ram[0xff88]=ram[0x2100]=1;
+    print();
+    run(0x67b6,slot);
+    const at=0xa020+slot*0x180;
+    assert.deepEqual(ram.slice(at,at+4),name);
+    ram.fill(0,0xc000,0xe000);
+    run(0x6759,slot);
+    assert.deepEqual(ram.slice(0xc220,0xc224),name);
+    print();
+  }
+}
+
+test('Local SM83: removable abilities after eating meat, inn name dispatch and save reload',local,async()=>{
   const battle=await machine(13,[0x01dd,0x4349],true);
   const {rom,ram,reached}=battle;
   const field=await innMachine();
@@ -782,10 +851,12 @@ test('Local SM83: removable abilities after eating meat and replacing all eight 
     field.answer(1);
     field.call(0x5012);
     assert.deepEqual([...menu.slice(0xc220,0xc224)],[0xab,0xbc,0xcd,0xde]);
+    await checkInnName(rom,menu);
     field.answer(0);
     field.call(0x5012);
     assert.deepEqual(menu.slice(0xc20f,0xc21f),expected);
     assert.deepEqual([...menu.slice(0xc220,0xc224)],[rom[0x33e80+item],0xbc,0xcd,0xde]);
+    await checkInnName(rom,menu);
     assert.deepEqual([...menu.slice(0xc2b9,0xc2bb)],[item,rom[0x33e80+item]]);
   }
 });

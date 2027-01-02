@@ -39,7 +39,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     const names=[],scene=[];
     const refresh=[],dialogueWindows=[],afterText=[];
     let menuScans=0,waitStart,partyPad=0,nameWait=0;
-    const choices=[],members=[];
+    const choices=[],members=[],departure=[];
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
     let expansion;
     function traceOpening(a){
@@ -52,7 +52,17 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           if(pc===0x4696){
             assert.deepEqual(ram.slice(0xc200,0xc205),hero);
             for(const base of [0xc220,0xc240,0xc260])members.push([...ram.slice(base,base+5)]);
-            throw stop;
+          }
+        }
+        if(a===0x70c && members.length){
+          const bank=ram[0x2100];
+          if((bank===10 && [0x7b19,0x7b27,0x7b2d,0x7ee5].includes(pc)) ||
+             (bank===11 && [0x4699,0x46b9,0x46bc,0x46bd].includes(pc))){
+            departure.push(pc);
+            assert.equal(ram[0xc303]&15,0); // state 1B
+            const before=bank===10 || pc<=0x46b9;
+            assert.deepEqual([word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4],before?[0x489d,22,20]:[0x4833,31,19]);
+            if(pc===0x46bd)throw stop;
           }
         }
         if(ram[0x2100]!==1)return;
@@ -259,7 +269,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -298,6 +308,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   for(const [moves,index] of [...selections,[[right],1],[[B],0]]){
     const result=run(false,A,[],{choice:A,letters:1,partyKeys:[...moves,A]});
     assert.deepEqual(result.afterText,[0x4283,0x4286,0x4289,0x440a,0x4695,0x4696]);
+    assert.deepEqual(result.departure,[0x7b19,0x7b27,0x7b2d,0x4699,0x46b9,0x46bc,0x46bd]);
     const cancel=moves.includes(B)?[[1,255]]:[];
     assert.deepEqual(result.choices,[...cancel,[1,index],[2,0],[3,0]]);
     assert.deepEqual(result.members,[index,0,0].map(i=>[0x8a,255,255,255,0xf0+i]));

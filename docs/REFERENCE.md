@@ -1247,3 +1247,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 命名位置の保持
 
 日本版 Rev 0 の 01:61B0・61E8・6208・621F・6238・6258、00:0082。[入力位置の比較](PHASE-1.md#4人目の命名位置と二択後の読み位置)。再検査は前節と共通。
+
+### 会話の可変欄
+
+日本版 Rev 0 の 00:004C・05D9・05EF・100B・104B・1551・1562・15B1。[引数別の参照表](PHASE-1.md#1fと21の参照先)と[検査コード](../tests/text_fields.test.mjs)。手元の ROM と既存の SM83 コアで `node --test tests/dialogue.test.mjs tests/text_fields.test.mjs`。コアの場所は TETORICA_SM83 で指定可能。

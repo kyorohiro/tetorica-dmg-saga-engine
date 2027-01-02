@@ -1,3 +1,4 @@
+import {textField} from './text-fields.mjs';
 import {scriptEntry} from './movement.mjs';
 import {hex} from './maps.mjs';
 import {textRun} from './text.mjs';
@@ -153,14 +154,12 @@ export function dialogue(rom, entry, values, answers=[]) {
       if (!fits(prefix+2)) return {steps,end:'boundary'};
       const arg=rom[offset+prefix+1];
       step.arg=arg;
-      if (cmd===0x1f) {
-        // 100B selects a RAM field. No party or save data is loaded.
-        if (arg>=10) return {steps,end:'unsupported'};
-        step.source=arg<5 ? 'パーティー順 '+(arg+1) : '$'+hex(0xc200+(arg-5)*32);
-        step.placeholder='〔名前 '+step.source+'〕';
+      const field=textField(cmd,arg);
+      if (field) {
+        step.source=field.source;
+        step.placeholder='〔'+(cmd===0x1f?'名前 ':'名称 ')+field.source+'〕';
         pc+=prefix+2;
       } else {
-        if (arg<0x14) return {steps,end:'unsupported'};
         if (!fits(prefix+3)) return {steps,end:'boundary'};
         const id=rom[offset+prefix+2];
         const address=0x6ec0+id*8, start=0x38000+address;

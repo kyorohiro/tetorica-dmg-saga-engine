@@ -171,7 +171,7 @@ test('No speculative operand consumption across banks or unknown 20 targets',()=
     rom.set(bytes,pc);
     assert.equal(dialogue(rom,{bank:1,pc},[]).end,'boundary');
   }
-  for (const bytes of [[0x20,0x19],[0x20,0x1f,10],[0x21,0x11]]) {
+  for (const bytes of [[0x20,0x19],[0x20,0x36]]) {
     rom.set(bytes,start.pc);
     assert.equal(dialogue(rom,start,[]).end,'unsupported');
   }

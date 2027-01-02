@@ -477,8 +477,8 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
       assert.equal(snapshots.length,checkpoints.length);
       const {window}=snapshots[0];
       const member=0x200+32*slot;
-      function checkDetail(view,state){
-        for(const {x,y,tiles} of partyDetailRows(files,state,member,parent)){
+      function checkDetail(view,state,actor=member){
+        for(const {x,y,tiles} of partyDetailRows(files,state,actor,parent)){
           const at=y*32+x;
           assert.deepEqual(view.slice(at,at+tiles.length),tiles,'detail '+[order,parent,row,x,y]);
         }
@@ -511,6 +511,36 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           }else checkParty(original);
           checkDetail(after.window,expected);
         }
+
+        // Branch at the first removal by replaying the same inputs from boot.
+        input.length=checkpoints[2];
+        pulse(B,50);
+        const back=input.length;
+        pulse(down,10);
+        pulse(A,65);
+        const next=input.length;
+        pulse(A,30);
+        pulse(A,70);
+        const {snapshots:[party,selected,changed]}=run(false,A,[],{
+          choice:A,letters:1,partyKeys:[A],fieldKeys:input,distinctParty:true,
+          checkpoints:[back,next,input.length],
+        });
+        const targetRow=(row+1)%4,target=0x200+32*slots[targetRow];
+        assert.deepEqual([party.work[0x7ca],party.work[0x709]],[4,row]);
+        assert.deepEqual([selected.work[0x7ca],selected.work[0x709]],[8,targetRow]);
+        expected.set(snapshots[2].work);
+        checkParty(party.work);
+        checkParty(selected.work);
+        const displaced=expected.slice(target+15,target+17);
+        const transfer=openingEquipmentChange(files,{mode:'inventory',sourceSlot:0},expected,target,0);
+        assert.ok(transfer.accepted);
+        for(const {at,bytes} of transfer.writes)expected.set(bytes,at);
+        checkParty(changed.work);
+        assert.deepEqual(changed.work.slice(target+15,target+17),item);
+        assert.deepEqual(changed.work.slice(0x2b9,0x2bb),displaced);
+        assert.deepEqual(changed.work.slice(member,member+32),snapshots[2].work.slice(member,member+32));
+        assert.deepEqual([changed.work[0x7ca],changed.work[0x709]],[8,targetRow]);
+        checkDetail(changed.window,expected,target);
       }
       const namePC=0x6ec0+8*leaders[0].party[slot*32+4];
       assert.deepEqual(detail,{caller:parent===0?0x54fb:0x5600,row,address:0xc000+member+11,

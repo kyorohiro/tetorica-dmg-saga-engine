@@ -1223,3 +1223,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 命名候補と命令32
 
 日本版 Rev 0 の 01:6157、518F、620C〜6227、00:0FB6。[冒頭入力](reference/opening.mjs)と[命名カーソル](../tests/inn_names.mjs)、[比較結果](PHASE-1.md#命名画面の全候補と宿泊後の命令32)。ローカルで `sh tools/build_reference.sh --trace` 後に `node --test --test-name-pattern='inn name command 32' tests/item_runtime.test.mjs`。
+
+### 宿泊後の入力要求
+
+日本版 Rev 0 の 01:505C・513E、00:18D5、00:0FC1・0FD0、01:549D、00:1A43。[入力追跡](../tests/inn_field.mjs)と[23件の内訳](PHASE-1.md#命令32の入力要求とメニュー復帰)。再検査は命名候補と同じ。

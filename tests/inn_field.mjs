@@ -38,6 +38,11 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
   const writes=[],events=[];
   let capture=false;
   const path=[];
+  const altered=()=>r[0xc2a2]!==0 || r[0xc207]!==100 || r[0xc220]!==count;
+  const music=[0x58,0x59,0x78,0x9b,0xae,0xaf,0xb9,0xba,0xe5,0xe6,0xe7].includes(second);
+  const choices=music?17:second===0xe3?3:0;
+  let requests=0,firstChanged;
+  const returns=[];
   let waits=0,rsts=0;
   const end=Error('inn');
   const call=createCpu(a=>{
@@ -84,12 +89,30 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
       capture=true;
     }
     if(capture){
+      if(second!==undefined && requests && (a===0xfc1 || a===0xfd0) && call.save().pc===a){
+        assert.equal(a,music?0xfd0:0xfc1);
+        returns.push(r[0xff8c]);
+      }
       // Bound repeated paths under the synthetic clock. Never infer a hardware hang.
       if(second!==undefined && (a===0x1a7 || a===0x68f || a===0x38) && call.save().pc===a){
         if(a===0x1a7){
           assert.equal(word(call.save().sp),0x505f);
-          events.push('cursor');
-          throw end;
+          requests++;
+          if(requests===1){
+            firstChanged=altered();
+            assert.deepEqual(keys,[2]); // B, then A on the repeated prompt
+            keys.push(1);
+          }
+          if(requests<=2 || music){
+            assert.equal(word(call.save().sp+16),music?0xfd0:0xfc1);
+            assert.deepEqual([r[0xc7ca],r[0xff9b]],[choices,0]);
+            if(choices)assert.equal(word(0xc380),music?0x050e:0x1e1f);
+          }
+          if(requests===3){
+            if(music){events.push('cursor');throw end;}
+            assert.deepEqual([word(call.save().sp+14),r[0xc7ca]],[0x549d,6]);
+            keys.push(2); // Close the regular Start menu.
+          }
         }
         if(a===0x68f && ++waits===512){events.push('wait');throw end;}
         if(a===0x38 && ++rsts===16){events.push('rst');throw end;}
@@ -122,12 +145,19 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
   assert.throws(()=>call(0x200),e=>e===end);
   assert.ok(capture);
   if(second!==undefined){
+    if(requests){
+      assert.deepEqual(returns,[255,0]);
+      assert.deepEqual(keys,[]);
+      const limit=second===0xb9 || second===0xba;
+      assert.equal(requests,limit?2:3);
+      assert.deepEqual(events,music?[0xfb7,limit?'wait':'cursor']:[0xfb7,'input','field']);
+      return firstChanged?'cursor changed':'cursor';
+    }
     const result=events.at(-1);
     assert.deepEqual(events,result==='ret'?[0xfb7,'overwrite','ret']:[0xfb7,result]);
     if(result==='ret')assert.equal(call.save().pc,0xffff);
     assert.deepEqual(keys,[2]);
-    const altered=r[0xc2a2]!==0 || r[0xc207]!==100 || r[0xc220]!==count;
-    return result+(altered?' changed':'');
+    return result+(altered()?' changed':'');
   }
   assert.deepEqual(events,broken?[0xfb7,'overwrite','ret']:[...(changed?[0x1330]:[]),'input','field']);
   if(!broken)assert.deepEqual(writes,changed?[255,133,136,131]:name);

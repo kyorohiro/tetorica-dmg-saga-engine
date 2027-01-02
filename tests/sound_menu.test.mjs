@@ -26,7 +26,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const A=1,B=2,select=4,start=8,right=16,left=32,up=64,down=128;
   const chord=B|select|start;
-  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null}={}){
+  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null,fieldKeys=null}={}){
     const ram=new Uint8Array(65536);
     if(saved)ram.set([0x1b,0xe4],0xa781); // marker only, no save contents
     const read=a=>a<0x4000?rom[a]:a<0x8000?rom[(ram[0x2100]-1)*0x4000+a]:ram[a];
@@ -41,11 +41,21 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     let menuScans=0,waitStart,partyPad=0,nameWait=0;
     const choices=[],members=[],departure=[];
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
-    let expansion;
+    let expansion,fieldStart;
+    const walk=[],fieldRoute=[];
     function traceOpening(a){
       const pc=word(0xffa2);
       if(names.length===3){
         if(a===0x200 || (a===0x6847 && ram[0x2100]===1))assert.fail('unexpected title reset');
+        if(fieldStart!==undefined){
+          const t=frames-fieldStart;
+          partyPad=fieldKeys[t]??0;
+          if(a===0x3249 || a===0x344b)fieldRoute.push([t,a,ram[0xff89]]);
+          if(a===0x10){
+            walk.push([ram[0xff89],word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4,ram[0xc43d],word(0xc442)]);
+            if(t===Math.max(18,fieldKeys.length))throw stop;
+          }
+        }
         if(a===0x70c && ram[0x2100]===11){
           if([0x4283,0x4286,0x4289,0x440a,0x4695,0x4696].includes(pc))afterText.push(pc);
           if(pc===0x4289)assert.deepEqual([word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4],[0x486b,12,45]);
@@ -62,7 +72,10 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
             assert.equal(ram[0xc303]&15,0); // state 1B
             const before=bank===10 || pc<=0x46b9;
             assert.deepEqual([word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4],before?[0x489d,22,20]:[0x4833,31,19]);
-            if(pc===0x46bd)throw stop;
+            if(pc===0x46bd){
+              if(!fieldKeys)throw stop;
+              fieldStart=frames;
+            }
           }
         }
         if(ram[0x2100]!==1)return;
@@ -269,7 +282,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -313,6 +326,27 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.deepEqual(result.choices,[...cancel,[1,index],[2,0],[3,0]]);
     assert.deepEqual(result.members,[index,0,0].map(i=>[0x8a,255,255,255,0xf0+i]));
   }
+  // Continue from the title without injecting field coordinates or transfer requests.
+  const field=fieldKeys=>run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys});
+  const idle=[0,0x4833,31,19,0,0xffff];
+  for(const keys of [[],[down]]){
+    assert.deepEqual(field(keys).walk,Array(19).fill(idle));
+  }
+  for(const [key,x,y,move] of [[down,31,20,1],[up,31,18,2],[left,30,19,3],[right,32,19,4]]){
+    const {walk,fieldRoute}=field([key,key]);
+    assert.deepEqual(fieldRoute.slice(0,4),[[1,0x3249,0],[1,0x344b,0],[2,0x3249,key],[2,0x344b,key]]);
+    assert.deepEqual(walk.slice(0,2),[idle,idle]);
+    assert.deepEqual(walk[2],[key,0x4833,x,y,move,0xf000+move-1]);
+    assert.deepEqual(walk.slice(3,18),Array(15).fill([0,0x4833,x,y,move,0xffff]));
+    assert.deepEqual(walk[18],key===up?[0,0x489d,30,25,0,0x0512]:[0,0x4833,x,y,0,0xffff]);
+  }
+  // Hold down across the north transfer wait and walk back through 06:CF.
+  const back=field([up,up,...Array(18).fill(0),...Array(95).fill(down)]);
+  assert.deepEqual(back.walk.slice(22,83),Array(61).fill([down,0x489d,30,25,0,0x0512]));
+  assert.equal(back.fieldRoute.find(([t])=>t>=18)[0],83);
+  assert.deepEqual(back.walk[83],[down,0x489d,30,26,1,0xf000]);
+  assert.deepEqual(back.walk[99],[down,0x489d,30,27,1,0xf000]);
+  assert.deepEqual(back.walk[115],[down,0x4833,31,19,0,0x06cf]);
   for(const waitOverride of [1,2]){
     const result=run(false,A,[],{choice:A,letters:4,waitOverride});
     assert.equal(result.scene[1][1],2*waitOverride);

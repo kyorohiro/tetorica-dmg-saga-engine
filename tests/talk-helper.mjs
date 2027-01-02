@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,openSync,closeSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -65,7 +65,16 @@ export function nativeRender(t,bank,frames){
 }
 
 export function nativePages(t,bank,frames){
-  return execFileSync(build(t),['buffers'],{input:Buffer.concat([bank.subarray(0,1024),...frames]),timeout:15000});
+  // Large page batches can stall while the child writes results and the parent
+  // is still feeding stdin. Keep only stdout on a pipe in the synchronous call.
+  const exe=build(t),input=exe+'.input';
+  writeFileSync(input,Buffer.concat([bank.subarray(0,1024),...frames]));
+  const fd=openSync(input,'r');
+  try{
+    return execFileSync(exe,['buffers'],{stdio:[fd,'pipe','pipe'],timeout:15000});
+  }finally{
+    closeSync(fd);
+  }
 }
 
 export function nativeLeaderTiles(t,files,parties){

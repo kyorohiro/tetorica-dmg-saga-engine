@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {importProject} from '../docs/reference/project.mjs';
+import {openingWindow} from '../docs/reference/talk.mjs';
 import {openingButtons} from '../docs/reference/opening.mjs';
 import {animateTerrainRow,loadTerrainTiles,placeBackground} from '../docs/reference/field.mjs';
 import {drawTiles} from '../docs/viewer/terrain.mjs';
@@ -208,7 +209,7 @@ test('Rev 0 event 00:19 redraws 4807 three times without a second transfer',
 
 test('Rev 0 event 00:19 checks the ground before accepting movement after dialogue',
   {skip:!existsSync(rom)||!existsSync(wasm)},async ()=>{
-  const {gb,memory,ram,entry}=await prepareEvent19();
+  const {gb,memory,ram,entry,field}=await prepareEvent19();
   ram[0x2f6]=8;
   ram[0x2d9]=7;
   assert.equal(ram[0xa9],249);
@@ -245,6 +246,11 @@ test('Rev 0 event 00:19 checks the ground before accepting movement after dialog
       assert.deepEqual(position(),[32,10,0]);
     }
     // The preceding case ends with Down for rng=1. Check it was not queued.
+    if(rng===249){
+      const expected=new Uint8Array(8192);
+      openingWindow(expected);
+      assert.deepEqual(ram.subarray(4096,4256),expected.subarray(4096,4256));
+    }
     const resume=memory.slice();
     for(const [button,x,y,moving] of [[16,33,10,4],[32,31,10,3],[64,32,9,2],[128,32,11,1],[0,32,10,0]]){
       memory.set(resume);
@@ -254,6 +260,7 @@ test('Rev 0 event 00:19 checks the ground before accepting movement after dialog
       if(rng===249){
         assert.deepEqual(hits,[0x1a43,0x27d2,0x28a1,0x2b14]);
         assert.deepEqual(position(),[32,10,0]);
+        checkBattleReturn({gb,memory,ram,field,position});
         break;
       }
       assert.deepEqual(hits,[0x1a43,0x27d2,0x3039,0x26d5,...(button?[0x2718]:[]),0x391d]);
@@ -261,3 +268,61 @@ test('Rev 0 event 00:19 checks the ground before accepting movement after dialog
     }
   }
 });
+
+// Start at the end of frame 1088. No battle result, party stats or menu
+// selections are injected. Branch again just before control returns.
+function checkBattleReturn({gb,memory,ram,field,position}){
+  const battle=memory.slice();
+  const terrain=drawTiles(field.terrain,[0,11]);
+  const cells=terrain.slice();
+  for(const p of exits(field,terrain))cells[p.y*64+p.x]=64|p.layer|p.index;
+  cells[10*64+32]|=128;
+  const fixed=new Set([0x2647,0x2103,0xf10,0x27d2,0x289f,0x3039,0x26d5,0x2718]);
+  const outcomes=new Set([0x4146,0x4251,0x4274,0x4288]);
+  function trace(f,button,log){
+    gb.begin_frame(button);
+    let pc;
+    while((pc=gb.step())>=0){
+      if(!fixed.has(pc)&&!(outcomes.has(pc)&&gb.rom_bank()===13))continue;
+      log.push([f,pc]);
+      if(pc===0x2647)assert.deepEqual(ram.subarray(4096),terrain);
+      if(pc===0xf10){
+        assert.deepEqual(position(),[32,10,0]);
+        assert.deepEqual([ram[0x2a5]+256*ram[0x2a6],ram[0x2f6]],[0x4807,11]);
+        assert.deepEqual(ram.subarray(4096),cells);
+      }
+    }
+  }
+  for(const escape of [true,false]){
+    memory.set(battle);
+    const back=escape?1396:7969;
+    const log=[];
+    for(let f=1089;f<back-4;f++){
+      let button=f%12<4?1:0;
+      if(escape)button=f>1339?0:f%30<4?1:f%30>=15&&f%30<19?128:0;
+      trace(f,button,log);
+    }
+    assert.deepEqual(log,escape
+      ?[[1339,0x4146],[1356,0x2647],[1373,0x2103]]
+      :[[7769,0x4274],[7826,0x4288],[7929,0x2647],[7946,0x2103]]);
+    const restored=memory.slice();
+    for(const button of [0,16]){
+      memory.set(restored);
+      const hits=[];
+      for(let f=back-4;f<=back;f++)trace(f,button,hits);
+      assert.deepEqual(hits.map(([f,pc])=>[f-back,pc]),button
+        ?[[0,0xf10],[0,0x3039],[0,0x26d5],[0,0x2718]]
+        :[[0,0xf10],[0,0x3039],[0,0x26d5]]);
+      assert.deepEqual(position(),button?[33,10,4]:[32,10,0]);
+      const checks=[];
+      for(let f=back+1;f<=back+16;f++){
+        const steps=[];
+        trace(f,0,steps);
+        for(const [,pc] of steps)if(pc===0x27d2||pc===0x289f)checks.push([f-back,pc]);
+        assert.equal(ram[0xa9],button&&f===back+16?252:251);
+      }
+      assert.deepEqual(checks,button?[[16,0x27d2],[16,0x289f]]:[]);
+      assert.deepEqual(position(),[button?33:32,10,0]);
+    }
+  }
+}

@@ -16,13 +16,13 @@ export function surveyNames(createCpu,rom,member,slot,codes){
   }
   // Replay only the four capped runs with raw key transitions at FF89.
   for(const code of [0xb9,0xba,0xf2,0x92]){
-    for(const choice of code===0x92?[0]:[0,1]){
-      run(createCpu,rom,member,slot,0,true,true,code,choice);
+    for(let answerMask=0;answerMask<(code===0x92?1:16);answerMask++){
+      run(createCpu,rom,member,slot,0,true,true,code,answerMask);
     }
   }
   assert.deepEqual(totals,{ret:105,'ret changed':33,cursor:22,'cursor changed':1,wait:2,'rst changed':1});
 }
-function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
+function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask){
   const r=new Uint8Array(65536);
   // Cursor actions at 00:01A7, after key filtering. Cancel at the bag for controls.
   const keys=[16,16,1,1,...Array(slot).fill(16),1,remove?1:2,2,2,2,stay?1:2,1,2];
@@ -51,7 +51,10 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
   const returns=[];
   let waits=0,rsts=0,heldPolls=0;
   const releases=[],answers=[];
-  const confirm=choice===1?[2,16,1]:[2,1]; // Cancel once before choosing.
+  // Low bit first, 0 = Yes, 1 = No. Cancel once before the first answer.
+  const decisions=Array.from({length:4},(_,i)=>(answerMask>>i)&1);
+  const confirm=[2,...decisions.flatMap(no=>no?[16,1]:[1])];
+  const callers=[],resumed=[],copies=[],savedBy=[];
   const end=Error('inn');
   const call=createCpu(a=>{
     if(a>=0xe000 && a<0xfe00)a-=0x2000;
@@ -97,8 +100,29 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
       capture=true;
     }
     if(capture){
+      if(answerMask!==undefined && second!==0x92){
+        if(a===0xc7d4 && call.save().pc===0x159d){
+          assert.deepEqual(savedBy,[0x16a0,0x16a6]);
+          assert.equal(word(a),0x16f2);
+          copies.push(word(0xffa2));
+        }
+        if(a===0x1490 && call.save().pc===a){
+          const {sp}=call.save();
+          assert.deepEqual([word(sp),word(sp+2),word(0xffa2)],[0xc1c,0x1588,0xc787]);
+          assert.deepEqual([...r.slice(0xc785,0xc788)],[0xf2,0x16,0]);
+          callers.push(word(sp+8));
+        }
+        if(a===0x71d && callers.length>resumed.length && answers.length>callers.length && call.save().pc===a){
+          assert.equal(call.save().registers[7],0);
+          resumed.push(word(0xffa2));
+        }
+        if(a===0xfc7 && answers.length===5 && call.save().pc===a){
+          assert.equal(word(0xffa2),0x3a52);
+          events.push('music');
+        }
+      }
       if(second!==undefined && a===0x4aa && call.save().pc===a){
-        if(choice===undefined){
+        if(answerMask===undefined){
           heldPolls++;
           assert.equal(r[0xff89],8);
         }else{
@@ -106,11 +130,11 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
           r[0xff89]=0;
         }
       }
-      if(choice!==undefined && second===0x92 && a===0xcc8 && call.save().pc===a){
+      if(answerMask!==undefined && second===0x92 && a===0xcc8 && call.save().pc===a){
         assert.equal(r[0xff89],0);
         r[0xff89]=1;
       }
-      if(choice!==undefined && a===0x149c && call.save().pc===a)answers.push(r[0xff8c]);
+      if(answerMask!==undefined && a===0x149c && call.save().pc===a)answers.push(r[0xff8c]);
       if(second!==undefined && requests && (a===0xfc1 || a===0xfd0) && call.save().pc===a){
         assert.equal(a,music?0xfd0:0xfc1);
         returns.push(r[0xff8c]);
@@ -119,15 +143,20 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
       if(second!==undefined && (a===0x1a7 || a===0x68f || a===0x38) && call.save().pc===a){
         if(a===0x1a7){
           assert.equal(word(call.save().sp),0x505f);
-          if(choice!==undefined && second===0x92){
+          if(answerMask!==undefined && second===0x92){
             assert.deepEqual([word(call.save().sp+16),r[0xc7ca]],[0xfc1,0]);
             events.push('empty');
             throw end;
           }
-          if(choice!==undefined && requests===(music?2:0)){
-            assert.deepEqual([word(call.save().sp+16),r[0xc7ca],word(0xffa2)],[0x149c,2,0x75d1]);
-            if(!confirm.length){events.push('again');throw end;}
-            assert.equal(r[0xff9b],confirm.length===1?choice:0);
+          if(answerMask!==undefined && requests===(music?2:0)){
+            const screen=[word(call.save().sp+16),r[0xc7ca],word(0xffa2)];
+            if(!confirm.length){
+              assert.deepEqual(screen,[0xfd0,17,0x7cf0]);
+              events.push('song-list');
+              throw end;
+            }
+            assert.deepEqual(screen,[0x149c,2,0x75d1]);
+            assert.equal(r[0xff9b],confirm[0]===1?decisions[callers.length-1]:0);
             if(!keys.length)keys.push(confirm[0]);
             assert.deepEqual(keys,[confirm.shift()]);
           }else{
@@ -180,19 +209,26 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
       events.push('overwrite');
     }
     if(capture && a===0xc837+writes.length && writes.length<4)writes.push(v);
+    if(answerMask!==undefined && (a===0xc7d4 || a===0xc7d5)){
+      savedBy[a-0xc7d4]=call.save().pc;
+      if(savedBy[a-0xc7d4]!==0x77)assert.equal(v,r[0xc707+(a-0xc7d4)]);
+    }
     r[a]=v;
   },bootSP,0,0);
   assert.throws(()=>call(0x200),e=>e===end);
   assert.ok(capture);
-  if(choice!==undefined){
+  if(answerMask!==undefined){
     assert.deepEqual(returns,music?[255,0]:[]);
     if(second===0x92){
       assert.deepEqual(releases,[[0xcc5,8],[0x898,1]]);
       assert.deepEqual(events,[0xfb7,'empty']);
     }else{
-      assert.deepEqual(releases,[[0x1496,8],[0x14a3,0],[0x1496,0]]);
-      assert.deepEqual(answers,[255,choice]);
-      assert.deepEqual(events,[0xfb7,'again']);
+      assert.deepEqual(releases,decisions.flatMap((_,i)=>[[0x1496,i?0:8],[0x14a3,0]]));
+      assert.deepEqual(answers,[255,...decisions]);
+      assert.deepEqual(callers,[0x3a0a,0x3a1c,0x3a28,0x3a37]);
+      assert.deepEqual(copies,callers);
+      assert.deepEqual(resumed,decisions.map(no=>no?0xc78e:0xc788));
+      assert.deepEqual(events,[0xfb7,'music','song-list']);
     }
     return;
   }

@@ -14,23 +14,27 @@ const local={skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set
 // Allow enough instructions for boot and the full opening scroll.
 async function localCpu(){
   const source=readFileSync(cpu,'utf8');
-  const extended=source.replace('budget=100000;', 'budget=600000;');
+  const extended=source.replace('budget=100000;', 'budget=1400000;');
   assert.notEqual(extended,source);
   const {createCpu}=await import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
   return createCpu;
 }
 
-test('Local SM83: title opening text and sound selector from joypad input',local,async()=>{
+test('Local SM83: title opening, character cancellation and sound selector from joypad input',local,async()=>{
   const createCpu=await localCpu();
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const A=1,B=2,select=4,start=8,right=16,left=32,up=64,down=128;
   const chord=B|select|start;
-  function run(saved,keys,steps=[]){
+  function run(saved,keys,steps=[],fast=true,choice=B,typeLetter=false){
     const ram=new Uint8Array(65536);
     if(saved)ram.set([0x1b,0xe4],0xa781); // marker only, no save contents
     const read=a=>a<0x4000?rom[a]:a<0x8000?rom[(ram[0x2100]-1)*0x4000+a]:ram[a];
     const requests=[],opening=[];
+    const route=[];
+    let scrolling=false,line=0,updates=0,returned=false;
+    let selectionKey=0,previousName;
+    const nameLengths=[];
     let title=false,entered=false,pad=0,frames=0;
     function write(a,v){
       assert.ok(a>=0x8000 || a===0x2100 || a===0,a.toString(16));
@@ -47,17 +51,36 @@ test('Local SM83: title opening text and sound selector from joypad input',local
     const pads=steps.flatMap(key=>[0,0,0,key,key,key]);
     const call=createCpu(a=>{
       if(a===0x18)return 0xc9; // DMA
+      if(scrolling){
+        if(a===0x16e){
+          updates++;
+          pad=fast?A:0;
+        }
+        if(a===0xff00)return 255^(ram[a]===0x20?pad>>4:pad&15);
+        if(a===0x4000 && ram[0x2100]===14)return 0xc9;
+        if(a===0xff44){
+          const ly=[145,36,40,44,100,104,108][line];
+          line=(line+1)%7;
+          return ly;
+        }
+        if(a===0x6958 && ram[0x2100]===1)scrolling=false;
+      }
       if(a===0x10){
         if(title){
-          if(entered)pad=pads.shift()??0;
+          if(selectionKey)pad=frames<4?0:selectionKey;
+          else if(opening.length && !fast)pad=0;
+          else if(entered)pad=pads.shift()??0;
           else pad=keys;
-          if(++frames>12+steps.length*6)throw stop;
+          if(++frames>(keys===A?48:12+steps.length*6))throw stop;
         }
         poll(0x1738);
         return 0xc9;
       }
       if(title && keys===A){
-        if(a===0x68d3 && ram[0x2100]===1) opening.push(a);
+        if(a===0x68d3 && ram[0x2100]===1){
+          if(returned){ route.push(a); throw stop; }
+          opening.push(a);
+        }
         if(a===0x70c && opening.length===1) opening.push(ram[0xffa0],ram[0xffa2]+256*ram[0xffa3]);
         if(ram[0x2100]===1 && a===0x68d4){
           opening.push(ram[0xc77e],ram.slice(0xc800,0xcb00).some(v=>v!==255));
@@ -69,7 +92,25 @@ test('Local SM83: title opening text and sound selector from joypad input',local
             assert.deepEqual(ram.slice(dst,dst+20),ram.slice(src,src+20));
           }
           opening.push(a);
-          throw stop;
+          scrolling=true;
+        }
+        if(ram[0x2100]===1){
+          if([0x6958,0x611c,0x6142,0x6145,0x696b,0x6847,0x68a6,0x6157,0x61cf,0x61d2,0x6971].includes(a))
+            route.push(a);
+          if(a===0x611c){
+            assert.equal(ram[0xc709],0);
+            if(previousName)assert.deepEqual(ram.slice(0xc200,0xc204),previousName);
+          }
+          if(a===0x6142){selectionKey=previousName?B:choice;frames=0;}
+          if(a===0x6145)assert.equal(ram[0xff8c],selectionKey===B?255:0);
+          if(a===0x6157){previousName=ram.slice(0xc200,0xc204);selectionKey=0;frames=0;}
+          if(a===0x61cf){
+            nameLengths.push(ram[0xc7d6]);
+            selectionKey=typeLetter && nameLengths.length===1?A:B;
+            frames=0;
+          }
+          if(a===0x61d2 && selectionKey===B)assert.equal(ram[0xff8c],255);
+          if(a===0x68a6){returned=true;selectionKey=A;frames=0;}
         }
       }
       if(ram[0x2100]===1){
@@ -87,9 +128,24 @@ test('Local SM83: title opening text and sound selector from joypad input',local
     },write,bootSP,0,0);
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
-    return {entered,requests,opening};
+
+    return {entered,requests,opening,route,updates,nameLengths};
   }
-  assert.deepEqual(run(false,A).opening,[0x68d3,4,0x57a2,20,true,0x68e6]);
+  for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
+    const result=run(false,A,[],fast,choice,typeLetter);
+    assert.deepEqual(result.nameLengths,choice===B?[]:typeLetter?[0,1,0]:[0]);
+    assert.deepEqual(result.opening,[0x68d3,4,0x57a2,20,true,0x68e6]);
+    assert.equal(result.updates,fast?220:2200);
+    const selectCharacter=[0x611c,0x6142,0x6145,0x696b];
+    const expected=[0x6958,...selectCharacter];
+    if(choice===A){
+      expected.push(0x6157);
+      for(let i=0;i<result.nameLengths.length;i++) expected.push(0x61cf,0x61d2);
+      expected.push(0x6971,...selectCharacter);
+    }
+    // Return to title, then press A again to enter the opening.
+    assert.deepEqual(result.route,[...expected,0x6847,0x68a6,0x68d3]);
+  }
   for(const saved of [false,true]){
     for(let keys=0;keys<=chord;keys+=2)
       assert.equal(run(saved,keys).entered,keys===chord);

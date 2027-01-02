@@ -187,7 +187,7 @@ test('Party details keep stat order, item marks, unlimited uses and empty slots 
   assert.equal(rows[6].tiles[0],0x91);
   assert.equal(rows[6].tiles[10],0xf2);
   assert.ok(rows[8].tiles.every(t=>t===255));
-  assert.deepEqual(rows.slice(-2).map(({x,y,tiles})=>[x,y,...tiles]),[
+  assert.deepEqual(rows.slice(-4,-2).map(({x,y,tiles})=>[x,y,...tiles]),[
     [3,1,0xf0,0xf1,0xff,0xff],[3,2,0x91,0x92,0x8a,0xff],
   ]);
 });
@@ -571,6 +571,11 @@ test('Rev 0: predict terrain freeze and restart across dialogue, Start and Selec
     }
     if(order===0xe4&&!state){
       const before=memory.slice();
+      if(parent===0)for(let id=0;id<256;id++){
+        memory.set(before);
+        ram[0x204]=id;
+        compareDetails(0x200,'species '+id);
+      }
       for(let id=0;id<256;id+=6){
         memory.set(before);
         ram.set([id,1,id,2,id,47,10,3],0x207);

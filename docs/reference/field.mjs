@@ -394,6 +394,14 @@ export function partyDetailRows(files,ram,member,parent,first=0){
   for(let i=0;i<4;i++)menuGlyph(name,table,4,4+i,read(i));
   add(3,1,name.subarray(0,4));
   add(3,2,name.subarray(4));
+  // Equipment covers the species label, even though the driver reads it.
+  if(parent===0){
+    const species=new Uint8Array(16).fill(0xff);
+    const offset=0x2ec0+8*read(4);
+    for(let i=0;i<8;i++)menuGlyph(species,table,8,8+i,table[offset+i]);
+    add(11,1,species.subarray(0,8));
+    add(11,2,species.subarray(8));
+  }
   return rows;
 }
 

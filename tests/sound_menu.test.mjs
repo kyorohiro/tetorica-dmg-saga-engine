@@ -66,6 +66,8 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
             if(a===0x5e0d && detail.caller)detail.row??=ram[0xc709];
           }
           if(detail.row!==undefined && a>=0xc200 && a<0xc2a0)detail.address??=a;
+          if(detail.row!==undefined && ram[0x2100]===15 && a>=0x6ec0 && a<0x76c0)
+            (detail.reads??=[]).push(a);
           if(a===0x3249 || a===0x344b)fieldRoute.push([t,a,ram[0xff89]]);
           if(a===0x31e1 || a===0x31f9 ||
              (ram[0x2100]===1 && (a===0x5000 || a===0x5003 || (a===0x505c && ram[0xff89]===B)))){
@@ -458,7 +460,9 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
       pulse(A,65);
       const {detail,window}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:input,distinctParty:true});
       const member=0x200+32*slot;
-      assert.deepEqual(detail,{caller:parent===0?0x54fb:0x5600,row,address:0xc000+member+11});
+      const namePC=0x6ec0+8*leaders[0].party[slot*32+4];
+      assert.deepEqual(detail,{caller:parent===0?0x54fb:0x5600,row,address:0xc000+member+11,
+        reads:Array.from({length:8},(_,i)=>namePC+i)});
       assert.deepEqual(window.slice(67,71),leaders[0].party.slice(32*slot,32*slot+4));
       for(const {x,y,tiles} of partyDetailRows(files,work,member,parent)){
         const at=y*32+x;

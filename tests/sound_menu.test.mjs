@@ -4,6 +4,8 @@ import {existsSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {baseline} from '../docs/viewer/maps.mjs';
+import {loadLeaderTiles} from '../docs/reference/field.mjs';
+import {nativeLeaderTiles} from './talk-helper.mjs';
 import {bootSP} from './sm83_stack.mjs';
 
 const file='w/roms/SaGa2.gb';
@@ -20,13 +22,13 @@ async function localCpu(){
   return createCpu;
 }
 
-test('Local SM83: title, protagonist creation, cancellation and sound selector from joypad input',local,async()=>{
+test('Local SM83: title, protagonist creation, cancellation and sound selector from joypad input',local,async ctx=>{
   const createCpu=await localCpu();
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const A=1,B=2,select=4,start=8,right=16,left=32,up=64,down=128;
   const chord=B|select|start;
-  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null,fieldKeys=null}={}){
+  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null,fieldKeys=null,distinctParty=false}={}){
     const ram=new Uint8Array(65536);
     if(saved)ram.set([0x1b,0xe4],0xa781); // marker only, no save contents
     const read=a=>a<0x4000?rom[a]:a<0x8000?rom[(ram[0x2100]-1)*0x4000+a]:ram[a];
@@ -42,7 +44,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     const choices=[],members=[],departure=[];
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
     let expansion,fieldStart;
-    const walk=[],fieldRoute=[],fieldMenu=[];
+    const walk=[],fieldRoute=[],fieldMenu=[],leaders=[];
     function traceOpening(a){
       const pc=word(0xffa2);
       if(names.length===3){
@@ -50,6 +52,10 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
         if(fieldStart!==undefined){
           const t=frames-fieldStart;
           partyPad=fieldKeys[t]??0;
+          // After the leader tile copy, plus the initial and final field waits.
+          if(distinctParty && (a===0x1f54 || (a===0x10 && (t===0 || t===fieldKeys.length)))){
+            leaders.push({t,map:word(0xc2a5),party:ram.slice(0xc200,0xc2a1),tiles:ram.slice(0x8000,0x8100)});
+          }
           if(a===0x3249 || a===0x344b)fieldRoute.push([t,a,ram[0xff89]]);
           if(a===0x31e1 || a===0x31f9 ||
              (ram[0x2100]===1 && (a===0x5000 || a===0x5003 || (a===0x505c && ram[0xff89]===B)))){
@@ -91,7 +97,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           assert.ok(slot>=1 && slot<=3);
           assert.equal(pc,0x76e8);
           const scan=menuScans++ - 12;
-          const keys=slot===1?partyKeys:[A];
+          const keys=distinctParty?[...Array(slot).fill(down),A]:slot===1?partyKeys:[A];
           partyPad=scan>=0 && scan%8<4 ? keys[Math.floor(scan/8)]??0 : 0;
           assert.ok(menuScans<120);
         }
@@ -288,7 +294,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -379,6 +385,35 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
       assert.deepEqual(walk[base+79],[0,0x4833,32,19,0,0xffff]);
     }
   }
+  // Choose F0..F3 at creation, swap each pair via SELECT, then cross both exits.
+  const files=new Map([['banks/03.bin',rom.subarray(0xc000,0x10000)],
+                       ['banks/0D.bin',rom.subarray(0x34000,0x38000)]]);
+  const parties=[],expectedTiles=[];
+  for(const [first,last,order] of [[0,1,0xe1],[0,2,0xc6],[0,3,0x27],[1,2,0xd8],[1,3,0x6c],[2,3,0xb4]]){
+    const keys=Array(420).fill(0);
+    keys.fill(select,0,4);
+    const swap=[...Array(first).fill(down),A,...Array(last-first).fill(down),A];
+    swap.forEach((button,i)=>keys.fill(button,40+i*8,44+i*8));
+    keys.fill(B,200,204);
+    keys.splice(240,roundTrip.length,...roundTrip);
+    const {leaders,walk}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:keys,distinctParty:true});
+    assert.deepEqual(leaders.map(s=>[s.t,s.map]),[
+      [0,0x4833],[223,0x4833],[281,0x489d],[378,0x4833],[420,0x4833],
+    ]);
+    assert.deepEqual(walk[420],idle);
+    for(const {t,party,tiles} of leaders){
+      assert.deepEqual([0,1,2,3].map(i=>party[32*i+4]),[0xf0,0xf1,0xf2,0xf3]);
+      assert.equal(party[0xa0],t===0?0xe4:order);
+      const slot=t===0 || first!==0?0:last;
+      const ram=new Uint8Array(8192),model=new Uint8Array(256);
+      ram.set(party,0x200);
+      assert.deepEqual(loadLeaderTiles(ram,files,model),{slot,id:0xf0+slot,image:slot});
+      assert.deepEqual(model,tiles);
+      parties.push(party);
+      expectedTiles.push(Buffer.from([slot+1,...tiles]));
+    }
+  }
+  assert.deepEqual(nativeLeaderTiles(ctx,files,parties),Buffer.concat(expectedTiles));
   for(const waitOverride of [1,2]){
     const result=run(false,A,[],{choice:A,letters:4,waitOverride});
     assert.equal(result.scene[1][1],2*waitOverride);

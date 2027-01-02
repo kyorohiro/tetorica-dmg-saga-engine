@@ -35,12 +35,40 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     let scrolling=false,line=0,updates=0,returned=false;
     let selectionKey=0,previousName;
     const nameLengths=[],entry=[],mapReads=[];
-    let confirmed=false,hero;
+    let confirmed=false,hero,dialogue=false;
+    const names=[];
+    let expansion;
+    function traceOpening(a){
+      const pc=word(0xffa2);
+      if(a===0x100b){
+        assert.equal(pc,names.length===0?0x416b:0x4170);
+        assert.deepEqual([...rom.subarray(0x28000+pc-2,0x28000+pc+1)],[0x20,0x1f,5]);
+        expansion={resume:pc+1,reads:[],characters:[],writes:[]};
+      }
+      if(!expansion)return;
+      const {resume,reads,characters,writes}=expansion;
+      if(a>=0xc200 && a<=0xc203)reads.push(a);
+      if(a===0x1570){
+        assert.deepEqual(reads,[0xc200,0xc201,0xc202,0xc203]);
+        assert.deepEqual([...ram.slice(0xc785,0xc786+letters)],[...hero.slice(0,letters),0]);
+      }
+      if(a===0x775)characters.push(pc);
+      if(a===0x70c && pc===resume){
+        const startAddress=names.length===0?0x9c45:0x9c47+letters;
+        const glyphs=[...hero.slice(0,letters)];
+        assert.deepEqual(characters,glyphs.map((_,i)=>0xc786+i));
+        assert.deepEqual(writes,glyphs.map((v,i)=>[startAddress+i,v]));
+        names.push(resume);
+        expansion=null;
+        if(names.length===2)throw stop;
+      }
+    }
     const word=a=>ram[a]+256*ram[a+1];
     let title=false,entered=false,pad=0,frames=0;
     function write(a,v){
       assert.ok(a>=0x8000 || a===0x2100 || a===0,a.toString(16));
       if(entered && (a===0xffb2 || a===0xffb0))requests.push([a,v]);
+      if(expansion && a>=0x9c00 && a<0xa000)expansion.writes.push([a,v]);
       ram[a]=v;
     }
     // One input scan at each wait. Isolate interrupt registers from the menu.
@@ -52,7 +80,8 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     const stop=Symbol('end of input');
     const pads=steps.flatMap(key=>[0,0,0,key,key,key]);
     const call=createCpu(a=>{
-      if(confirmed){
+      if(dialogue)traceOpening(a);
+      else if(confirmed){
         if(ram[0x2100]===7 && a>=0x47f8 && a<=0x4806)mapReads.push(a);
         if(a===0xff44)return 0x96; // satisfy LY wait at 00:1F6B
         if([0x2ea,0x19d6,0x1a04,0x391d,0x819,0x70c].includes(a)){
@@ -67,7 +96,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           if(a===0x70c){
             assert.deepEqual(mapReads,[0x47f8,0x47f9,0x47fa,0x47fb,0x4800,0x4801,0x4802,0x4803,0x4804,0x4805,0x4806]);
             assert.deepEqual([ram[0x2100],word(0xffa2)],[11,0x415d]);
-            throw stop;
+            dialogue=true;frames=0;
           }
         }
       }
@@ -89,13 +118,16 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
       if(a===0x10){
         if(title){
           if(confirmed)pad=0;
+          // Move right once before each subsequent character.
+          else if(letters!==null && selectionKey===A && previousName && ram[0xc7d6]>0 && frames<12)
+            pad=frames>=4 && frames<8?right:0;
           else if(candidate && selectionKey===A && !previousName && frames<8*candidate+4)
             pad=frames%8>=4?down:0;
           else if(selectionKey)pad=frames<4?0:selectionKey;
           else if(opening.length && !fast)pad=0;
           else if(entered)pad=pads.shift()??0;
           else pad=keys;
-          if(++frames>(keys===A?48+8*candidate:12+steps.length*6))throw stop;
+          if(++frames>(dialogue?300:keys===A?48+8*candidate:12+steps.length*6))throw stop;
         }
         poll(0x1738);
         return 0xc9;
@@ -131,14 +163,14 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           if(a===0x61cf){
             nameLengths.push(ram[0xc7d6]);
             if(letters!==null){
-              // Try START on an empty name first, then enter the first glyph.
+              // Try START on an empty name first, then enter distinct glyphs.
               selectionKey=nameLengths.length===1 || ram[0xc7d6]===letters?start:A;
             }else selectionKey=typeLetter && nameLengths.length===1?A:B;
             frames=0;
           }
           if(a===0x6971 && letters!==null){
             hero=ram.slice(0xc200,0xc205);
-            assert.deepEqual([...hero],[...Array(letters).fill(0x8a),...Array(4-letters).fill(255),0xf0+candidate]);
+            assert.deepEqual([...hero],[...Array.from({length:letters},(_,i)=>0x8a+i),...Array(4-letters).fill(255),0xf0+candidate]);
             confirmed=true;
             frames=0;
           }
@@ -163,7 +195,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -183,6 +215,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   for(let candidate=0;candidate<8;candidate++)for(const letters of [1,2,3,4]){
     const result=run(false,A,[],{choice:A,letters,candidate});
     assert.deepEqual(result.nameLengths,[0,0,...Array.from({length:letters},(_,i)=>i+1)]);
+    assert.deepEqual(result.names,[0x416c,0x4171]);
     assert.deepEqual(result.entry,[0x2ea,0x19d6,0x1a04,0x391d,0x819,0x70c]);
   }
   for(const saved of [false,true]){

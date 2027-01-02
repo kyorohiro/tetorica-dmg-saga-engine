@@ -4,7 +4,8 @@ import {existsSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {baseline} from '../docs/viewer/maps.mjs';
-import {loadLeaderTiles} from '../docs/reference/field.mjs';
+import {loadLeaderTiles,openingMenuPanels,openingPartyPanel,openingMenuList,lowerMenuTiles,
+  drawMenuPanel,openingMenuWindow,loadPartyPortraits} from '../docs/reference/field.mjs';
 import {nativeLeaderTiles} from './talk-helper.mjs';
 import {bootSP} from './sm83_stack.mjs';
 
@@ -43,7 +44,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     let menuScans=0,waitStart,partyPad=0,nameWait=0;
     const choices=[],members=[],departure=[];
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
-    let expansion,fieldStart;
+    let expansion,fieldStart,menuSnapshot;
     const walk=[],fieldRoute=[],fieldMenu=[],leaders=[];
     function traceOpening(a){
       const pc=word(0xffa2);
@@ -52,9 +53,12 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
         if(fieldStart!==undefined){
           const t=frames-fieldStart;
           partyPad=fieldKeys[t]??0;
-          // After the leader tile copy, plus the initial and final field waits.
-          if(distinctParty && (a===0x1f54 || (a===0x10 && (t===0 || t===fieldKeys.length)))){
+          // After the leader tile copy, plus field waits before and after START.
+          if(distinctParty && (a===0x1f54 || (a===0x10 && (t===0 || t===420 || t===fieldKeys.length)))){
             leaders.push({t,map:word(0xc2a5),party:ram.slice(0xc200,0xc2a1),tiles:ram.slice(0x8000,0x8100)});
+          }
+          if(distinctParty && a===0x505c && ram[0x2100]===1 && fieldMenu.at(-1)?.[1]===0x5000 && !menuSnapshot){
+            menuSnapshot={t,work:ram.slice(0xc000,0xe000),video:ram.slice(0x8000,0xa000)};
           }
           if(a===0x3249 || a===0x344b)fieldRoute.push([t,a,ram[0xff89]]);
           if(a===0x31e1 || a===0x31f9 ||
@@ -109,7 +113,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
         }
         if(a===0x61cf){
           nameWait=4;
-          partyPad=ram[0xc7d6]===0?A:start;
+          partyPad=ram[0xc7d6]<(distinctParty?slot+1:1)?A:start;
         }
         if(a===0x61d2)partyPad=0;
         return;
@@ -294,7 +298,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders,menuSnapshot};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -388,19 +392,57 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   // Choose F0..F3 at creation, swap each pair via SELECT, then cross both exits.
   const files=new Map([['banks/03.bin',rom.subarray(0xc000,0x10000)],
                        ['banks/0D.bin',rom.subarray(0x34000,0x38000)]]);
+  files.set('banks/0B.bin',rom.subarray(11*16384,12*16384));
+  files.set('banks/0F.bin',rom.subarray(15*16384,16*16384));
   const parties=[],expectedTiles=[];
   for(const [first,last,order] of [[0,1,0xe1],[0,2,0xc6],[0,3,0x27],[1,2,0xd8],[1,3,0x6c],[2,3,0xb4]]){
-    const keys=Array(420).fill(0);
+    const keys=Array(500).fill(0);
     keys.fill(select,0,4);
     const swap=[...Array(first).fill(down),A,...Array(last-first).fill(down),A];
     swap.forEach((button,i)=>keys.fill(button,40+i*8,44+i*8));
     keys.fill(B,200,204);
     keys.splice(240,roundTrip.length,...roundTrip);
-    const {leaders,walk}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:keys,distinctParty:true});
+    keys.fill(start,420,424);
+    keys.fill(B,460,464);
+    const {leaders,walk,menuSnapshot}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:keys,distinctParty:true});
     assert.deepEqual(leaders.map(s=>[s.t,s.map]),[
-      [0,0x4833],[223,0x4833],[281,0x489d],[378,0x4833],[420,0x4833],
+      [0,0x4833],[223,0x4833],[281,0x489d],[378,0x4833],[420,0x4833],[483,0x4833],[500,0x4833],
     ]);
     assert.deepEqual(walk[420],idle);
+    assert.deepEqual(walk[500],idle);
+    // The left command list overwrites the first column of the party frame.
+    // Compare the finished Window in draw order, including that shared edge.
+    const {t,work,video}=menuSnapshot;
+    assert.equal(t,454);
+    assert.equal(work[0x2a0],order);
+    const predicted=new Uint8Array(8192);
+    openingMenuWindow(predicted,new Uint8Array(12),12);
+    const slots=[0,1,2,3];
+    [slots[first],slots[last]]=[slots[last],slots[first]];
+    // Check each visible row against its pre-swap record, independently of the renderer.
+    const hpTiles=value=>[0xff,0x80+Math.floor(value/10),0x80+value%10];
+    for(const [row,slot] of slots.entries()){
+      const at=0x1c27+(1+row*2)*32;
+      const record=leaders[0].party.subarray(slot*32,slot*32+32);
+      assert.equal(record.slice(0,4).filter(b=>b!==0xff).length,slot+1);
+      assert.deepEqual(video.slice(at+35,at+39),record.slice(0,4));
+      assert.deepEqual([...video.slice(at+7,at+10)],hpTiles(record[7]+256*record[8]));
+      assert.deepEqual([...video.slice(at+41,at+44)],hpTiles(record[9]+256*record[10]));
+    }
+    for(const panel of openingMenuPanels(files,start,work)){
+      const party=openingPartyPanel(files,work,panel);
+      if(party){
+        assert.deepEqual(party.portraits,slots.map(i=>0xf0+i));
+        loadPartyPortraits(files,predicted,party);
+      }
+      const tiles=party?.tiles??openingMenuList(files,panel)?.tiles??lowerMenuTiles(files,work,panel);
+      drawMenuPanel(predicted,tiles,panel);
+    }
+    assert.deepEqual(video.slice(0,512),predicted.slice(0,512));
+    for(let y=0;y<18;y++){
+      const at=0x1c00+y*32;
+      assert.deepEqual(video.slice(at,at+20),predicted.slice(at,at+20),'Window row '+y);
+    }
     for(const {t,party,tiles} of leaders){
       assert.deepEqual([0,1,2,3].map(i=>party[32*i+4]),[0xf0,0xf1,0xf2,0xf3]);
       assert.equal(party[0xa0],t===0?0xe4:order);

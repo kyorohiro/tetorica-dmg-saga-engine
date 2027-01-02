@@ -1239,3 +1239,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### E3の選択位置
 
 日本版 Rev 0 の 0B:70BC・7266、74D6・7539、00:0D05・109F・1237・1518、0F:6E40。[文字の読み方](viewer/text.mjs)、[6条件の試験](../tests/inn_field.mjs)、[登録と選択結果](PHASE-1.md#e3で登録される秘宝一覧の末尾3行)。再検査は命名候補と同じ。
+
+### 描画を含む二択の照合
+
+日本版 Rev 0 の 00:1570・1490・14A3・071D。[起動入力](reference/opening.mjs)と [Peanut-GB のテスト用インターフェース](../tests/opening_trace.c)を使った[検査条件と結果](PHASE-1.md#フィールドからの二択と描画時の退避領域)。手元の ROM と [指定リビジョン](../tools/build_reference.sh)の Peanut-GB で `sh tools/build_reference.sh --trace` の後に `node --test tests/inn_menu_trace.test.mjs`。

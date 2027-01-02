@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {baseline} from '../docs/viewer/maps.mjs';
 import {loadLeaderTiles,openingMenuPanels,openingPartyPanel,openingMenuList,lowerMenuTiles,
-  drawMenuPanel,openingMenuWindow,loadPartyPortraits} from '../docs/reference/field.mjs';
+  partyDetailRows,drawMenuPanel,openingMenuWindow,loadPartyPortraits} from '../docs/reference/field.mjs';
 import {nativeLeaderTiles} from './talk-helper.mjs';
 import {bootSP} from './sm83_stack.mjs';
 
@@ -46,6 +46,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
     let expansion,fieldStart,menuSnapshot;
     const walk=[],fieldRoute=[],fieldMenu=[],leaders=[];
+    const detail={};
     function traceOpening(a){
       const pc=word(0xffa2);
       if(names.length===3){
@@ -60,6 +61,11 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           if(distinctParty && a===0x505c && ram[0x2100]===1 && fieldMenu.at(-1)?.[1]===0x5000 && !menuSnapshot){
             menuSnapshot={t,work:ram.slice(0xc000,0xe000),video:ram.slice(0x8000,0xa000)};
           }
+          if(menuSnapshot && ram[0x2100]===1){
+            if(a===0x54fb || a===0x5600)detail.caller??=a;
+            if(a===0x5e0d && detail.caller)detail.row??=ram[0xc709];
+          }
+          if(detail.row!==undefined && a>=0xc200 && a<0xc2a0)detail.address??=a;
           if(a===0x3249 || a===0x344b)fieldRoute.push([t,a,ram[0xff89]]);
           if(a===0x31e1 || a===0x31f9 ||
              (ram[0x2100]===1 && (a===0x5000 || a===0x5003 || (a===0x505c && ram[0xff89]===B)))){
@@ -298,7 +304,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders,menuSnapshot};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders,menuSnapshot,detail,window:ram.subarray(0x9c00,0xa000)};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -442,6 +448,22 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     for(let y=0;y<18;y++){
       const at=0x1c00+y*32;
       assert.deepEqual(video.slice(at,at+20),predicted.slice(at,at+20),'Window row '+y);
+    }
+    for(const parent of [0,2])for(const [row,slot] of slots.entries()){
+      const input=keys.slice(0,460);
+      const pulse=(button,length)=>input.push(button,button,button,...Array(length-3).fill(0));
+      for(let i=0;i<parent;i++)pulse(down,10);
+      pulse(A,28);
+      for(let i=0;i<row;i++)pulse(down,10);
+      pulse(A,65);
+      const {detail,window}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:input,distinctParty:true});
+      const member=0x200+32*slot;
+      assert.deepEqual(detail,{caller:parent===0?0x54fb:0x5600,row,address:0xc000+member+11});
+      assert.deepEqual(window.slice(67,71),leaders[0].party.slice(32*slot,32*slot+4));
+      for(const {x,y,tiles} of partyDetailRows(files,work,member,parent)){
+        const at=y*32+x;
+        assert.deepEqual(window.slice(at,at+tiles.length),tiles,'detail '+[order,parent,row,x,y]);
+      }
     }
     for(const {t,party,tiles} of leaders){
       assert.deepEqual([0,1,2,3].map(i=>party[32*i+4]),[0xf0,0xf1,0xf2,0xf3]);

@@ -177,6 +177,8 @@ test('Party details keep stat order, item marks, unlimited uses and empty slots 
   const table=new Uint8Array(16384).fill(0xff),ram=new Uint8Array(0x300);
   table[0x2640]=0x4e;
   table[0x3aa0]=0x91;
+  ram.set([0x4e,0x76,0x8a,0xff],0x200);
+  table[0x3aa0+0x76-0x4e]=0x92;
   ram.set([1,0,0,4,1,2,3,4,0,254,255,1],0x207);
   const rows=partyDetailRows(new Map([['banks/0F.bin',table]]),ram,0x200,0);
   assert.deepEqual([...rows[0].tiles],[255,255,129,116,137,137,137]);
@@ -185,6 +187,9 @@ test('Party details keep stat order, item marks, unlimited uses and empty slots 
   assert.equal(rows[6].tiles[0],0x91);
   assert.equal(rows[6].tiles[10],0xf2);
   assert.ok(rows[8].tiles.every(t=>t===255));
+  assert.deepEqual(rows.slice(-2).map(({x,y,tiles})=>[x,y,...tiles]),[
+    [3,1,0xf0,0xf1,0xff,0xff],[3,2,0x91,0x92,0x8a,0xff],
+  ]);
 });
 
 test('Party panel resolves each field through the formation independently',()=>{

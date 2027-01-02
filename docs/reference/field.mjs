@@ -390,6 +390,10 @@ export function partyDetailRows(files,ram,member,parent,first=0){
     add(6,5+i*2,tiles.subarray(0,11));
     add(6,6+i*2,tiles.subarray(11));
   }
+  const name=new Uint8Array(8).fill(0xff);
+  for(let i=0;i<4;i++)menuGlyph(name,table,4,4+i,read(i));
+  add(3,1,name.subarray(0,4));
+  add(3,2,name.subarray(4));
   return rows;
 }
 

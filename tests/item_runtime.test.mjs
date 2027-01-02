@@ -1913,6 +1913,34 @@ test('Local SM83: type 04 event FF dispatches to the inn, other IDs index shops'
   }
 });
 
+test('Local SM83: travel items in the 24 shop inventories',local,async()=>{
+  const {rom,ram,call}=await machine(1,[],false,(pc,r,bank)=>{
+    if(pc===0x0e75 || pc===0x14ee) return 0xc9;
+    if(bank===1 && pc===0x64ad) throw new Error('stock ready');
+  });
+  const shops=inventory(rom.subarray(0x1c000,0x20000)).flatMap(m=>
+    m.rows.filter(r=>r.type===4 && r.event!==255).map(r=>({id:r.event,map:m.address})));
+  const ids=new Set(shops.map(s=>s.id));
+  assert.equal(ids.size,24);
+  const initial=call.save(),matches=[];
+  for(const id of ids){
+    call.restore(initial);
+    ram.fill(0,0xc71d,0xc72d);
+    ram[0xc442]=id;
+    ram[0xc443]=4;
+    assert.throws(()=>call(0x3924),/stock ready/);
+    for(let i=0;i<8;i++){
+      const item=ram[0xc71d+2*i];
+      assert.equal(item,rom[0x3f9e0+8*id+i]);
+      assert.equal(ram[0xc71e+2*i],rom[0x33e80+item]);
+      if(item===0x77 || item===0xf3) matches.push([id,i,item]);
+    }
+  }
+  assert.deepEqual(matches,[[0x14,7,0x77]]);
+  const vendors=shops.filter(s=>s.id===0x14);
+  assert.deepEqual([vendors.length,new Set(vendors.map(s=>s.map)).size],[16,14]);
+});
+
 function fieldMachine(){
   return machine(7,[],false,pc=>{
     // Skip scrolling graphics and display updates on both axes.

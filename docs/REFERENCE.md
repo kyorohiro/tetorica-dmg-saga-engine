@@ -1183,3 +1183,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 日本版 Rev 0 の手元ROMで 01:5BC6、00:1A43、01:628A を検査。[行き先表](TRAVEL-DESTINATIONS.md)と[状態08の通路](TRAVEL-48.md)を起点に[4マップへの転送順と試験条件](PHASE-1.md#女神加入中の南口と宿屋4マップ)を記録。再検査は `node --test tests/travel_finish.test.mjs tests/travel_destinations.test.mjs tests/item_runtime.test.mjs`。外部資料の追加なし。
 
 同じ日本版 Rev 0 で 0D:405B、01:6BAC、0D:417B、0D:4288 と宿泊後の再選択を照合。[戦闘と宿泊の試験](../tests/route_inns.mjs)と[16条件の結果](PHASE-1.md#しんぞうの消費から宿泊と次戦の選択まで)。再検査は上記と同じ。
+
+### 移動アイテムの販売候補
+
+日本版 Rev 0 の 01:647F〜64AD を[配置表の読み出し](viewer/maps.mjs)と照合。[商品表の構造](PHASE-1.md#店の商品表と移動アイテム)の再検査は `node --test --test-name-pattern='24 shop|type 04 event' tests/item_runtime.test.mjs`。

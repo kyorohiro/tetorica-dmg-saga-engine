@@ -18,7 +18,7 @@ const cpu=process.env.TETORICA_SM83 ? pathToFileURL(process.env.TETORICA_SM83)
   : new URL('../../../docs/vgm_analyzer/gbs/cpu.js',import.meta.url);
 const local={skip:!existsSync(file)?'手元の SaGa2.gb が必要':!existsSync(cpu)?'TETORICA_SM83 に cpu.js を指定':false};
 
-test('SM83 で秘宝36個からレース4枠を経て女神加入までの連続移動を確認',local,async()=>{
+test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕後の再起動を確認',local,async()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const source=readFileSync(cpu,'utf8');
@@ -39,9 +39,19 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までの連続
   const state11=[],relicChanges=[];
   const gates=[], gateCells=[[57,37],[44,6],[6,20],[24,20]];
   const actors=[[58,35],[45,5],[5,21],[25,20]];
-  let pendingStage;
+  const reset=new Error('startup cleared work RAM');
+  let pendingStage,ending=false;
+  const startup=[];
   const progressAt=stage=>(ram[0xc300+(stage>>1)]>>(stage%2?0:4))&15;
   const call=createCpu(a=>{
+    if(ending){
+      if(a===0x200 || a===0x23b) startup.push([a,ram[0xc354],ram[0xc2fe]&15]);
+      if(a===0x23b) throw reset;
+      // travel_lock と同じく終幕の移動待ちだけを短縮する。
+      if(a>=0x38da && a<=0x38dc) return [0xc3,0x10,0x39][a-0x38da];
+      if(a===0xff44) return 144;
+      if(a>=0xe000 && a<0xfe00) a-=0x2000;
+    }
     if(ram[0xc2fe]&15){
       if(a===0x1a43 || a===0x3039 || a===0x31e1 ||
          (ram[0x2100]===1 && (a===0x5471 || a===0x6686 || a===0x67b6)))
@@ -98,12 +108,14 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までの連続
     if(a===0x1ad9 || (a===0x391d && ram[0xc443]<=1)) calls.push(ram[0xc443]*256+ram[0xc442]);
     if(a===0x391d && ram[0xc443]<=1) events.push(ram[0xc442]+256*ram[0xc443]);
     if(a===0x1ad9) transfers.push(256*ram[0xc443]+ram[0xc442]);
+    if(a===0x391d && events.at(-1)===0x1e8) ending=true;
     if(skip.has(a) || a===0x28a1 || (control.skipDialogue && dialogue.has(a))) return 0xc9;
     if(a<0x4000) return rom[a];
     if(a<0x8000) return rom[(ram[0x2100]-1)*0x4000+a];
     return ram[a];
   },(a,v)=>{
-    assert.ok(a>=0xc000 || a===0x2100);
+    if(ending && a>=0xe000 && a<0xfe00) a-=0x2000;
+    assert.ok(a>=0xc000 || a===0x2100 || (ending && a>=0x8000));
     if((a===0xc284 || a===0xc2f6) && v!==ram[a]) partyChanges.push([calls.at(-1),a,v]);
     // State 10 shares this byte. Only record changes in the low nibble.
     if(a===0xc2fe && ((ram[a]^v)&15))state11.push([calls.at(-1),v&15]);
@@ -130,6 +142,7 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までの連続
     cases.push([[],2,i,59],[[4],1,i,59],[[7],1,i,59],[[4,7],0,i,59]);
   }
   for(const [chests,talks,i,total] of cases){
+    ending=false;startup.length=0;
     ram.fill(0);ram[0xff44]=0x90;ram.set(rom.subarray(0xe6,0xef),0xc0e0);
     call.restore(initial);
     battles.length=events.length=transfers.length=0;
@@ -304,5 +317,46 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までの連続
     ]);
     assert.deepEqual([ram[0xc2fc],ram[0xc302]>>4,ram[0xc2fe]&15],[0x44,14,0]);
     checkFifth(rom,ram,11);
+
+    calls.length=0;
+    walk('UUU');
+    walk('D'.repeat(52*4+32));
+    step(0);
+    at(0x62ea,40,40);
+    walk('A');
+    assert.equal(ram[0xc2fc],0x45);
+    for(let n=0;n<24 && map()===0x62ea;n++) walk('D');
+    at(0x630a,6,7);
+    walk('D'.repeat(52*2+49));
+    at(0x6330,50,56);
+    walk('ADDDD');
+    at(0x634c,54,58);
+    assert.deepEqual(calls,[0x64c,0x636,0x633,0x62f,0x62c,0x1b8,0x5fc,0x5bf,0x5bb,0x3e,0x90]);
+    assert.deepEqual([ram[0xc2fc],ram[0xc354]],[0x46,0]);
+    calls.length=0;
+    walk('L'.repeat(9)+'U'.repeat(6)+'L'.repeat(21)+'U'.repeat(14));
+    walk('R'.repeat(8)+'U'.repeat(11)+'L'.repeat(7)+'U'.repeat(10)+'R'.repeat(7)+'UUUUU');
+    at(0x634c,32,12);
+    control.entering=true; // 受付と同じ二択入力で「はい」
+    walk('U');
+    control.entering=false;
+    at(0x634c,31,9);
+    assert.deepEqual(battles.slice(4),[0x8e,0x8f,0]);
+    assert.deepEqual([ram[0xc2fc],ram[0xc2f6],ram[0xc354]],[0x49,0,255]);
+    walk('RUUA');
+    assert.equal(ram[0xc2fc],0x4a);
+    walk('D'.repeat(10)+'L'.repeat(7)+'DDDLLLLLU');
+    at(0x634c,20,19);
+    walk('U'.repeat(75));
+    at(0x634c,5,0);
+    walk('U');
+    at(0x6233,32,40);
+    walk('U'.repeat(15));
+    at(0x6233,32,26);
+    assert.deepEqual(calls,[0x42,0x1e7,0x42,4,0x5b2,0x6bf,4]);
+    assert.equal(ram[0xc354],255);
+    assert.throws(()=>walk('A'),e=>e===reset);
+    assert.equal(events.at(-1),0x1e8);
+    assert.deepEqual(startup,[[0x200,255,3],[0x23b,0,0]]);
   }
 });

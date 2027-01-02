@@ -8,6 +8,9 @@ typedef struct {
     int x, y, last_x, last_y;
 } Placement;
 
+// Op A tests one unpacked state. A false result ends the terrain stream.
+int placement_continue(const uint8_t states[16],unsigned id,unsigned min,unsigned max);
+
 // Start with a zeroed Placement. Pass decoded short-arc pairs only for op 5.
 int placement_draw(Placement *p, unsigned op, int x, int y, uint8_t a, uint8_t b,
                    const uint8_t *arc, size_t pairs);

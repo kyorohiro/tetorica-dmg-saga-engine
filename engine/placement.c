@@ -8,6 +8,15 @@ static void plot(Placement *p,int x,int y,uint8_t tile) {
     if(inside(x,y)) p->cells[y*64+x]=tile;
 }
 
+// Signed 8.8 high byte, independent of how a compiler shifts negatives.
+static int whole(int value) {
+    return value/256 - (value%256<0);
+}
+
+int placement_continue(const uint8_t states[16],unsigned id,unsigned min,unsigned max) {
+    return id<16 && min<=states[id] && states[id]<=max;
+}
+
 int placement_draw(Placement *p,unsigned op,int x,int y,uint8_t a,uint8_t b,
                    const uint8_t *arc,size_t pairs) {
     if(!inside(x,y)) return 0;
@@ -15,13 +24,25 @@ int placement_draw(Placement *p,unsigned op,int x,int y,uint8_t a,uint8_t b,
     switch(op) {
     case 1: plot(p,x,y,a); break;
     case 2: p->x=x; p->y=y; break;
-    case 4:
+    case 3: case 4:
         for(int j=0;j<=abs(y-v);j++)
             for(int i=0;i<=abs(x-u);i++)
-                plot(p,(x<u?x:u)+i,(y<v?y:v)+j,((i+j)&1)?b:a);
+                if(op==4 || !i || !j || i==abs(x-u) || j==abs(y-v))
+                    plot(p,(x<u?x:u)+i,(y<v?y:v)+j,((i+j)&1)?b:a);
         break;
-    case 5:
-        if(!arc || !pairs || abs(x-u)+abs(y-v)>=8) return 0;
+    case 5: {
+        int radius=abs(x-u)+abs(y-v);
+        if(radius>=8) {
+            int dx=(x-u)*256,dy=(y-v)*256;
+            for(int i=0;i<=8*radius;i++) {
+                // 00:243D uses the updated dx for the second division.
+                dx+=dy/radius;
+                dy-=dx/radius;
+                plot(p,u+whole(dx),v+whole(dy),a);
+            }
+            break;
+        }
+        if(!radius || !arc || !pairs) return 0;
         for(size_t i=0;i<pairs;i++) {
             int dx=arc[2*i],dy=arc[2*i+1];
             for(int k=0;k<4;k++) {
@@ -32,6 +53,7 @@ int placement_draw(Placement *p,unsigned op,int x,int y,uint8_t a,uint8_t b,
             }
         }
         break;
+    }
     case 6: case 9: {
         if(op==9) { u=p->last_x; v=p->last_y; }
         int dx=abs(x-u),dy=abs(y-v),sx=x<u?-1:1,sy=y<v?-1:1;

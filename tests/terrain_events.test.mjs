@@ -121,8 +121,7 @@ test('Rev 0 conditional maps preserve terrain behind event numbers on both layer
   lcd.finish(frames);
 });
 
-test('Rev 0 event 00:19 redraws 4807 three times without a second transfer',
-  {skip:!existsSync(rom)||!existsSync(wasm)},async ()=>{
+async function prepareEvent19(){
   const project=await importProject(new Blob([readFileSync(rom)]));
   const origin=project.files.get('maps/4BD4.json');
   const field=project.files.get('maps/4807.json');
@@ -136,6 +135,12 @@ test('Rev 0 event 00:19 redraws 4807 three times without a second transfer',
   const ram=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
   const bg=memory.subarray(gb.video_ram()+0x1800,gb.video_ram()+0x1c00);
   for(let f=1;f<=12862;f++)assert.ok(gb.frame(openingButtons(f)));
+  return {gb,memory,ram,bg,field,entry};
+}
+
+test('Rev 0 event 00:19 redraws 4807 three times without a second transfer',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async ()=>{
+  const {gb,memory,ram,bg,field,entry}=await prepareEvent19();
   const seed=memory.slice();
   for(const count of [6,7]){
     memory.set(seed);
@@ -198,5 +203,61 @@ test('Rev 0 event 00:19 redraws 4807 three times without a second transfer',
     ]);
     assert.deepEqual(indices,[3,1,1,3]);
     assert.deepEqual(changes,[5,3,15]);
+  }
+});
+
+test('Rev 0 event 00:19 checks the ground before accepting movement after dialogue',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async ()=>{
+  const {gb,memory,ram,entry}=await prepareEvent19();
+  ram[0x2f6]=8;
+  ram[0x2d9]=7;
+  assert.equal(ram[0xa9],249);
+  const seed=memory.slice();
+  const watched=new Set([0x1a43,0x27d2,0x3039,0x26d5,0x2718,0x391d,0x28a1,0x2b14]);
+  const position=()=>[ram[0x42c]+(ram[0x42e]>>4),ram[0x42d]+(ram[0x42f]>>4),ram[0x43d]];
+  function frame(button){
+    gb.begin_frame(button);
+    const hits=[];
+    let pc;
+    while((pc=gb.step())>=0)if(watched.has(pc))hits.push(pc);
+    return hits;
+  }
+  for(const rng of [249,1]){
+    memory.set(seed);
+    ram[0xa9]=rng;
+    const requests=[[0x3e,5],[entry.arg,entry.type]];
+    for(let f=0;f<170;f++){
+      gb.begin_frame(0);
+      let pc;
+      while((pc=gb.step())>=0)if(pc===0x391d&&requests.length)ram.set(requests.shift(),0x442);
+    }
+    assert.equal(requests.length,0);
+    const before=memory.slice();
+    for(const button of rng===249?[16]:[0,1,16,32,64,128]){
+      memory.set(before);
+      for(let f=170;f<=266;f++){
+        assert.deepEqual(frame(button),[]);
+        assert.deepEqual(position(),[32,10,0]);
+        if(f===208||f===237||f===266)assert.equal(ram[0x2f6],9+(f-208)/29);
+      }
+      // Advance the dialogue identically after releasing each test input.
+      for(let f=267;f<1086;f++)assert.deepEqual(frame(f%30<4?1:0),[]);
+      assert.deepEqual(position(),[32,10,0]);
+    }
+    // The preceding case ends with Down for rng=1. Check it was not queued.
+    const resume=memory.slice();
+    for(const [button,x,y,moving] of [[16,33,10,4],[32,31,10,3],[64,32,9,2],[128,32,11,1],[0,32,10,0]]){
+      memory.set(resume);
+      assert.deepEqual(frame(button),[]);
+      assert.deepEqual(frame(button),[]);
+      const hits=frame(button);
+      if(rng===249){
+        assert.deepEqual(hits,[0x1a43,0x27d2,0x28a1,0x2b14]);
+        assert.deepEqual(position(),[32,10,0]);
+        break;
+      }
+      assert.deepEqual(hits,[0x1a43,0x27d2,0x3039,0x26d5,...(button?[0x2718]:[]),0x391d]);
+      assert.deepEqual(position(),[x,y,moving]);
+    }
   }
 });

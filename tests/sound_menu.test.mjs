@@ -14,7 +14,7 @@ const local={skip:!existsSync(file)?'needs local SaGa2.gb':!existsSync(cpu)?'set
 // Allow enough instructions for boot and the full opening scroll.
 async function localCpu(){
   const source=readFileSync(cpu,'utf8');
-  const extended=source.replace('budget=100000;', 'budget=7500000;');
+  const extended=source.replace('budget=100000;', 'budget=26000000;');
   assert.notEqual(extended,source);
   const {createCpu}=await import('data:text/javascript;base64,'+Buffer.from(extended).toString('base64'));
   return createCpu;
@@ -26,7 +26,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const A=1,B=2,select=4,start=8,right=16,left=32,up=64,down=128;
   const chord=B|select|start;
-  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,menuKey=0}={}){
+  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null}={}){
     const ram=new Uint8Array(65536);
     if(saved)ram.set([0x1b,0xe4],0xa781); // marker only, no save contents
     const read=a=>a<0x4000?rom[a]:a<0x8000?rom[(ram[0x2100]-1)*0x4000+a]:ram[a];
@@ -38,17 +38,45 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     let confirmed=false,hero,dialogue=false;
     const names=[],scene=[];
     const refresh=[],dialogueWindows=[],afterText=[];
-    let menuScans=0,branch,waitStart;
+    let menuScans=0,waitStart,partyPad=0,nameWait=0;
+    const choices=[],members=[];
+    const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
     let expansion;
     function traceOpening(a){
       const pc=word(0xffa2);
       if(names.length===3){
-        if(a===0x70c && [0x4280,0x4282,0x4283,0x7669].includes(pc))afterText.push(pc);
-        if(ram[0x2100]===1 && [0x505c,0x5166,0x513e].includes(a)){
-          assert.equal(pc,0x768c);
-          if(a===0x505c)menuScans++;
-          else {branch=a;throw stop;}
+        if(a===0x200 || (a===0x6847 && ram[0x2100]===1))assert.fail('unexpected title reset');
+        if(a===0x70c && ram[0x2100]===11){
+          if([0x4283,0x4286,0x4289,0x440a,0x4695,0x4696].includes(pc))afterText.push(pc);
+          if(pc===0x4289)assert.deepEqual([word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4],[0x486b,12,45]);
+          if(pc===0x4696){
+            assert.deepEqual(ram.slice(0xc200,0xc205),hero);
+            for(const base of [0xc220,0xc240,0xc260])members.push([...ram.slice(base,base+5)]);
+            throw stop;
+          }
         }
+        if(ram[0x2100]!==1)return;
+        const slot=ram[0xc709];
+        if(a===0x505c){
+          // Leave 12 scans idle, then alternate four pressed and four released.
+          assert.ok(slot>=1 && slot<=3);
+          assert.equal(pc,0x76e8);
+          const scan=menuScans++ - 12;
+          const keys=slot===1?partyKeys:[A];
+          partyPad=scan>=0 && scan%8<4 ? keys[Math.floor(scan/8)]??0 : 0;
+          assert.ok(menuScans<120);
+        }
+        if(a===0x6145){
+          assert.ok(menuScans>12);
+          choices.push([slot,ram[0xff8c]]);
+          partyPad=0;
+          if(ram[0xff8c]!==255)menuScans=0;
+        }
+        if(a===0x61cf){
+          nameWait=4;
+          partyPad=ram[0xc7d6]===0?A:start;
+        }
+        if(a===0x61d2)partyPad=0;
         return;
       }
       if(names.length===2 && pc===0x417c && [0xcd3,0x333c,0x3368,0x3397,0x68f].includes(a))
@@ -86,7 +114,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
         assert.deepEqual(names.length===2?writes.slice(-letters):writes,glyphs.map((v,i)=>[startAddress+i,v]));
         names.push(resume);
         expansion=null;
-        if(names.length===3 && !menuKey)throw stop;
+        if(names.length===3 && !partyKeys)throw stop;
       }
     }
     const word=a=>ram[a]+256*ram[a+1];
@@ -99,14 +127,16 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     }
     // One input scan at each wait. Isolate interrupt registers from the menu.
     const poll=createCpu(a=>{
-      if(a===0xff00)return 255^(ram[a]===0x20?pad>>4:pad&15);
+      if(a===0xff00)return joypad();
       if(a===0x176f)return 0xc9; // after reset check, before sprites
       return read(a);
     },write,0xfffe,0,0);
     const stop=Symbol('end of input');
     const pads=steps.flatMap(key=>[0,0,0,key,key,key]);
     const call=createCpu(a=>{
+      if(a===0xff00)return joypad(); // 00:016E can also poll outside the wait stub
       if(dialogue){
+        if(a===0x4000 && ram[0x2100]===14)return 0xc9; // skip audio
         // The transition after the text waits for both sides of LY=144.
         if(a===0xff44)return names.length===3 && ++line%2?128:150;
         if(waitOverride!==null && a===0x4173 && ram[0x2100]===11)return waitOverride;
@@ -137,7 +167,6 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           updates++;
           pad=fast?A:0;
         }
-        if(a===0xff00)return 255^(ram[a]===0x20?pad>>4:pad&15);
         if(a===0x4000 && ram[0x2100]===14)return 0xc9;
         if(a===0xff44){
           const ly=[145,36,40,44,100,104,108][line];
@@ -148,7 +177,10 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
       }
       if(a===0x10){
         if(title){
-          if(confirmed)pad=menuScans>12?menuKey:0;
+          if(confirmed){
+            pad=nameWait>0?0:partyPad;
+            if(nameWait>0)nameWait--;
+          }
           // Move right once before each subsequent character.
           else if(letters!==null && selectionKey===A && previousName && ram[0xc7d6]>0 && frames<12)
             pad=frames>=4 && frames<8?right:0;
@@ -158,13 +190,13 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
           else if(opening.length && !fast)pad=0;
           else if(entered)pad=pads.shift()??0;
           else pad=keys;
-          const limit=dialogue?5000:(keys===A?48+8*candidate:12+steps.length*6);
+          const limit=dialogue?21000:(keys===A?48+8*candidate:12+steps.length*6);
           if(++frames>limit)throw stop;
         }
         poll(0x1738);
         return 0xc9;
       }
-      if(title && keys===A){
+      if(!confirmed && title && keys===A){
         if(a===0x68d3 && ram[0x2100]===1){
           if(returned){ route.push(a); throw stop; }
           opening.push(a);
@@ -227,7 +259,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,menuScans,branch};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -262,11 +294,13 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     ]);
     assert.deepEqual(result.entry,[0x2ea,0x19d6,0x1a04,0x391d,0x819,0x70c]);
   }
-  for(const [menuKey,target] of [[A,0x5166],[B,0x513e]]){
-    const result=run(false,A,[],{choice:A,letters:1,menuKey});
-    assert.deepEqual(result.afterText,[0x4280,0x4282,0x4283,0x7669]);
-    assert.ok(result.menuScans>12);
-    assert.equal(result.branch,target);
+  const selections=Array.from({length:8},(_,i)=>[Array(i).fill(down),i]);
+  for(const [moves,index] of [...selections,[[right],1],[[B],0]]){
+    const result=run(false,A,[],{choice:A,letters:1,partyKeys:[...moves,A]});
+    assert.deepEqual(result.afterText,[0x4283,0x4286,0x4289,0x440a,0x4695,0x4696]);
+    const cancel=moves.includes(B)?[[1,255]]:[];
+    assert.deepEqual(result.choices,[...cancel,[1,index],[2,0],[3,0]]);
+    assert.deepEqual(result.members,[index,0,0].map(i=>[0x8a,255,255,255,0xf0+i]));
   }
   for(const waitOverride of [1,2]){
     const result=run(false,A,[],{choice:A,letters:4,waitOverride});

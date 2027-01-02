@@ -779,6 +779,31 @@ test('Local SM83: removable abilities after eating meat and replacing all eight 
   }
 });
 
+// Use the transformed member unchanged, selecting the sixth ability and destination F.
+async function useUnicornTeleport(party,rom){
+  const keys=[...Array(15).fill(16),1];
+  const {ram,call}=await routeMachine(pc=>{
+    if([0x5eb1,0xa4,0x18,0x1a9,0x1ad,0x191b,0x2d00,0x1a6f,0x3249,0x212c,0x2178,
+      0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570].includes(pc)) return 0xc9;
+    if(pc===0x1a7) return 0x3e;
+    if(pc===0x1a8){assert.ok(keys.length);return keys.shift();}
+  },true,true);
+  ram[0xff88]=ram[0x2100]=1;
+  ram.set(rom.subarray(0xe6,0xef),0xc0e0);
+  seedDialogueStack(ram);
+  ram.set([0xcb,0,0xc9],0xc0e9);
+  ram.set([0x3e,0,0xc3],0xc0e4);
+  ram.set(party.subarray(0xc200,0xc220),0xc200);
+  ram[0xc302]=0xf0;
+  ram[0xff9d]=5;
+  ram[0xcff0]=ram[0xc219];
+  seedMenuStack(ram,call);
+  call(0x5bc6);
+  assert.equal(keys.length,0);
+  assert.deepEqual([...ram.slice(0xc217,0xc21b)],[0xf4,30,0xf3,29]);
+  assert.deepEqual([ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c]+5,ram[0xc42d]+4],[0x61fe,32,34]);
+}
+
 test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=>{
   const {ram,call,rom,reached}=await machine(13,[0x01dd,0x4349],true);
   const field=await machine(1,[0x5e6c,0x01b9,8,0x6647,0x5efe]);
@@ -818,6 +843,10 @@ test('Local SM83: monster meat grants a usable 30-use field cure',local,async()=
       assert.equal(ram[0xcf10],enemy);
       assert.equal(ram[0xd846],1);
       assert.equal(ram[0xc204],after);
+      if(after===129){
+        assert.deepEqual([...ram.slice(0xc217,0xc21b)],[0xf4,30,0xf3,30]);
+        if(drops===1) await useUnicornTeleport(ram,rom);
+      }
       const item=0xc20f+2*slot;
       assert.deepEqual([ram[item],ram[item+1]],[0xf4,30]);
       assert.equal(ram[0xc207]+256*ram[0xc208],ram[0xc209]+256*ram[0xc20a]);

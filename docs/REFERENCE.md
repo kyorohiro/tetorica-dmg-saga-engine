@@ -1191,3 +1191,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### ドア購入経路
 
 日本版 Rev 0 の 00:1A43、01:64AD、01:652C、01:6568、01:5685 を[行き先Eの帰路](TRAVEL-RETURN.md)と照合。[経路と試験上の省略](PHASE-1.md#塔から店に寄ってドアを買う)。再検査は `node --test tests/travel_finish.test.mjs`。外部資料の追加なし。
+
+### 変身で得たテレポート
+
+日本版 Rev 0。[肉の調査](MEAT.md)と [0D:4292 からの試験](../tests/item_runtime.test.mjs)を利用。[使用結果](PHASE-1.md#ユニコーンのテレポート)の再検査は `node --test --test-name-pattern='monster meat grants' tests/item_runtime.test.mjs`。

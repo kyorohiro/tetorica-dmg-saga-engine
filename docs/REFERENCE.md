@@ -1195,3 +1195,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 変身で得たテレポート
 
 日本版 Rev 0。[肉の調査](MEAT.md)と [0D:4292 からの試験](../tests/item_runtime.test.mjs)を利用。[使用結果](PHASE-1.md#ユニコーンのテレポート)の再検査は `node --test --test-name-pattern='monster meat grants' tests/item_runtime.test.mjs`。
+
+### 編成02の肉と宿泊
+
+日本版 Rev 0。[編成と出現地](viewer/battles.mjs)、[変身](../tests/route_teleport.mjs)、[宿泊](../tests/route_inns.mjs)を使った[調査記録](PHASE-1.md#編成02とテレポートの回復)。再検査は `node --test tests/travel_finish.test.mjs`。外部資料の追加なし。

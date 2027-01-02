@@ -3,7 +3,7 @@ import {bootSP,seedMenuStack,seedDialogueStack} from './sm83_stack.mjs';
 
 // Branch from the recruited party. Keep the pre-join items,
 // then follow the menu, transfer and field inputs through the inn dispatch.
-export function visitInns(createCpu,rom,party){
+export function visitInns(createCpu,rom,party,teleportSlot=0){
   const skip=new Set([0xac,0x2f7f,0x1a97,0x10,0x3e5b,0x2ece,0x1f55,0x1f23,0x20c8,0x3e4c,
     0x21ea,0x20db,0x1ec2,0x2104,0x2155,0x29e2,0x5eb1,0xa4,0x18,0x1a9,0x1ad,0x191b,0x2d00,
     0x1a6f,0x3249,0x212c,0x2178,0x68f,0x728,0x731,0x754,0xe06,0x1045,0xcc2,0x1570,0x28a1]);
@@ -56,9 +56,11 @@ export function visitInns(createCpu,rom,party){
     r.set(party.subarray(0xc44e,0xc451),0xc44e);
     for(let i=0;i<4;i++) r.set([100,0,100,0],0xc207+i*32);
     const actor=item===0x77?0:1;
-    function checkItems(used){
-      for(const [addr,id] of [[0xc20f,0x77],[0xc22f,0xf3]]){
-        assert.deepEqual([...r.slice(addr,addr+2)],[id,rom[0x33e80+id]-Number(used && id===item)]);
+    function checkItems(used,paid=false){
+      for(const [addr,id] of [[0xc20f,0x77],[0xc22f+2*teleportSlot,0xf3]]){
+        const restored=paid && id===0xf3 && party[0xc225]===2;
+        const spent=Number(used && id===item && !restored);
+        assert.deepEqual([...r.slice(addr,addr+2)],[id,rom[0x33e80+id]-spent]);
       }
     }
     checkItems(false);
@@ -92,6 +94,7 @@ export function visitInns(createCpu,rom,party){
     bank(1);
     r[0xff8b]=0;
     r[0xc709]=actor;
+    r[0xff9d]=actor?teleportSlot:0;
     r[0xc207]=90;
     r.set([10,0,0],0xc2a2);
     r[0xcff0]=item;
@@ -124,7 +127,7 @@ export function visitInns(createCpu,rom,party){
       const paid=answer===0;
       assert.deepEqual([r[0xc745],r[0xc746],r[0xc2a2],r[0xc207],r[0xc294]],
         [10,0,paid?0:10,paid?100:90,Number(paid)]);
-      checkItems(true);
+      checkItems(true,paid);
       atInn=false;
       battle=true;
       call.restore(regs); // Discard the simulated inn call stack, keep the resulting RAM.

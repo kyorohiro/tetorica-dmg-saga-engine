@@ -1146,6 +1146,13 @@ test('Rev 0 opening: player and NPC enter the same cell and leave in either orde
   }
 });
 
+function objectShade(vram,regs,oam,p,x,y){
+  const attr=oam[p+3],row=oam[p+2]*16+2*(attr&64?7-y:y);
+  const bit=attr&32?x:7-x;
+  const color=(vram[row]>>bit&1)+2*(vram[row+1]>>bit&1);
+  return color?(regs[attr&16?9:8]>>(2*color)&3):null;
+}
+
 test('Rev 0 overlapping sprites: visible pixels and front speaker after arrival',localTrace,async t=>{
   const {gb,memory,checkpoint}=await beforeSharedStep();
   const lcd=lcdComparison(t),frames=[],expected=[];
@@ -1167,15 +1174,9 @@ test('Rev 0 overlapping sprites: visible pixels and front speaker after arrival'
     }
     if(overlap){
       // Count only pixels which distinguish the two sprites after palette mapping.
-      function shade(p,x,y){
-        const attr=oam[p+3],row=oam[p+2]*16+2*(attr&64?7-y:y);
-        const bit=attr&32?x:7-x;
-        const color=(vram[row]>>bit&1)+2*(vram[row+1]>>bit&1);
-        return color?(regs[attr&16?9:8]>>(2*color)&3):null;
-      }
       let distinct=0,through=0;
       for(let p=0;p<16;p+=4)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
-        const leader=shade(p,x,y),npc=shade(p+16,x,y);
+        const leader=objectShade(vram,regs,oam,p,x,y),npc=objectShade(vram,regs,oam,p+16,x,y);
         if(npc===null||leader===npc)continue;
         assert.equal(shades[(oam[p]-16+y)*160+oam[p+1]-8+x],leader??npc);
         if(leader===null)through++;
@@ -1207,4 +1208,43 @@ test('Rev 0 overlapping sprites: visible pixels and front speaker after arrival'
   assert.equal(frames.length,3);
   assert.deepEqual(nativeSpeakers(t,frames),expected);
   lcd.finish(3);
+});
+
+test('Rev 0 partial overlap: individual sprite X precedes OAM order on both exits',localTrace,async t=>{
+  const {gb,memory,checkpoint}=await beforeSharedStep();
+  const lcd=lcdComparison(t);
+  const regs=memory.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
+  const vram=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
+  const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
+  const counts=[],approach=[0,0,0];
+  for(const key of [32,16]){
+    memory.set(checkpoint);
+    const wins=[0,0,0]; // leader further left, same X, NPC further left
+    for(let f=13058;f<=13104;f++){
+      const ptr=gb.frame(openingButtons(f,13059,16)||openingButtons(f,13085,key));
+      if(f<13070||(key===16&&f<13089))continue;
+      const shades=memory.subarray(ptr,ptr+160*144);
+      lcd.check({vram,oam,scx:regs[3],scy:regs[2],wy:regs[0]&32?regs[10]:144,
+        signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},shades,f);
+      const distance=f<=13078?2*(13078-f):Math.max(0,f-13088)*(key===32?1:-1);
+      assert.equal(oam[17]-oam[1],distance);
+      for(let p=0;p<16;p+=4)for(let q=16;q<32;q+=4){
+        if(oam[p]!==oam[q])continue;
+        const a=oam[p+1]-8,b=oam[q+1]-8;
+        for(let x=Math.max(a,b);x<Math.min(a,b)+8;x++)for(let y=0;y<8;y++){
+          const leader=objectShade(vram,regs,oam,p,x-a,y);
+          const npc=objectShade(vram,regs,oam,q,x-b,y);
+          if(leader===null||npc===null||leader===npc)continue;
+          assert.equal(shades[(oam[p]-16+y)*160+x],a<=b?leader:npc);
+          const group=1+Math.sign(a-b);
+          if(f<13078)approach[group]++;
+          if(f>=13089)wins[group]++;
+        }
+      }
+    }
+    counts.push(wins);
+  }
+  assert.deepEqual(approach,[75,17,54]);
+  assert.deepEqual(counts,[[216,15,140],[133,5,209]]);
+  lcd.finish(51);
 });

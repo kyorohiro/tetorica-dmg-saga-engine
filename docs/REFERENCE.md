@@ -1264,3 +1264,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 
 日本版 Rev 0、07:4833。OAM 0〜7、VRAM、00:3039・30D6、C443・C442。
 [3条件の結果](PHASE-1-NPC-ORDER.md#重なったときの表示と会話)と[画面照合方法](../tests/lcd-helper.mjs)。画面とタイルはテスト中のメモリだけで比較する。
+
+### 歩行中のスプライト優先順位
+
+日本版 Rev 0、07:4833。OAM 0〜7 と VRAM の各パーツを [歩行中の51画面](PHASE-1-NPC-ORDER.md#歩行中の部分的な重なり) で照合。[入力と画素集計](../tests/opening_trace.test.mjs)、[JS・C の画面比較](../tests/lcd-helper.mjs)。

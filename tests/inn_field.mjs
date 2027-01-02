@@ -14,9 +14,15 @@ export function surveyNames(createCpu,rom,member,slot,codes){
     if(code===0x8a)assert.equal(result,'cursor');
     if(code===0x78)assert.equal(result,'cursor changed');
   }
+  // Replay only the four capped runs with raw key transitions at FF89.
+  for(const code of [0xb9,0xba,0xf2,0x92]){
+    for(const choice of code===0x92?[0]:[0,1]){
+      run(createCpu,rom,member,slot,0,true,true,code,choice);
+    }
+  }
   assert.deepEqual(totals,{ret:105,'ret changed':33,cursor:22,'cursor changed':1,wait:2,'rst changed':1});
 }
-function run(createCpu,rom,member,slot,item,remove,stay,second){
+function run(createCpu,rom,member,slot,item,remove,stay,second,choice){
   const r=new Uint8Array(65536);
   // Cursor actions at 00:01A7, after key filtering. Cancel at the bag for controls.
   const keys=[16,16,1,1,...Array(slot).fill(16),1,remove?1:2,2,2,2,stay?1:2,1,2];
@@ -43,7 +49,9 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
   const choices=music?17:second===0xe3?3:0;
   let requests=0,firstChanged;
   const returns=[];
-  let waits=0,rsts=0;
+  let waits=0,rsts=0,heldPolls=0;
+  const releases=[],answers=[];
+  const confirm=choice===1?[2,16,1]:[2,1]; // Cancel once before choosing.
   const end=Error('inn');
   const call=createCpu(a=>{
     if(a>=0xe000 && a<0xfe00)a-=0x2000;
@@ -89,6 +97,20 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
       capture=true;
     }
     if(capture){
+      if(second!==undefined && a===0x4aa && call.save().pc===a){
+        if(choice===undefined){
+          heldPolls++;
+          assert.equal(r[0xff89],8);
+        }else{
+          releases.push([word(call.save().sp+2),r[0xff89]]);
+          r[0xff89]=0;
+        }
+      }
+      if(choice!==undefined && second===0x92 && a===0xcc8 && call.save().pc===a){
+        assert.equal(r[0xff89],0);
+        r[0xff89]=1;
+      }
+      if(choice!==undefined && a===0x149c && call.save().pc===a)answers.push(r[0xff8c]);
       if(second!==undefined && requests && (a===0xfc1 || a===0xfd0) && call.save().pc===a){
         assert.equal(a,music?0xfd0:0xfc1);
         returns.push(r[0xff8c]);
@@ -97,24 +119,42 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
       if(second!==undefined && (a===0x1a7 || a===0x68f || a===0x38) && call.save().pc===a){
         if(a===0x1a7){
           assert.equal(word(call.save().sp),0x505f);
-          requests++;
-          if(requests===1){
-            firstChanged=altered();
-            assert.deepEqual(keys,[2]); // B, then A on the repeated prompt
-            keys.push(1);
+          if(choice!==undefined && second===0x92){
+            assert.deepEqual([word(call.save().sp+16),r[0xc7ca]],[0xfc1,0]);
+            events.push('empty');
+            throw end;
           }
-          if(requests<=2 || music){
-            assert.equal(word(call.save().sp+16),music?0xfd0:0xfc1);
-            assert.deepEqual([r[0xc7ca],r[0xff9b]],[choices,0]);
-            if(choices)assert.equal(word(0xc380),music?0x050e:0x1e1f);
-          }
-          if(requests===3){
-            if(music){events.push('cursor');throw end;}
-            assert.deepEqual([word(call.save().sp+14),r[0xc7ca]],[0x549d,6]);
-            keys.push(2); // Close the regular Start menu.
+          if(choice!==undefined && requests===(music?2:0)){
+            assert.deepEqual([word(call.save().sp+16),r[0xc7ca],word(0xffa2)],[0x149c,2,0x75d1]);
+            if(!confirm.length){events.push('again');throw end;}
+            assert.equal(r[0xff9b],confirm.length===1?choice:0);
+            if(!keys.length)keys.push(confirm[0]);
+            assert.deepEqual(keys,[confirm.shift()]);
+          }else{
+            requests++;
+            if(requests===1){
+              firstChanged=altered();
+              assert.deepEqual(keys,[2]); // B, then A on the repeated prompt
+              keys.push(1);
+            }
+            if(requests<=2 || music){
+              assert.equal(word(call.save().sp+16),music?0xfd0:0xfc1);
+              assert.deepEqual([r[0xc7ca],r[0xff9b]],[choices,0]);
+              if(choices)assert.equal(word(0xc380),music?0x050e:0x1e1f);
+            }
+            if(requests===3){
+              if(music){events.push('cursor');throw end;}
+              assert.deepEqual([word(call.save().sp+14),r[0xc7ca]],[0x549d,6]);
+              keys.push(2); // Close the regular Start menu.
+            }
           }
         }
-        if(a===0x68f && ++waits===512){events.push('wait');throw end;}
+        if(a===0x68f && ++waits===512){
+          assert.ok(heldPolls>1);
+          assert.equal(word(call.save().sp),0x4aa);
+          events.push('wait');
+          throw end;
+        }
         if(a===0x38 && ++rsts===16){events.push('rst');throw end;}
       }
       if(word(0xffa2)===0xc787 && (a===0x1330 || a===0xfb7)){
@@ -144,6 +184,18 @@ function run(createCpu,rom,member,slot,item,remove,stay,second){
   },bootSP,0,0);
   assert.throws(()=>call(0x200),e=>e===end);
   assert.ok(capture);
+  if(choice!==undefined){
+    assert.deepEqual(returns,music?[255,0]:[]);
+    if(second===0x92){
+      assert.deepEqual(releases,[[0xcc5,8],[0x898,1]]);
+      assert.deepEqual(events,[0xfb7,'empty']);
+    }else{
+      assert.deepEqual(releases,[[0x1496,8],[0x14a3,0],[0x1496,0]]);
+      assert.deepEqual(answers,[255,choice]);
+      assert.deepEqual(events,[0xfb7,'again']);
+    }
+    return;
+  }
   if(second!==undefined){
     if(requests){
       assert.deepEqual(returns,[255,0]);

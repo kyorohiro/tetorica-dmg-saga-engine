@@ -739,7 +739,8 @@ test('Local SM83: scan type 02 forms and all enemy IDs for the six removable slo
 test('Local SM83: removable abilities after eating meat and replacing all eight slots',local,async()=>{
   const battle=await machine(13,[0x01dd,0x4349],true);
   const {rom,ram,reached}=battle;
-  const field=await machine();
+  const field=await innMachine();
+  field.answer(0);
   // 0C:7900, 36 groups of 16 levels. Check the ordinary table separately
   // from special cases in script 09.
   const table=new Set(rom.subarray(0x33900,0x33b40));
@@ -776,6 +777,16 @@ test('Local SM83: removable abilities after eating meat and replacing all eight 
     assert.deepEqual(menu.slice(0xc2b9,0xc2bb),expected.slice(slot*2,slot*2+2));
     expected.fill(255,2*slot,2*slot+2);
     assert.deepEqual(menu.slice(0xc20f,0xc21f),expected);
+    // The native ID is now in the bag. Does the inn stop after eight misses?
+    menu.set([0xab,0xbc,0xcd,0xde],0xc220);
+    field.answer(1);
+    field.call(0x5012);
+    assert.deepEqual([...menu.slice(0xc220,0xc224)],[0xab,0xbc,0xcd,0xde]);
+    field.answer(0);
+    field.call(0x5012);
+    assert.deepEqual(menu.slice(0xc20f,0xc21f),expected);
+    assert.deepEqual([...menu.slice(0xc220,0xc224)],[rom[0x33e80+item],0xbc,0xcd,0xde]);
+    assert.deepEqual([...menu.slice(0xc2b9,0xc2bb)],[item,rom[0x33e80+item]]);
   }
 });
 
@@ -1851,6 +1862,53 @@ async function innMachine(){
   });
   return {rom,ram,call,reached,answer(value){ choice=value; }};
 }
+
+test('Local SM83: inn Teleport recovery by type, form, slot and remaining uses',local,async()=>{
+  const {rom,ram,call,answer,reached}=await innMachine();
+  const full=rom[0x33e80+0xf3];
+  assert.equal(full,30);
+  assert.equal(rom[0x32f82+8*0xf3]&128,0);
+  const base=call.save();
+  function stay(type,form,slots,input=0){
+    call.restore(base);
+    ram.fill(0,0xc000,0xe000);
+    ram[0xc2a0]=0xe4;
+    ram.set([form,type],0xc224);
+    ram.fill(255,0xc22f,0xc23f);
+    slots.forEach(([id,count],i)=>ram.set([id,count],0xc22f+2*i));
+    ram[0xc240]=0xab;
+    answer(input);
+    reached.length=0;
+    call(0x5012);
+    assert.deepEqual(reached,[input===0?0x62e6:0x62fb]);
+    assert.equal(ram[0xc745]+256*ram[0xc746],0);
+    return slots.map((_,i)=>[ram[0xc22f+2*i],ram[0xc230+2*i]]);
+  }
+  for(const form of [0x35,5]){
+    const native=enemyRecord(rom,form).abilities;
+    assert.equal(native.includes(0xf3),form===0x35);
+    const rest=native.filter(id=>id!==0xf3);
+    for(const type of [0,1,2,3])for(let slot=0;slot<8;slot++){
+      for(let count=0;count<256;count++)for(const input of [0,1]){
+        const slots=Array.from({length:7},(_,i)=>[rest[i]??255,255]);
+        slots.splice(slot,0,[0xf3,count]);
+        const target=[count,full,form===0x35?full:count,full>>1][type];
+        assert.deepEqual(stay(type,form,slots,input)[slot],[0xf3,input?count:target],
+          JSON.stringify({type,form,slot,count,input}));
+        assert.equal(ram[0xc240],0xab);
+      }
+    }
+  }
+  const slots=enemyRecord(rom,0x35).abilities.map(id=>[id,1]);
+  slots.push([0xf3,2]);
+  const duplicate=stay(2,0x35,slots);
+  assert.deepEqual([duplicate[5],duplicate[7]],[[0xf3,30],[0xf3,2]]);
+  assert.equal(ram[0xc240],0xab);
+  // Deliberately omit one native ability to check the search boundary.
+  slots[5]=slots[7]=[255,255];
+  stay(2,0x35,slots);
+  assert.equal(ram[0xc240],30);
+});
 
 test('Local SM83: inn payment, party presence and status gate Goddess Heart recovery',local,async()=>{
   const {ram,call,reached,answer}=await innMachine();

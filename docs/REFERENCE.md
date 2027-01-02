@@ -1199,3 +1199,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 編成02の肉と宿泊
 
 日本版 Rev 0。[編成と出現地](viewer/battles.mjs)、[変身](../tests/route_teleport.mjs)、[宿泊](../tests/route_inns.mjs)を使った[調査記録](PHASE-1.md#編成02とテレポートの回復)。再検査は `node --test tests/travel_finish.test.mjs`。外部資料の追加なし。
+
+### 宿泊時の能力検索
+
+日本版 Rev 0 の 01:636C〜6447 を [SM83試験](../tests/item_runtime.test.mjs)で照合。[条件・結果](PHASE-1.md#テレポート補充と初期能力の検索境界)。再検査は `node --test --test-name-pattern='inn Teleport|removable abilities after|inn payment|full HP recovery|item counters during' tests/item_runtime.test.mjs`。

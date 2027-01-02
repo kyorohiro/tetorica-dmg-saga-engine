@@ -1255,3 +1255,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 会話の句読記号
 
 日本版 Rev 0 の 00:02AF、04:4D80・4E80。[字形と転送先](PHASE-1.md#d8とe8の字形)。手元の ROM とトレース用 WASM で `node --test --test-name-pattern='punctuation|normal entries|Kana' tests/opening_trace.test.mjs tests/dialogue.test.mjs`。字形データは保存しない。
+
+### 通常歩行での同時到着と離脱
+
+日本版 Rev 0、07:4833。固定バンク 2718・3291・3537・354B・355D・391D・3B2E・3B3F と WRAM D720。[入力手順と占有の変化](PHASE-1-NPC-ORDER.md#初期配置のまま到着と離脱を追う)。[Peanut-GB](https://github.com/deltabeard/Peanut-GB) 上で方向入力の開始を1フレームずつずらして比較した。

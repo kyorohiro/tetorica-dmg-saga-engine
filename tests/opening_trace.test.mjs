@@ -1090,3 +1090,53 @@ test('Rev 0 punctuation tiles survive naming and field entry',localTrace,async (
     }
   }
 });
+
+test('Rev 0 opening: player and NPC enter the same cell and leave in either order',localTrace,async()=>{
+  const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(readFileSync(rom),gb.image());
+  gb.boot();
+  for(let f=1;f<=13057;f++)gb.frame(f>=12906&&f<13025?128:openingButtons(f));
+  const checkpoint=memory.slice();
+  const cell=gb.work_ram()+0x1720; // D720 = D000 + 28 * 64 + 32
+  function positions(){
+    const {map,x,y,moving,slots,offsets}=fieldSnapshot(gb);
+    assert.equal(map,'4833');
+    return [x,y,moving,slots[0].x,slots[0].y,offsets[0].dx,offsets[0].dy,memory[cell]];
+  }
+  assert.deepEqual(positions(),[31,28,0,33,28,0,0,0x12]);
+  const checks=new Set([0x2718,0x3291,0x354b,0x355d,0x391d,0x3b2e]);
+  for(const [right,back,playerX,npcX] of [
+    [13058,false,32,33],[13060,false,31,32],
+    [13059,true,32,32],[13059,false,32,32]
+  ]){
+    memory.set(checkpoint);
+    const order=[],changes=[];
+    const simultaneous=right===13059;
+    const end=!simultaneous?13077:back?13103:14929;
+    for(let f=13058;f<=end;f++){
+      gb.begin_frame(openingButtons(f,right,16)||(back&&f>=13085&&f<13091?32:0));
+      for(let n=0;;n++){
+        assert.ok(n<100000);
+        const before=memory[cell],pc=gb.step();
+        if(pc<0)break;
+        if(f===13061&&checks.has(pc))order.push(pc);
+        if(before!==memory[cell])changes.push([f,pc,memory[cell]]);
+      }
+      if(f===13061&&simultaneous)assert.deepEqual(positions(),[32,28,4,33,28,-1,0,0x92]);
+      if(f===13077)assert.deepEqual(positions(),[playerX,28,0,npcX,28,0,0,0x92]);
+      if(f===13153)assert.deepEqual(positions(),[32,28,0,32,29,0,0,0x12]);
+      if(f>=13137)assert.equal(memory[gb.work_ram()+0x43d],0);
+      if(f===14907)assert.deepEqual(positions(),[32,28,0,32,29,0,-1,0x92]);
+      if(f===14923)assert.deepEqual(positions(),[32,28,0,32,28,0,0,0x92]);
+    }
+    if(!simultaneous)continue;
+    assert.deepEqual(order,[...checks]);
+    assert.deepEqual(changes,back
+      ?[[13061,0x355d,0x92],[13087,0x3b3f,0x12],[13088,0x3537,0x92]]
+      :[[13061,0x355d,0x92],[13137,0x354b,0x12],[14907,0x355d,0x92],[14929,0x354b,0x12]]);
+    if(back)assert.deepEqual(positions(),[31,28,0,32,28,0,0,0x92]);
+    else assert.deepEqual(positions(),[32,28,0,32,28,1,0,0x12]);
+  }
+});

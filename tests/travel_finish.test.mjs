@@ -135,7 +135,61 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
   function walk(path){
     for(const k of path) step({U:64,D:128,L:32,R:16,A:1}[k]);
   }
-  const at=(id,x,y)=>assert.deepEqual([map(),...position()],[id,x,y]);
+  const location=()=>[map(),...position()];
+  const at=(id,x,y)=>assert.deepEqual(location(),[id,x,y]);
+  // 01:E7 の前後で同じ座標から探索。履歴が違う同一座標は初回だけ展開する。
+  function surveyPassage(open){
+    const seen=new Map(),passage=[],links=new Set();
+    let sideCells=0;
+    const save=()=>({memory:ram.slice(),cpu:call.save()});
+    const restore=snapshot=>{
+      ram.set(snapshot.memory);
+      call.restore(snapshot.cpu);
+    };
+    const logs=[calls,events,transfers,battles,partyChanges,state11,relicChanges];
+    const lengths=logs.map(log=>log.length);
+    const start=save();
+    const add=()=>{
+      assert.ok(map()===0x634c || map()===0x6330);
+      assert.equal(ram[0xc43d],0);
+      const key=location().join(',');
+      if(seen.has(key)) return;
+      if(map()===0x6330) sideCells++;
+      seen.set(key,save());
+    };
+    add();
+    for(const snapshot of seen.values()) for(const key of 'UDLR'){
+      restore(snapshot);
+      const from=location(),offset=calls.length;
+      walk(key);
+      step(0);
+      // 転送中の一時座標は次の探索起点にしない。
+      for(let i=0;i<100 && ram[0xc43d] && map()!==0x6233;i++) step(0);
+      assert.equal(ram[0xc2fc],open?0x4a:0x49);
+      const actions=calls.slice(offset);
+      if(actions.includes(0x100) || map()===0x6233){
+        passage.push([...from,key].join(','));
+        assert.deepEqual(actions,open?[4,0x5b2,0x6bf]:[0x100]);
+        if(open) at(0x6233,32,40);
+        else assert.deepEqual(location(),from);
+      }
+      if(map()===0x6233) continue;
+      if(map()!==from[0]){
+        assert.deepEqual(actions,map()===0x6330?[0x91]:[0x90]);
+        links.add(actions[0]);
+      }
+      add();
+    }
+    assert.deepEqual(links,new Set([0x90,0x91]));
+    assert.deepEqual(passage.sort(),[[21,18,'L'],[20,19,'U'],[19,18,'R']]
+      .map(row=>[0x634c,...row].join(',')).sort());
+    assert.equal(seen.size,483);
+    assert.equal(sideCells,10);
+    assert.equal(battles.length,lengths[3]);
+    restore(start);
+    logs.forEach((log,i)=>{log.length=lengths[i];});
+    return new Set(seen.keys());
+  }
   // [箱, 01:9F の回数, 乗り物枠 (null は門で停止), 門直前の総数]
   const cases=[[[],0,null,57],[[],1,null,58],[[4],0,null,58],[[7],0,null,58],[[],3,0,59]];
   for(const i of [0,1,2,3]){
@@ -281,7 +335,6 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
     assert.deepEqual(state11,temporary(0x5e));
     assert.deepEqual([ram[0xc2d9],ram[0xc302]>>4,ram[0xc2fe],ram[0xc2fb]&15],[76,13,0,1]);
 
-    const location=()=>[map(),...position()];
     relicChanges.length=partyChanges.length=calls.length=0;
     toSouthEntrance({location,ram,call,walk});
     assert.deepEqual([ram[0xc2fc],ram[0xc2fd],ram[0xc2d9]],[0,0xe3,76]);
@@ -382,7 +435,10 @@ test('SM83 で秘宝36個からレース4枠を経て女神加入までと終幕
         assert.equal(battles.length,7);
         calls.length=0;
       }
+      const survey=talks===3 && !decline && !detour;
+      const closedCells=survey && surveyPassage(false);
       walk('A');
+      if(survey) assert.deepEqual(surveyPassage(true),closedCells);
       assert.deepEqual([ram[0xc2fc],ram[0xd494]],[0x4a,0x43]);
       walk(toPassage);
       at(0x634c,20,19);

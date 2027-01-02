@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {baseline} from '../docs/viewer/maps.mjs';
 import {loadLeaderTiles,openingMenuPanels,openingPartyPanel,openingMenuList,lowerMenuTiles,
   partyDetailRows,drawMenuPanel,openingMenuWindow,loadPartyPortraits} from '../docs/reference/field.mjs';
+import {openingEquipmentChange} from '../docs/reference/talk.mjs';
 import {nativeLeaderTiles} from './talk-helper.mjs';
 import {bootSP} from './sm83_stack.mjs';
 
@@ -29,7 +30,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
   const A=1,B=2,select=4,start=8,right=16,left=32,up=64,down=128;
   const chord=B|select|start;
-  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null,fieldKeys=null,distinctParty=false}={}){
+  function run(saved,keys,steps=[],{fast=true,choice=B,typeLetter=false,letters=null,candidate=0,waitOverride=null,partyKeys=null,fieldKeys=null,distinctParty=false,checkpoints=[]}={}){
     const ram=new Uint8Array(65536);
     if(saved)ram.set([0x1b,0xe4],0xa781); // marker only, no save contents
     const read=a=>a<0x4000?rom[a]:a<0x8000?rom[(ram[0x2100]-1)*0x4000+a]:ram[a];
@@ -46,7 +47,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     const joypad=()=>255^(ram[0xff00]===0x20?pad>>4:pad&15);
     let expansion,fieldStart,menuSnapshot;
     const walk=[],fieldRoute=[],fieldMenu=[],leaders=[];
-    const detail={};
+    const detail={},snapshots=[];
     function traceOpening(a){
       const pc=word(0xffa2);
       if(names.length===3){
@@ -74,6 +75,9 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
             fieldMenu.push([t,a,ram[0xff89],ram[0xff8a],word(0xc7d7)]);
           }
           if(a===0x10){
+            if(checkpoints.includes(t)){
+              snapshots.push({work:ram.slice(0xc000,0xe000),window:ram.slice(0x9c00,0xa000)});
+            }
             walk.push([ram[0xff89],word(0xc2a5),ram[0xc42c]+5,ram[0xc42d]+4,ram[0xc43d],word(0xc442)]);
             if(t===Math.max(18,fieldKeys.length))throw stop;
           }
@@ -306,7 +310,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
     assert.throws(()=>call(0x200),e=>e===stop);
     assert.ok(title);
 
-    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders,menuSnapshot,detail,window:ram.subarray(0x9c00,0xa000)};
+    return {entered,requests,opening,route,updates,nameLengths,entry,names,scene,refresh,dialogueWindows,afterText,choices,members,departure,walk,fieldRoute,fieldMenu,leaders,menuSnapshot,detail,snapshots};
   }
   for(const fast of [false,true])for(const [choice,typeLetter] of [[B,false],[A,false],[A,true]]){
     const result=run(false,A,[],{fast,choice,typeLetter});
@@ -401,6 +405,7 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
   const files=new Map([['banks/03.bin',rom.subarray(0xc000,0x10000)],
                        ['banks/0D.bin',rom.subarray(0x34000,0x38000)]]);
   files.set('banks/0B.bin',rom.subarray(11*16384,12*16384));
+  files.set('banks/0C.bin',rom.subarray(12*16384,13*16384));
   files.set('banks/0F.bin',rom.subarray(15*16384,16*16384));
   const parties=[],expectedTiles=[];
   for(const [first,last,order] of [[0,1,0xe1],[0,2,0xc6],[0,3,0x27],[1,2,0xd8],[1,3,0x6c],[2,3,0xb4]]){
@@ -458,16 +463,60 @@ test('Local SM83: title, protagonist creation, cancellation and sound selector f
       pulse(A,28);
       for(let i=0;i<row;i++)pulse(down,10);
       pulse(A,65);
-      const {detail,window}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:input,distinctParty:true});
+      const checkpoints=[input.length];
+      if(parent===2){
+        // Move the first equipped item into the bag, then equip it again.
+        for(let pass=0;pass<2;pass++){
+          pulse(A,30);
+          checkpoints.push(input.length);
+          pulse(A,70);
+          checkpoints.push(input.length);
+        }
+      }
+      const {detail,snapshots}=run(false,A,[],{choice:A,letters:1,partyKeys:[A],fieldKeys:input,distinctParty:true,checkpoints});
+      assert.equal(snapshots.length,checkpoints.length);
+      const {window}=snapshots[0];
       const member=0x200+32*slot;
+      function checkDetail(view,state){
+        for(const {x,y,tiles} of partyDetailRows(files,state,member,parent)){
+          const at=y*32+x;
+          assert.deepEqual(view.slice(at,at+tiles.length),tiles,'detail '+[order,parent,row,x,y]);
+        }
+      }
+      if(parent===2){
+        const original=snapshots[0].work;
+        const expected=original.slice();
+        const item=expected.slice(member+15,member+17);
+        assert.notEqual(item[0],0xff);
+        assert.deepEqual([...expected.slice(0x2b9,0x2bb)],[255,255]);
+        function checkParty(actual){
+          assert.deepEqual(actual.slice(0x200,0x2a1),expected.slice(0x200,0x2a1));
+          assert.deepEqual(actual.slice(0x2b9,0x2db),expected.slice(0x2b9,0x2db));
+        }
+        for(const i of [1,3]){
+          const pending=snapshots[i].work,after=snapshots[i+1];
+          assert.equal(pending[0x7ca],17);
+          checkParty(pending);
+          const change=openingEquipmentChange(files,{mode:'inventory',sourceSlot:0},expected,member,0);
+          assert.ok(change.accepted);
+          for(const {at,bytes} of change.writes)expected.set(bytes,at);
+          assert.equal(after.work[0x7ca],8);
+          checkParty(after.work);
+          // Independently check the untouched records, including formation and companion.
+          assert.deepEqual(after.work.slice(0x200,member),original.slice(0x200,member));
+          assert.deepEqual(after.work.slice(member+32,0x2a1),original.slice(member+32,0x2a1));
+          if(i===1){
+            assert.deepEqual(after.work.slice(0x2b9,0x2bb),item);
+            assert.deepEqual([...after.work.slice(member+15,member+17)],[255,255]);
+          }else checkParty(original);
+          checkDetail(after.window,expected);
+        }
+      }
       const namePC=0x6ec0+8*leaders[0].party[slot*32+4];
       assert.deepEqual(detail,{caller:parent===0?0x54fb:0x5600,row,address:0xc000+member+11,
-        reads:Array.from({length:8},(_,i)=>namePC+i)});
+        reads:Array.from({length:parent===2?24:8},(_,i)=>namePC+i%8)});
       assert.deepEqual(window.slice(67,71),leaders[0].party.slice(32*slot,32*slot+4));
-      for(const {x,y,tiles} of partyDetailRows(files,work,member,parent)){
-        const at=y*32+x;
-        assert.deepEqual(window.slice(at,at+tiles.length),tiles,'detail '+[order,parent,row,x,y]);
-      }
+      checkDetail(window,work);
     }
     for(const {t,party,tiles} of leaders){
       assert.deepEqual([0,1,2,3].map(i=>party[32*i+4]),[0xf0,0xf1,0xf2,0xf3]);

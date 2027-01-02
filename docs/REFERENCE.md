@@ -1215,3 +1215,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 装備メニューから宿泊判定まで
 
 日本版 Rev 0 の 00:1A43、01:55FD・5685・628A・6332。[Start 操作](../tests/travel_menu_sp.test.mjs)と[宿屋の位置](../tests/route_inns.mjs)をもとに[16条件を比較](PHASE-1.md#受付前で初期能力を外して宿泊する)。再検査は `node --test --test-name-pattern='removable abilities after' tests/item_runtime.test.mjs`。
+
+### 宿泊後の再操作とスタック
+
+日本版 Rev 0 の 01:62FB、00:049D、01:5471、00:1330・0FB7、00:0A5F → 006D。[スタックの初期値](SM83-STACK.md)、[検査コード](../tests/inn_field.mjs)、[16条件の結果](PHASE-1.md#宿屋から戻った後のメニュー入力)。再検査は上記と同じ。

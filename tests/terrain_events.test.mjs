@@ -120,3 +120,83 @@ test('Rev 0 conditional maps preserve terrain behind event numbers on both layer
   assert.deepEqual({maps,runs,frames,tagged,changes},{maps:30,runs:80,frames:1128,tagged:458,changes:1215});
   lcd.finish(frames);
 });
+
+test('Rev 0 event 00:19 redraws 4807 three times without a second transfer',
+  {skip:!existsSync(rom)||!existsSync(wasm)},async ()=>{
+  const project=await importProject(new Blob([readFileSync(rom)]));
+  const origin=project.files.get('maps/4BD4.json');
+  const field=project.files.get('maps/4807.json');
+  const {entry}=exits(origin,drawTiles(origin.terrain,[0,8])).find(p=>p.x===36&&p.y===26);
+  assert.deepEqual([entry.type,entry.arg],[0,0x19]);
+  const gb=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm))).exports;
+  gb._initialize();
+  const memory=new Uint8Array(gb.memory.buffer);
+  memory.set(project.assemble(),gb.image());
+  assert.ok(gb.boot());
+  const ram=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const bg=memory.subarray(gb.video_ram()+0x1800,gb.video_ram()+0x1c00);
+  for(let f=1;f<=12862;f++)assert.ok(gb.frame(openingButtons(f)));
+  const seed=memory.slice();
+  for(const count of [6,7]){
+    memory.set(seed);
+    ram[0x2f6]=8;
+    ram[0x2d9]=count;
+    const requests=[[0x3e,5],[entry.arg,entry.type]];
+    const transfers=[],writes=[],passes=[],indices=[],changes=[];
+    let state=8,terrain,expected,previous;
+    for(let f=0;f<=266;f++){
+      gb.begin_frame(0);
+      let pc;
+      while((pc=gb.step())>=0){
+        // Inject only the entry and the event, leaving its transfer and redraws to the ROM.
+        if(pc===0x391d&&requests.length)ram.set(requests.shift(),0x442);
+        const command=ram[0x443]*256+ram[0x442];
+        if(pc===0x1bf0)transfers.push([f,command]);
+        if(state!==ram[0x2f6]){
+          state=ram[0x2f6];
+          writes.push([f,pc,state]);
+          assert.deepEqual(bg,previous);
+        }
+        if(ram[0x2a5]+ram[0x2a6]*256!==0x4807)continue;
+        if(pc===0x2232)passes.push([state,command,f]);
+        if(pc===0x2647){
+          passes.at(-1).push(f);
+          const next=drawTiles(field.terrain,[0,state]);
+          assert.deepEqual(ram.subarray(4096),next);
+          if(terrain)changes.push(next.filter((v,i)=>v!==terrain[i]).length);
+          terrain=next;
+        }
+        if(pc===0x20db){
+          passes.at(-1).push(f);
+          assert.deepEqual([ram[0x42c],ram[0x42d],ram[0x43c]],[27,6,0]);
+          const cells=terrain.slice();
+          for(const link of exits(field,terrain))cells[link.y*64+link.x]=64|link.layer|link.index;
+          cells[10*64+32]|=0x80; // Occupied by the player throughout the redraws.
+          assert.deepEqual(ram.subarray(4096),cells);
+          indices.push(cells[16*64+15]&31);
+          expected=bg.slice();
+          placeBackground(expected,terrain,{x:27,y:6});
+        }
+        if(pc===0x2103){
+          passes.at(-1).push(f);
+          assert.deepEqual(bg,expected);
+          previous=bg.slice();
+        }
+      }
+    }
+    assert.equal(requests.length,0);
+    if(count===6){
+      assert.deepEqual(transfers,[[0,0x53e]]);
+      assert.deepEqual([writes,passes],[[],[]]);
+      continue;
+    }
+    assert.deepEqual(transfers,[[0,0x53e],[73,0x53f]]);
+    assert.deepEqual(writes,[[180,0x65d,9],[209,0x65d,10],[238,0x65d,11]]);
+    assert.deepEqual(passes,[
+      [8,0x53f,96,109,118,127],[9,0xf00d,181,194,199,208],
+      [10,0xf00d,210,223,228,237],[11,0xf00d,239,252,257,266]
+    ]);
+    assert.deepEqual(indices,[3,1,1,3]);
+    assert.deepEqual(changes,[5,3,15]);
+  }
+});

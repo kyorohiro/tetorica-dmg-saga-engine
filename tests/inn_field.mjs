@@ -20,9 +20,12 @@ export function surveyNames(createCpu,rom,member,slot,codes){
       run(createCpu,rom,member,slot,0,true,true,code,answerMask);
     }
   }
+  for(const distinct of [false,true])for(let row=0;row<3;row++){
+    run(createCpu,rom,member,slot,0,true,true,0xe3,undefined,{row,distinct});
+  }
   assert.deepEqual(totals,{ret:105,'ret changed':33,cursor:22,'cursor changed':1,wait:2,'rst changed':1});
 }
-function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask){
+function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask,relic){
   const r=new Uint8Array(65536);
   // Cursor actions at 00:01A7, after key filtering. Cancel at the bag for controls.
   const keys=[16,16,1,1,...Array(slot).fill(16),1,remove?1:2,2,2,2,stay?1:2,1,2];
@@ -49,6 +52,8 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask){
   const choices=music?17:second===0xe3?3:0;
   let requests=0,firstChanged;
   const returns=[];
+  const row=relic?.row??0;
+  const fields=[],afterSelection=[];
   let waits=0,rsts=0,heldPolls=0;
   const releases=[],answers=[];
   // Low bit first, 0 = Yes, 1 = No. Cancel once before the first answer.
@@ -100,6 +105,28 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask){
       capture=true;
     }
     if(capture){
+      if(relic){
+        if(a===0xfbd && call.save().pc===a && relic.distinct){
+          // Distinguish rows and check that 1D ignores the high nibble.
+          r.set([1,2,3],0xc7eb);
+          r[0xc2dc]=0x47;
+          r[0xc2de]=0x55;
+          r[0xc2e0]=0x62;
+        }
+        if(a===0x1570 && call.save().pc===a && word(0xffa2)>=0x7542 && word(0xffa2)<=0x7557){
+          const i=fields.length>>1;
+          const id=relic.distinct?i+1:0;
+          const start=0x3ee40+8*id;
+          if(fields.length%2)assert.deepEqual([...r.slice(0xc785,0xc787)],[0x80+[0,7,5,2][id],0]);
+          else assert.deepEqual([...r.slice(0xc785,0xc78d)],[...rom.slice(start,start+8)]);
+          fields.push(word(0xffa2));
+        }
+        if(returns.length===2 && requests<3+row){
+          if(a===0xff8c)afterSelection.push('read');
+          if(a===0x1518 && call.save().pc===a)afterSelection.push(r[0xff8c]);
+          if(a===0x71d && call.save().pc===a && afterSelection.length<4)afterSelection.push(word(0xffa2));
+        }
+      }
       if(answerMask!==undefined && second!==0x92){
         if(a===0xc7d4 && call.save().pc===0x159d){
           assert.deepEqual(savedBy,[0x16a0,0x16a6]);
@@ -164,14 +191,18 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask){
             if(requests===1){
               firstChanged=altered();
               assert.deepEqual(keys,[2]); // B, then A on the repeated prompt
-              keys.push(1);
+              keys.push(...Array(row).fill(16),1);
             }
-            if(requests<=2 || music){
+            if(requests<=2+row || music){
               assert.equal(word(call.save().sp+16),music?0xfd0:0xfc1);
-              assert.deepEqual([r[0xc7ca],r[0xff9b]],[choices,0]);
+              assert.deepEqual([r[0xc7ca],r[0xff9b]],[choices,relic?Math.max(0,requests-2):0]);
+              if(relic){
+                assert.equal(word(0xffa2),0x7558);
+                assert.deepEqual([...r.slice(0xc380,0xc386)],[31,30,33,30,35,30]);
+              }
               if(choices)assert.equal(word(0xc380),music?0x050e:0x1e1f);
             }
-            if(requests===3){
+            if(requests===3+row){
               if(music){events.push('cursor');throw end;}
               assert.deepEqual([word(call.save().sp+14),r[0xc7ca]],[0x549d,6]);
               keys.push(2); // Close the regular Start menu.
@@ -234,10 +265,14 @@ function run(createCpu,rom,member,slot,item,remove,stay,second,answerMask){
   }
   if(second!==undefined){
     if(requests){
-      assert.deepEqual(returns,[255,0]);
+      assert.deepEqual(returns,[255,row]);
+      if(relic){
+        assert.deepEqual(fields,[0x7542,0x7545,0x754b,0x754e,0x7554,0x7557]);
+        assert.deepEqual(afterSelection,[row,2,3,0x7313]);
+      }
       assert.deepEqual(keys,[]);
       const limit=second===0xb9 || second===0xba;
-      assert.equal(requests,limit?2:3);
+      assert.equal(requests,limit?2:3+row);
       assert.deepEqual(events,music?[0xfb7,limit?'wait':'cursor']:[0xfb7,'input','field']);
       return firstChanged?'cursor changed':'cursor';
     }

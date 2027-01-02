@@ -1,3 +1,4 @@
+import {lcdComparison} from './lcd-helper.mjs';
 import {interruptedWalk,advanceConversationStep,frontSpeaker,reserveTalk,advanceTalk,openingInput,sampleInput,requestTalk,leaderName,openingLine} from '../docs/reference/talk.mjs';
 import {drawNpcMove,openingField} from '../docs/reference/field.mjs';
 import {nativeDraws,nativeWalk,nativeSpeakers,nativeTalk} from './talk-helper.mjs';
@@ -1091,14 +1092,18 @@ test('Rev 0 punctuation tiles survive naming and field entry',localTrace,async (
   }
 });
 
-test('Rev 0 opening: player and NPC enter the same cell and leave in either order',localTrace,async()=>{
+async function beforeSharedStep(){
   const gb=(await WebAssembly.instantiate(readFileSync(modulePath))).instance.exports;
   gb._initialize();
   const memory=new Uint8Array(gb.memory.buffer);
   memory.set(readFileSync(rom),gb.image());
-  gb.boot();
+  assert.ok(gb.boot());
   for(let f=1;f<=13057;f++)gb.frame(f>=12906&&f<13025?128:openingButtons(f));
-  const checkpoint=memory.slice();
+  return {gb,memory,checkpoint:memory.slice()};
+}
+
+test('Rev 0 opening: player and NPC enter the same cell and leave in either order',localTrace,async()=>{
+  const {gb,memory,checkpoint}=await beforeSharedStep();
   const cell=gb.work_ram()+0x1720; // D720 = D000 + 28 * 64 + 32
   function positions(){
     const {map,x,y,moving,slots,offsets}=fieldSnapshot(gb);
@@ -1139,4 +1144,67 @@ test('Rev 0 opening: player and NPC enter the same cell and leave in either orde
     if(back)assert.deepEqual(positions(),[31,28,0,32,28,0,0,0x92]);
     else assert.deepEqual(positions(),[32,28,0,32,28,1,0,0x12]);
   }
+});
+
+test('Rev 0 overlapping sprites: visible pixels and front speaker after arrival',localTrace,async t=>{
+  const {gb,memory,checkpoint}=await beforeSharedStep();
+  const lcd=lcdComparison(t),frames=[],expected=[];
+  const r=memory.subarray(gb.work_ram(),gb.work_ram()+8192);
+  const regs=memory.subarray(gb.lcd_registers(),gb.lcd_registers()+12);
+  const vram=memory.subarray(gb.video_ram(),gb.video_ram()+8192);
+  const oam=memory.subarray(gb.sprite_ram(),gb.sprite_ram()+160);
+  for(const right of [13058,13059,13060]){
+    memory.set(checkpoint);
+    const overlap=right===13059;
+    let ptr;
+    for(let f=13058;f<=13084;f++)ptr=gb.frame(openingButtons(f,right,16));
+    const shades=memory.subarray(ptr,ptr+160*144);
+    lcd.check({vram,oam,scx:regs[3],scy:regs[2],wy:regs[0]&32?regs[10]:144,
+      signedTiles:true,bgp:regs[7],obp0:regs[8],obp1:regs[9]},shades,right);
+    for(let p=0;p<16;p+=4){
+      assert.equal(oam[p+16],oam[p]);
+      assert.equal(oam[p+17],oam[p+1]+(overlap?0:16));
+    }
+    if(overlap){
+      // Count only pixels which distinguish the two sprites after palette mapping.
+      function shade(p,x,y){
+        const attr=oam[p+3],row=oam[p+2]*16+2*(attr&64?7-y:y);
+        const bit=attr&32?x:7-x;
+        const color=(vram[row]>>bit&1)+2*(vram[row+1]>>bit&1);
+        return color?(regs[attr&16?9:8]>>(2*color)&3):null;
+      }
+      let distinct=0,through=0;
+      for(let p=0;p<16;p+=4)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+        const leader=shade(p,x,y),npc=shade(p+16,x,y);
+        if(npc===null||leader===npc)continue;
+        assert.equal(shades[(oam[p]-16+y)*160+oam[p+1]-8+x],leader??npc);
+        if(leader===null)through++;
+        else distinct++;
+      }
+      assert.deepEqual({distinct,through},{distinct:61,through:33});
+    }
+    const events=[];
+    for(let f=13085;f<=13100;f++){
+      gb.begin_frame(openingButtons(f,13086));
+      for(let n=0;;n++){
+        assert.ok(n<100000);
+        const pc=gb.step();
+        if(pc<0)break;
+        if(f===13088&&pc===0x3039){
+          frames.push(r.slice());
+          assert.equal(gb.input_flags(),1);
+          const speaker=frontSpeaker(r);
+          assert.deepEqual([speaker.x,speaker.y],[right===13060?32:33,28]);
+          assert.equal(speaker.reason,overlap?'empty':'found');
+          assert.equal(speaker.slot??-1,overlap?-1:0);
+          expected.push(overlap?-1:0);
+        }
+        if(pc===0x30d6)events.push([f,r[0x443],r[0x442]]);
+      }
+    }
+    assert.deepEqual(events,overlap?[]:[[13088,1,8]]);
+  }
+  assert.equal(frames.length,3);
+  assert.deepEqual(nativeSpeakers(t,frames),expected);
+  lcd.finish(3);
 });

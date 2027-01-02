@@ -10,7 +10,7 @@ const file='w/roms/SaGa2.gb';
 test('会話の入口から戦闘開始までの深さ',{skip:!existsSync(file)},()=>{
   const rom=readFileSync(file);
   assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
-  // 表の直後を先頭会話と仮定。00:70 は通常の表引きを通らない。
+  // 表の直後を先頭会話と仮定。00:70 は同じ表を引くが初期化が異なるため除外。
   const roots=[];
   for(const type of [0,1]){
     const first=scriptEntry(rom,type,0);

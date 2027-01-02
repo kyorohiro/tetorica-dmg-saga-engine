@@ -95,3 +95,63 @@ test('Local SM83: 00:60–6F transfer to 12 distinct maps via 0E:10–1F',local,
   }
   assert.equal(visited.size,12);
 });
+
+async function entryProbe(){
+  const rom=readFileSync(file);
+  assert.equal(createHash('sha256').update(rom).digest('hex'),baseline);
+  const {createCpu}=await import(cpu);
+  const maps=inventory(rom.subarray(0x1c000,0x20000),{include0E:true});
+  const skip=new Set([0x2ece,0x10,0xac,0x2f7f,0x1a97,0x3e5b]);
+  function run(type,id,flag=0,selector=0){
+    const reads=[], stop=Symbol();
+    const {ram,call}=setup(createCpu,rom,7,(a,b)=>{
+      if(skip.has(a)) return 0xc9;
+      if(a===(type===14?0x1cae:0x070c)) throw stop;
+      if(a>=0x4000 && a<0x8000) reads.push((b-1)*0x4000+a);
+    });
+    ram.set([id,type],0xc442);
+    ram[0xff8b]=flag;
+    ram[0xd90c]=selector;
+    ram.fill(0x55,0xc800,0xcb00);
+    assert.throws(()=>call(0x391d),e=>e===stop);
+    return {ram,reads};
+  }
+  return {rom,maps,run};
+}
+
+test('Local SM83: 0E reads all byte indices, only 26 are observed transfers',local,async()=>{
+  const {rom,maps,run}=await entryProbe();
+  const refs=new Map(maps.flatMap(m=>m.refs.filter(r=>r.startsWith('0E:')).map(r=>[parseInt(r.slice(3),16),m.address])));
+  assert.equal(refs.size,26);
+  for(let id=0;id<256;id++){
+    const {ram,reads}=run(14,id);
+    const p=0x1ef80+4*id, target=rom.readUInt16LE(p), x=rom[p+2], y=rom[p+3];
+    assert.deepEqual(reads,[p,p+1,p+2,p+3]);
+    assert.deepEqual([ram[0xc2a5]+256*ram[0xc2a6],ram[0xc42c],ram[0xc42d],ram[0xc436]],
+      [target,((x&63)-5)&255,((y&63)-4)&255,x>>6]);
+    if(id<10 || (id>=16 && id<32)) assert.equal(refs.get(id),target);
+    else if(id<16) assert.deepEqual([target,x,y],[0x4800,0,0]);
+  }
+});
+
+test('Local SM83: FF8B redirects dialogue before the special 00:70 initialization',local,async()=>{
+  const {rom,maps,run}=await entryProbe();
+  assert.equal(maps.length,219);
+  for(const m of maps){
+    assert.ok(!m.entries.some(e=>e.type===0 && e.arg===0x70));
+    assert.ok(!m.rows.some(r=>r.type===0 && r.event===0x70));
+  }
+  function check(type,id,flag,selector,mode,p){
+    const {ram,reads}=run(type,id,flag,selector);
+    assert.deepEqual(reads,[p,p+1]);
+    assert.equal(ram[0xffa0],mode);
+    assert.equal(ram[0xffa2]+256*ram[0xffa3],rom.readUInt16LE(p));
+    assert.equal(ram[0xc77e],mode===4?0x14:0x20);
+    assert.ok(ram.subarray(0xc800,0xcb00).every(v=>v===(mode===4?0xff:0x55)));
+  }
+  check(0,0x70,0,2,4,0x2c0e0);
+  check(0,0x6f,0,2,1,0x2c0de);
+  check(1,0x70,0,2,2,0x280e0);
+  for(const type of [0,1,2,3]) for(const selector of [0,2])
+    for(const flag of [1,0x80]) check(type,0x70,flag,selector,3,0x2e8a0+2*selector);
+});

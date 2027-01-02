@@ -1207,3 +1207,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 宿泊後の名前とセーブ3枠
 
 [結果と停止位置](PHASE-1.md#宿泊後の名前展開とセーブ)。日本版 Rev 0 の会話命令表 00:13D7 と 01:67B6・6759 を使用。[保存試験](../tests/travel_lock.test.mjs)と[名前展開の検査](../tests/item_runtime.test.mjs)を参照。再検査は `node --test --test-name-pattern='removable abilities after|inn Teleport|inn payment|full HP recovery|travel lock persists|通知の名前' tests/item_runtime.test.mjs tests/travel_lock.test.mjs tests/travel_names.test.mjs`。
+
+### 隊列順と名前の再解釈
+
+日本版 Rev 0 の 01:5471・5F51 とバンク0Bの表示スクリプト。[隊列変更の既存試験](../tests/travel_crossnpc.test.mjs)、[名前の出力検査](../tests/inn_name_menu.mjs)、[観測結果](PHASE-1.md#宿泊後の通常メニューと隊列変更)。再検査は `node --test --test-name-pattern='removable abilities after' tests/item_runtime.test.mjs`。

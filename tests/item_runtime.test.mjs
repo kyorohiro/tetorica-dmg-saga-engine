@@ -1,3 +1,4 @@
+import {checkInnNameMenus} from './inn_name_menu.mjs';
 import {checkFifth,toSouthEntrance,throughTower,toApollo} from './route_goddess.mjs';
 import {departureEntrance,fifthMember} from '../docs/viewer/party.mjs';
 import {enemyRecord} from "../docs/viewer/enemies.mjs";
@@ -770,6 +771,7 @@ async function checkInnName(rom,party){
   assert.equal(rom.readUInt16LE(0x13d7+2*0x1e),0x1323);
   assert.equal(rom.readUInt16LE(0x13d7+2*0x32),0x0fb6);
   function print(){
+    checkInnNameMenus(createCpu,rom,ram);
     const before=ram.slice();
     dispatch=null;
     printing=true;

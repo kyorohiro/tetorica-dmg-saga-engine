@@ -1211,3 +1211,7 @@ HP はどちらも下位バイトが先で3桁右寄せ、表示は999まで。0
 ### 隊列順と名前の再解釈
 
 日本版 Rev 0 の 01:5471・5F51 とバンク0Bの表示スクリプト。[隊列変更の既存試験](../tests/travel_crossnpc.test.mjs)、[名前の出力検査](../tests/inn_name_menu.mjs)、[観測結果](PHASE-1.md#宿泊後の通常メニューと隊列変更)。再検査は `node --test --test-name-pattern='removable abilities after' tests/item_runtime.test.mjs`。
+
+### 装備メニューから宿泊判定まで
+
+日本版 Rev 0 の 00:1A43、01:55FD・5685・628A・6332。[Start 操作](../tests/travel_menu_sp.test.mjs)と[宿屋の位置](../tests/route_inns.mjs)をもとに[16条件を比較](PHASE-1.md#受付前で初期能力を外して宿泊する)。再検査は `node --test --test-name-pattern='removable abilities after' tests/item_runtime.test.mjs`。

@@ -1,3 +1,4 @@
+import {checkInnField} from "./inn_field.mjs";
 import {checkInnNameMenus} from './inn_name_menu.mjs';
 import {checkFifth,toSouthEntrance,throughTower,toApollo} from './route_goddess.mjs';
 import {departureEntrance,fifthMember} from '../docs/viewer/party.mjs';
@@ -811,6 +812,7 @@ test('Local SM83: removable abilities after eating meat, inn name dispatch and s
   const battle=await machine(13,[0x01dd,0x4349],true);
   const {rom,ram,reached}=battle;
   const field=await innMachine();
+  const {createCpu}=await terrainCpu(1000000);
   field.answer(0);
   // 0C:7900, 36 groups of 16 levels. Check the ordinary table separately
   // from special cases in script 09.
@@ -838,6 +840,7 @@ test('Local SM83: removable abilities after eating meat, inn name dispatch and s
       assert.deepEqual(ram.slice(0xc20f,0xc21f),expected);
     }
     assert.equal(changed,66);
+    checkInnField(createCpu,rom,member,slot,item);
     const menu=field.ram;
     menu.set(member,0xc200);
     menu[0xc2a0]=0xe4;
